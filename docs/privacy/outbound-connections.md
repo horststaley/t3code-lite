@@ -89,8 +89,9 @@ Removing T1–T7 does not touch reporting that dependencies carry themselves. Tw
 in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
 ([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for a
 Cursor provider (see Limits). ML Kit's usage logging during Android voice input ([C8](#c8-speech))
-and what the other provider CLIs and SDKs, and the forge CLIs and package managers the server
-starts, send by themselves (see Limits) were not audited.
+and in the Android pairing QR scanner (see Limits), and what the other provider CLIs and SDKs, and
+the forge CLIs and package managers the server starts, send by themselves (see Limits) were not
+audited.
 
 ### User-requested (keep)
 
@@ -1573,7 +1574,12 @@ its destination; entries don't repeat that.
 - **Dependencies:** read one level deep, plus the SDKs named above. Transitive dependencies were
   not audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase,
   `expo-observe`, `electron-updater`) is described from their source or documentation, not
-  observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
+  observed. The Android app's pairing QR scanner (`expo-camera` with `barcodeScannerEnabled`,
+  `apps/mobile/app.config.ts:425`, scanning on
+  `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:328`) links Google's ML Kit
+  barcode scanner (`com.google.mlkit:barcode-scanning`, per `expo-camera`'s Android build file),
+  whose usage logging, like C8's, is Google's documented SDK behaviour and was not audited; iOS uses
+  ZXing. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
   send their own telemetry under their own settings, as can the forge CLIs C7 runs and the package
   managers U3 and C14 run; for those third-party CLIs the doc records which ones the app starts and
   when, and what they send by themselves is outside this audit. One bundled SDK is known:
