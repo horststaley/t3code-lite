@@ -368,11 +368,7 @@ const requiredScopesForRpcCall = (
     : scopes;
 };
 
-/**
- * `onAuthorized` runs once after an authorized request succeeds; for a stream
- * RPC, that is when the stream completes. Every RPC passes through here, so it
- * is the one place to observe requests without wrapping each handler.
- */
+/** Every RPC passes through here: it fails a call that needs a scope the session lacks. */
 export const layer = (scopes: ReadonlyArray<AuthEnvironmentScope>) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
     const requiredScopes = requiredScopesForRpcCall(rpc._tag, payload);
@@ -380,7 +376,6 @@ export const layer = (scopes: ReadonlyArray<AuthEnvironmentScope>) =>
     if (requiredScope !== undefined) return Effect.fail(rpcAuthorizationError(requiredScope));
     return effect;
   });
-
 
 /** Retrying can install or restart tools even though ordinary listing is readable. */
 export const requiredScopeForDeviceList = (input: DeviceListInput): AuthEnvironmentScope =>

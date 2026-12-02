@@ -228,7 +228,6 @@ describe("searchSettings", () => {
       "days-before-auto-settle",
       "linked-environments",
     ]);
-
     expect(available.map((item) => item.id).filter((id) => gatedIds.has(id))).toEqual([]);
   });
 

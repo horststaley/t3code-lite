@@ -3,7 +3,7 @@
  * environment at start, so every command it runs inherits them, Git included: gh can be Git's
  * credential helper.
  */
-export const CLI_TELEMETRY_OPT_OUTS = {
+const CLI_TELEMETRY_OPT_OUTS = {
   // Azure CLI: usage data to Microsoft.
   AZURE_CORE_COLLECT_TELEMETRY: "no",
   // GitLab CLI: command usage events to the GitLab host.

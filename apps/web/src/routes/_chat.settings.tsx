@@ -59,7 +59,6 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
   const targetAvailability = searchTarget?.requiresThreadAutoSettlement
     ? getThreadAutoSettlementSearchAvailability(environments, scope)
     : null;
-
   if (
     scope.kind !== "unavailable" &&
     searchTarget &&

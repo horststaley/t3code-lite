@@ -1,7 +1,7 @@
 // Agent feedback was removed. These schemas stay so threads holding a past report card still load.
 import * as Schema from "effect/Schema";
 
-export const AgentFeedbackKind = Schema.Literals([
+const AgentFeedbackKind = Schema.Literals([
   "bug",
   "confusing",
   "missing_capability",

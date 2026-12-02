@@ -1186,8 +1186,7 @@ export type BackgroundActivitySettings = typeof BackgroundActivitySettings.Type;
 export const ResponseStreamingMode = Schema.Literals(["turn", "paragraph"]);
 export type ResponseStreamingMode = typeof ResponseStreamingMode.Type;
 
-const AgentFeedbackMode
- = Schema.Literals(["off", "on-request", "auto"]);
+const AgentFeedbackMode = Schema.Literals(["off", "on-request", "auto"]);
 
 const StorageRetentionDays = Schema.NullOr(
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })),

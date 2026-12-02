@@ -1,6 +1,6 @@
 # Telemetry and diagnostics
 
-t3-lite collects no telemetry. The server, desktop app, web app, and mobile app send no usage events, crash reports, connection traces, or agent feedback reports to T3 Code's makers or any other vendor, and there is no setting or environment variable that turns any of it back on.
+t3-lite collects no telemetry. Its server, desktop app, web app, and mobile app send no usage events, crash reports, connection traces, or agent feedback reports, and there is no setting or environment variable that turns any of it back on. Some tools and libraries t3-lite runs send their own; see [Tools t3-lite runs](#tools-t3-lite-runs).
 
 What was removed:
 
@@ -23,16 +23,19 @@ A [managed policy](./managed-policy.md) that sets `limits.telemetry` still loads
 
 Some command-line tools the server runs send their own usage data. The server turns that off for every command it starts:
 
-| Variable | Tool | What it stops |
-| --- | --- | --- |
-| `AZURE_CORE_COLLECT_TELEMETRY=no` | Azure CLI (`az`) | Usage data sent to Microsoft |
-| `GLAB_SEND_TELEMETRY=0` | GitLab CLI (`glab`) | Usage events sent to your GitLab host |
-| `GH_TELEMETRY=0` | GitHub CLI (`gh`), also when Git uses it as a credential helper | Usage and sign-in refresh events |
-| `HOMEBREW_NO_ANALYTICS=1` | Homebrew (`brew`) | Analytics for provider version checks and updates |
+| Variable                          | Tool                                                            | What it stops                                     |
+| --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------- |
+| `AZURE_CORE_COLLECT_TELEMETRY=no` | Azure CLI (`az`)                                                | Usage data sent to Microsoft                      |
+| `GLAB_SEND_TELEMETRY=0`           | GitLab CLI (`glab`)                                             | Usage events sent to your GitLab host             |
+| `GH_TELEMETRY=0`                  | GitHub CLI (`gh`), also when Git uses it as a credential helper | Usage and sign-in refresh events                  |
+| `HOMEBREW_NO_ANALYTICS=1`         | Homebrew (`brew`)                                               | Analytics for provider version checks and updates |
 
 The sign-in components (Clerk) run with their telemetry off.
 
-`cloudflared`, which T3 Connect runs for its tunnel, reports its own errors to Sentry and has no setting to turn that off.
+Two have no setting to turn their reporting off:
+
+- `cloudflared`, which T3 Connect runs for its tunnel, reports its own errors to Sentry.
+- The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, carries Cursor's analytics and a Statsig client.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 

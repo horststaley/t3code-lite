@@ -482,7 +482,6 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.onError(() => removeStored(attachments)));
   });
 
-
   const endsShareFor = (shareId: GuestShareId) => (event: OrchestrationV2DomainEvent) => {
     if (event.type === "thread.archived" || event.type === "thread.deleted") return true;
     const updated = threadOf(event);

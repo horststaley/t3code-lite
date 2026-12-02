@@ -3912,7 +3912,6 @@ export const layer = Layer.unwrap(
             layerWsRpc(
               session,
               serverBrowser,
-
               reportProfiles,
               readSettingsClient(url.value),
             ).pipe(

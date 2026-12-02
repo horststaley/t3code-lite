@@ -86,7 +86,6 @@ describe("buildRuntimeInstructions", () => {
       },
     });
     assert.isTrue(listed.startsWith(`${single}\n\n<workspace_folders>\n`));
-
     assert.deepEqual(
       listed
         .slice(single.length + 2)

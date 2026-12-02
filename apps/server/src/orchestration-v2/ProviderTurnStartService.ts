@@ -662,7 +662,6 @@ export const layer: Layer.Layer<
           events,
         });
       },
-
     );
 
     const start = Effect.fn("orchestrationV2.providerTurnStart.start")(function* (
