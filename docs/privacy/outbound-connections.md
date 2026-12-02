@@ -628,7 +628,7 @@ its destination; entries don't repeat that.
   is set (`packages/provider-cursor/src/server/usageLimits.ts:65`, `:71`, `:76`); for a Codex
   instance signed in with ChatGPT through T3, each status check also reads the model list from
   `api.openai.com/v1/models` with the ChatGPT access token
-  (`apps/server/src/provider/Drivers/CodexManagedProvider.ts:72`, `:148`, `:224`,
+  (`apps/server/src/provider/Drivers/CodexManagedProvider.ts:73`, `:148`, `:224`,
   `apps/server/src/provider/CodexChatGptModels.ts:39`); usage access
   (`packages/contracts/src/providerInstance.ts:85`,
   `packages/provider-core/src/server/usageLimits.ts:146`) gates only T3's own reads of a
