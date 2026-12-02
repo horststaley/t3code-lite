@@ -262,7 +262,7 @@ jobs:
         timeout-minutes: 3
         run: node apps/web/scripts/verify-built-boot.ts
 
-  # Everything except `t3` (apps/server) and the web app, which have their own jobs below.
+  # Everything except `t3` (apps/server), the web app and the scripts, which have their own jobs.
   test:
     name: Test
     runs-on: ubuntu-24.04
@@ -313,7 +313,46 @@ jobs:
           set -o pipefail
           # The runner's trace writer can crash on surrogate pairs in test output.
           vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/monorepo' \
-            --filter '!@t3tools/web' test 2>&1 | python3 -u -c '
+            --filter '!@t3tools/web' --filter '!@t3tools/scripts' test 2>&1 | python3 -u -c '
+          import sys
+          for line in sys.stdin:
+              sys.stdout.write(line.encode("ascii", "backslashreplace").decode("ascii"))
+          '
+
+  # knip-check.test.ts runs Knip itself, and missed its 60s limit on a shared 4-vCPU runner.
+  test_scripts:
+    name: Test Scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Cache Electron download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
+
+      - name: Ensure Electron runtime is installed
+        run: vp run --filter @t3tools/desktop ensure:electron
+
+      - name: Test
+        run: |
+          set -o pipefail
+          vp run --filter @t3tools/scripts test 2>&1 | python3 -u -c '
           import sys
           for line in sys.stdin:
               sys.stdout.write(line.encode("ascii", "backslashreplace").decode("ascii"))
@@ -491,7 +530,7 @@ jobs:
   check:
     name: Check
     if: ${{ always() }}
-    needs: [workflows, lint, typecheck, build, test, test_web, test_server, rust]
+    needs: [workflows, lint, typecheck, build, test, test_scripts, test_web, test_server, rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
