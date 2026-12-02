@@ -534,7 +534,12 @@ its destination; entries don't repeat that.
   installed `cloudflared`, whose download is otherwise checked against a SHA-256 pinned in the
   source. `cloudflared` runs with `--no-autoupdate`
   (`apps/server/src/cloud/ManagedEndpointRuntime.ts:797`), so it makes no update checks of its
-  own.
+  own. It does carry its own crash reporting: in the pinned `cloudflared` 2026.10.4's source
+  (read, not run), `tunnel run` initialises Sentry with a `sentry.io` DSN
+  (`cmd/cloudflared/tunnel/cmd.go:50`, `:330`) and reports some recovered panics
+  (`stream/stream.go:124`), with no switch T3 sets to turn it off. What a report carries was not
+  read, and nothing was observed; it is a dependency's crash reporting, low risk, and sits behind
+  a Connect link.
 - **Category:** user-requested service.
 - **Risk:** low. Note that `.env.example` points source builds at upstream's production relay
   and Clerk.
@@ -836,7 +841,11 @@ its destination; entries don't repeat that.
   runs on device with Apple's `SpeechAnalyzer`; ML Kit's own usage logging is Google's and not
   audited here.
 - **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or
-  uses voice input on Android.
+  uses voice input on Android; opening OpenRouter's speech settings has the server fetch
+  OpenRouter's public transcription catalog, cached 10 minutes, with or without a saved key
+  (`apps/web/src/components/settings/CloudVoiceConfiguration.tsx:182`,
+  `apps/mobile/src/features/settings/CloudVoiceSection.tsx:197`,
+  `apps/server/src/speech/http.ts:121`, `apps/server/src/speech/CloudSpeech.ts:149`).
 - **Data sent:** voice audio to the cloud provider; plain GETs for models.
 - **User's control:** the speech settings.
 - **Category:** user-requested service.
@@ -940,8 +949,12 @@ its destination; entries don't repeat that.
   `apps/server/src/observability/OtlpEndpointCheck.ts:62`, routed at `apps/server/src/ws.ts:3018`.
 - **Destination:** OTLP endpoints the user sets (`T3CODE_OTLP_*`, `OTEL_EXPORTER_OTLP_*`, or
   Settings); no default.
-- **Trigger:** off until the user sets an endpoint, or presses Check on a URL they typed (an
-  empty export, sent with the saved headers only if the URL is the configured one).
+- **Trigger:** off until the user sets an endpoint; opening Diagnostics settings in the web client
+  makes the server POST an empty export to each endpoint in use or saved
+  (`apps/web/src/components/settings/TelemetryExportSettings.tsx:130`, `:164`, mounted from
+  `apps/web/src/components/settings/DiagnosticsSettings.tsx:1383`), and the Test button does the
+  same for a typed URL (`TelemetryExportSettings.tsx:264`); saved headers go only when the URL is
+  the one the server is exporting to.
 - **Data sent:** the app's traces, metrics and logs, which can hold paths and other local
   detail.
 - **User's control:** the endpoint settings and variables.
@@ -1103,8 +1116,10 @@ its destination; entries don't repeat that.
   `apps/web/src/components/workflows/WorkflowRunsView.tsx:78`,
   `packages/contracts/src/environmentHttp.ts:531`), opened in the user's browser; the mobile app
   loads its legal pages from `t3.codes` inside the app; at install, iOS and Android verify the app's
-  link domains against those hosts through Apple's and Google's services (documented platform
-  behaviour, not observed here).
+  link domains against those hosts through Apple's and Google's services, and a signed macOS desktop
+  build with passkeys declares `webcredentials:` for the Clerk host
+  (`scripts/build-desktop-artifact.ts:1364`, `:1388`), which macOS verifies the same way (documented
+  platform behaviour, not observed here).
 - **Trigger:** someone follows a link, scans a pairing QR code or opens a legal page; ChatGPT
   sign-in from the hosted app, whose return address the desktop app or the server's callback page
   redirects to (`packages/shared/src/codexAuthHandoff.ts:97`,
