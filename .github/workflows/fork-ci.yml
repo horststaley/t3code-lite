@@ -33,6 +33,7 @@ jobs:
 
       - name: Require upstream's workflows to start by hand only
         run: |
+          shopt -s nullglob dotglob
           status=0
           for f in .github/workflows/*; do
             [ "$f" = .github/workflows/fork-ci.yml ] && continue
@@ -206,11 +207,21 @@ jobs:
           apps/server/dist-exe/t3 --version
 
       - name: Open the seeded thread in the built desktop app
+        id: desktop_launch
         timeout-minutes: 4
         run: |
           electron=$(node -p "require('./apps/desktop/node_modules/electron')")
           xvfb-run -a node scripts/smoke-desktop-app.ts --executable "$electron" --app apps/desktop \
             --artifacts-dir "$RUNNER_TEMP/desktop-launch-check"
+
+      # The window's screenshot and the app's logs, which show a startup error the log can't.
+      - name: Upload desktop launch check
+        if: ${{ failure() && steps.desktop_launch.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-launch-check
+          path: ${{ runner.temp }}/desktop-launch-check
+          if-no-files-found: ignore
 
       - name: Resolve Playwright version
         id: playwright_version
