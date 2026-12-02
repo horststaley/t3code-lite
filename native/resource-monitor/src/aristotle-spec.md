@@ -35,9 +35,9 @@ For any `rows` and `roots`, duplicated pids included, with
    longer cycles), pid `0`, equal start times and the extreme values of `u32` and `u64`.
 
 Together, 1 and 2 say `tracked` is exactly the set of pids of the reached rows. When no pid is in
-two rows, the only row a row can extend is its parent pid's row, and they read as the ticket's
-wording: a tracked pid is a present root or the pid of a row whose parent is tracked and that
-started no earlier than it, and every such row is tracked.
+two rows, the only row a row can extend is its parent pid's row, and the ticket's wording follows:
+a tracked pid is a present root or the pid of a row whose parent is tracked and that started no
+earlier than it, and every such row is tracked. Property 1 asks more than that wording, as below.
 
 ## Decisions
 
@@ -54,6 +54,8 @@ Ours:
 - **Property 1 as a chain** rather than as "the pid of a row whose parent is tracked": the local
   form also holds for a cycle of rows with no root, so on its own it wouldn't rule out a set that
   supports itself.
-- **Allocation failure and capacity overflow** are out of scope for property 4. The queue only
-  gets roots, and rows pushed once per visited `(pid, start)` pair of their parent pid, so its
-  size is finite, though with duplicated pids it can grow with the square of the input.
+- **Failures of the runtime environment** are out of scope for property 4: allocation failure,
+  capacity overflow, and failing to seed the random keys of `HashMap` and `HashSet`. None depends
+  on the input. The queue only gets roots, and rows pushed once per visited `(pid, start)` pair of
+  their parent pid, so its size is finite, though with duplicated pids it can grow with the square
+  of the input.
