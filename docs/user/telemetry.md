@@ -31,6 +31,9 @@ Some command-line tools and agent providers the server runs send their own usage
 | `HOMEBREW_NO_ANALYTICS=1`         | Homebrew (`brew`)                                               | Analytics for provider version checks and updates |
 | `DISABLE_TELEMETRY=1`             | Claude Code (`claude`)                                          | Usage telemetry sent to Anthropic                 |
 | `DISABLE_ERROR_REPORTING=1`       | Claude Code (`claude`)                                          | Error reports sent to Anthropic                   |
+| `SRC_NO_TELEMETRY=1`              | TanStack Source CLI (`src`)                                     | The CLI's own telemetry                           |
+
+`SRC_NO_TELEMETRY` works differently from the rest: the server doesn't put it in its own environment but adds it to each `src` command its TanStack Source integration runs (`src auth status` in `packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts`, `src auth token` in `TanStackSourceCredentials.ts`), always as `1`, so a value you set isn't kept and a `src` you start in a terminal doesn't get it. TanStack Source is in private beta and doesn't publish what that telemetry contains.
 
 `DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions and in a `claude` you start in its terminals, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**, and for the terminals, `export DISABLE_TELEMETRY=` in your shell profile. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
 
