@@ -1571,25 +1571,25 @@ its destination; entries don't repeat that.
 
 ### Limits
 
-- **Dependencies:** read one level deep, plus the SDKs named above. Transitive dependencies were
-  not audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase,
-  `expo-observe`, `electron-updater`) is described from their source or documentation, not
-  observed. The Android app's pairing QR scanner (`expo-camera` with `barcodeScannerEnabled`,
+- **Dependencies:** read one level deep, plus the SDKs named above. Transitive dependencies were not
+  audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase, `expo-observe`,
+  `electron-updater`) is described from their source or documentation, not observed. The Android
+  app's pairing QR scanner (`expo-camera` with `barcodeScannerEnabled`,
   `apps/mobile/app.config.ts:425`, scanning on
   `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:328`) links Google's ML Kit
   barcode scanner (`com.google.mlkit:barcode-scanning`, per `expo-camera`'s Android build file),
-  whose usage logging, like C8's, is Google's documented SDK behaviour and was not audited; iOS uses
-  ZXing. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
-  send their own telemetry under their own settings, as can the forge CLIs C7 runs and the package
-  managers U3 and C14 run; for those third-party CLIs the doc records which ones the app starts and
-  when, and what they send by themselves is outside this audit. One bundled SDK is known:
-  the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
-  with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
-  `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and `cloudflare-dns.com` for a
-  DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback resolver), as
-  `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor provider with
-  the user's API key (C4); what its analytics send, and whether the entry point T3 loads
-  reaches the Statsig code, was not traced.
+  whose usage logging, like C8's, is Google's documented SDK behaviour and was not audited; iOS
+  scans with Apple's AVFoundation, with no Google SDK. The provider CLIs and SDKs the app runs
+  (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
+  can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
+  doc records which ones the app starts and when, and what they send by themselves is outside this
+  audit. One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
+  (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
+  client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
+  `cloudflare-dns.com` for a DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback
+  resolver), as `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor
+  provider with the user's API key (C4); what its analytics send, and whether the entry point T3
+  loads reaches the Statsig code, was not traced.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
   remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview browser
   opens (C9) depend on the page, the MCP server or the user, so the searches above can't list their
