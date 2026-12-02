@@ -42,6 +42,13 @@ With no setting changed and no account signed in:
   version from Microsoft (`azcliprod.blob.core.windows.net` in its current source; older releases
   asked GitHub or PyPI) and records the call in its own usage telemetry, on by default (vendor
   behaviour read in its source, not observed; [C7](#c7-source-control-and-issue-trackers)).
+- **Where the GitLab CLI (`glab`) is installed**, with no GitLab login or remote needed: each
+  forge discovery run starts `glab --version` and `glab auth status`, and per glab's current
+  source `auth status` posts a usage event (command, glab version, platform, coding agent, and the
+  project path when the working directory is a GitLab repository) to gitlab.com or the project's
+  GitLab host, and, when it succeeds (the user has a `glab` login), checks gitlab.com for a newer
+  release at most once a day, both on by default (vendor behaviour read in its source, not
+  observed; [C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -85,8 +92,8 @@ Removing T1–T7 does not touch reporting that dependencies carry themselves. Tw
 confirmed in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
 ([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for
 a Cursor provider (see Limits). ML Kit's usage logging during Android voice input
-([C8](#c8-speech)) and the other provider CLIs', SDKs' and forge CLIs' own telemetry (see Limits;
-the Azure CLI's runs on C7's discovery probe) were not audited.
+([C8](#c8-speech)) and the other provider CLIs', SDKs' and forge CLIs' own telemetry (see Limits)
+were not audited, beyond what the Azure and GitLab CLIs send on C7's discovery probes.
 
 ### User-requested (keep)
 
@@ -138,8 +145,8 @@ credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app a
 the user starred upstream's repository ([O6](#o6-github-star-check)), and the server looks up each
 open project's and each thread's pull request in the background and probes each forge's sign-in when
 a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
-that discovery also runs `az --version` wherever the Azure CLI is installed, which looks up the
-CLI's latest version from Microsoft and feeds its usage telemetry, Azure login or not (C7);
+that discovery also runs `az` and `glab` wherever those CLIs are installed, and they report their
+own usage telemetry to Microsoft and GitLab and check for updates, login or not (C7);
 provider status checks run in the background on whatever sign-in each installed CLI holds
 ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
@@ -872,7 +879,10 @@ its destination; entries don't repeat that.
   on (off by default), the hourly storage cleanup contacts each project's remote for worktrees not
   already due for removal and, for the on-merge rule, asks the forge for the branch's pull request.
   Forge discovery runs each installed forge CLI's version and auth status (`gh`, `glab`, `az`, the
-  Forgejo CLI, `origin`, `cafe`, and `src` when TanStack Source's flag is on; only a CLI on the
+  Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack Source's flag is on; a `gt`
+  on the `PATH` may be another program, such as Graphite's CLI, and is started with `gt version` to
+  tell them apart, `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:78`,
+  `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the
   `PATH` is started, `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's
   API check and, with the
   flag, TanStack Source's, and, with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`,
@@ -880,13 +890,30 @@ its destination; entries don't repeat that.
   opens a thread, the Add project screen or its source control settings, and on web when the user
   hovers or opens Source control settings or the command palette's remote browser, and whenever a
   thread's details panel shows its Git actions row (on by default), with the publish dialog open or
-  not. Azure DevOps is always registered (`apps/server/src/sourceControl/builtInDrivers.ts:26`), so
+  not. Azure DevOps is always registered
+  (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source is
+  flagged, `apps/server/src/sourceControl/builtInDrivers.ts:26`), so
   wherever `az` is installed each discovery run starts `az --version`, Azure login or Azure DevOps
   remote or not; per the Azure CLI's current source (its `dev` branch, read, not run), `--version`
   fetches its latest version from `azcliprod.blob.core.windows.net` with no cache (older releases
   asked GitHub or PyPI, so the host depends on the installed release) and records the call in its
-  usage telemetry, on by default (`AZURE_CORE_COLLECT_TELEMETRY` turns that off). Whether the other
-  forge CLIs' version and auth commands make update checks of their own was not audited. On web,
+  usage telemetry, on by default (`AZURE_CORE_COLLECT_TELEMETRY` turns that off); the concurrent
+  `az account show` feeds it too. GitLab is registered the same way, so wherever `glab` is installed
+  each run starts `glab --version` and `glab auth status`, then `auth status --all` or `--hostname`
+  when signed out
+  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:146`, `:150`, `:153`);
+  per glab's current source (gitlab-org/cli `main`, read, not run; telemetry arrived in mid-2025, so
+  it depends on the installed release), every command but a few machine-invoked ones posts a
+  `gitlab_cli_command_used` event to `usage_data/track_event` on gitlab.com or the project's GitLab
+  host, on by default (`GLAB_SEND_TELEMETRY` or the `telemetry` config key turns it off; whether
+  it goes out when `glab` is signed out was not traced), and every command that succeeds, except
+  `--version` and a few others, checks gitlab.com's `gitlab-org/cli` releases at most once every 24
+  hours, with or without a terminal (`GLAB_CHECK_UPDATE` or `check_update` turns it off), so a
+  `glab` login to a self-managed instance alone still reaches gitlab.com. The app sets none of
+  these opt-outs on the probes. `gh`'s update check needs a terminal, and its `auth` commands record
+  no telemetry, per cli/cli's source; whether `gh --version`, the Forgejo CLI, a non-Forgejo `gt`
+  such as Graphite's, `origin`, `cafe` and `src` make calls of their own on these probes was not
+  audited. On web,
   hovering a pull request or issue link in rendered Markdown fetches it from the forge for a
   preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
@@ -903,21 +930,30 @@ its destination; entries don't repeat that.
   `apps/server/src/git/GitManager.ts:1094`, `:4243`; default `recursive` at
   `packages/contracts/src/t3ProjectFile.ts:161`).
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
-  user's git credentials for the remote on each fetch.
+  user's git credentials for the remote on each fetch. On the discovery probes, by the CLIs
+  themselves: the Azure CLI's usage telemetry (hashed MAC address and machine ID, device and
+  installation IDs, OS and distro, and when signed in a hashed account name and the subscription
+  ID) and its version lookup; glab's usage event (command, glab version, platform, architecture,
+  coding agent, project path) and its release lookup.
 - **User's control:** signing in, watching, acting; the background activity profile or the
   automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
   auto-settle settings; the worktree submodules setting or `t3.json`
-  (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`).
+  (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`); for the discovery probes,
+  only the CLIs' own settings (`AZURE_CORE_COLLECT_TELEMETRY`, `GLAB_SEND_TELEMETRY`,
+  `GLAB_CHECK_UPDATE`) or uninstalling them.
 - **Category:** user-requested service.
 - **Risk:** low: besides what the user asks for, the server talks to forges in the background with
   credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the enterprise and
   GitLab tokens, `CAFE_TOKEN`, `SRC_TOKEN` when TanStack Source's flag is on, and the `gh`, `glab`,
   `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
-  request re-reads every minute with no client connected; and the `az --version` probe reaches
-  Microsoft for anyone with the Azure CLI installed, revealing only the version request and the IP
-  address, though the user never asked for it.
+  request re-reads every minute with no client connected; and the discovery probes make the Azure
+  and GitLab CLIs report to Microsoft and GitLab for anyone with them installed (device
+  identifiers, and the Azure account and subscription when signed in; the project path and coding
+  agent for glab), though the user never asked for it.
 - **Recommendation:** keep; under GEN-1, start the `az` probes only for a project whose remote is
-  Azure DevOps (and check that `az version` doesn't do the same lookup before swapping it in).
+  Azure DevOps and the `glab` probes only for a GitLab remote, or run them with
+  `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0` and `GLAB_CHECK_UPDATE=0` (and check
+  that `az version` doesn't do the same lookup before swapping it in).
 
 #### C8. Speech
 
@@ -1494,8 +1530,8 @@ its destination; entries don't repeat that.
   `expo-observe`, `electron-updater`) is described from their source or documentation, not
   observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
   send their own telemetry under their own settings, as can the forge CLIs C7 runs (for
-  example, the Azure CLI's usage telemetry is on by default per its documentation, and its
-  `--version` looks up the latest release, as C7 says); that is
+  example, the Azure and GitLab CLIs' usage telemetry and update checks on C7's discovery probes,
+  as C7 says); beyond those, that is
   outside this audit. One is known:
   the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
   with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
