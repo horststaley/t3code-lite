@@ -22,8 +22,10 @@ With no setting changed and no account signed in:
   the model picker, and at once after a provider update or a provider refresh the user starts
   ([U2](#u2-model-manifest)).
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on
-  npm and the vendors' release endpoints, and Antigravity's or a managed Codex install's release
-  when its settings are open, installed or not ([U3](#u3-provider-version-checks)).
+  npm and the vendors' release endpoints, or through the package manager that installed it
+  (Homebrew's lookup also sends Homebrew's own anonymous analytics event), and Antigravity's or a
+  managed Codex install's release when its settings are open, installed or not
+  ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
   process then sends is the vendor's, except where T3 reads the catalog or limits itself: Cursor's
@@ -45,10 +47,10 @@ With no setting changed and no account signed in:
 - **Where the GitLab CLI (`glab`) is installed**, with no GitLab login or remote needed: each
   forge discovery run starts `glab --version` and `glab auth status`, and per glab's current
   source `auth status` posts a usage event (command, glab version, platform, coding agent, and the
-  project path when the working directory is a GitLab repository) to gitlab.com or the project's
-  GitLab host, and, when it succeeds (the user has a `glab` login), checks gitlab.com for a newer
-  release at most once a day, both on by default (vendor behaviour read in its source, not
-  observed; [C7](#c7-source-control-and-issue-trackers)).
+  project path when the server's working directory is a GitLab checkout) to gitlab.com or that
+  GitLab host, with the login's token when there is one, and, when it succeeds (the user has a
+  `glab` login), checks gitlab.com for a newer release at most once a day, both on by default
+  (vendor behaviour read in its source, not observed; [C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -93,7 +95,8 @@ confirmed in source: `cloudflared`'s Sentry crash reports while a T3 Connect tun
 ([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for
 a Cursor provider (see Limits). ML Kit's usage logging during Android voice input
 ([C8](#c8-speech)) and the other provider CLIs', SDKs' and forge CLIs' own telemetry (see Limits)
-were not audited, beyond what the Azure and GitLab CLIs send on C7's discovery probes.
+were not audited, beyond what the Azure and GitLab CLIs send on C7's discovery probes and
+Homebrew's analytics on U3's version lookups.
 
 ### User-requested (keep)
 
@@ -146,7 +149,8 @@ the user starred upstream's repository ([O6](#o6-github-star-check)), and the se
 open project's and each thread's pull request in the background and probes each forge's sign-in when
 a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
 that discovery also runs `az` and `glab` wherever those CLIs are installed, and they report their
-own usage telemetry to Microsoft and GitLab and check for updates, login or not (C7);
+own usage telemetry to Microsoft and GitLab, login or not, and check for updates (`az` always,
+`glab` only with a login; C7);
 provider status checks run in the background on whatever sign-in each installed CLI holds
 ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
@@ -418,7 +422,12 @@ its destination; entries don't repeat that.
 
 - **Component:** server and provider packages.
 - **Code:** npm lookup `packages/provider-core/src/server/maintenanceResolver.ts:1506`, gated at
-  `:1610`; also `npm view` and other package managers run by the resolver. Per provider:
+  `:1610`, called from `:1544` on each status check (cached an hour when found, a minute when not,
+  `packages/provider-core/src/server/ProviderLatestVersions.ts:12`, `:13`); for a CLI installed
+  through a package manager, the resolver runs that package manager in the user's environment
+  (`:416`): `brew info --json=v2` (`:1164`), `mise latest` (`:815`), `choco search` (`:926`),
+  `pnpm outdated -g` (`:491`), `npm outdated -g` (`:543`), `npm pack --dry-run` (`:654`),
+  `bun outdated -g` (`:685`), `npm view` (`:1332`). Per provider:
   `apps/server/src/provider/CodexInstallation.ts:39` (`registry.npmjs.org/@openai/codex`),
   `apps/server/src/provider/Drivers/CodexDriver.ts:108` (`releases.openai.com`),
   `apps/server/src/provider/Drivers/ClaudeMaintenance.ts:21` (`downloads.claude.ai`),
@@ -431,7 +440,12 @@ its destination; entries don't repeat that.
   checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`);
   for Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud
   Run manifest, hourly, with no installed check).
-- **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above.
+- **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above;
+  the registries the user's package managers are configured for; and, from those package managers
+  themselves (their current sources, read, not run): Homebrew refreshes its index from
+  `formulae.brew.sh` when stale and posts a `command_run` analytics event to `analytics.brew.sh`;
+  mise reads version lists from `mise-versions.jdx.dev`, falling back to `api.github.com` with the
+  user's GitHub token if one is set; Chocolatey queries its configured feed.
 - **Trigger:** provider status refresh for each provider that is enabled and installed; on by
   default. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
   in managed mode (settings or the Welcome page; managed mode is not the default), makes the server
@@ -439,11 +453,14 @@ its destination; entries don't repeat that.
   (`apps/web/src/components/settings/ProviderSetupSection.tsx:116`,
   `apps/web/src/components/settings/CodexSetupSection.tsx:291`), unless provider update checks are
   off.
-- **Data sent:** the package or channel name; nothing about the user.
-- **User's control:** the provider update checks setting.
+- **Data sent:** the package or channel name; Homebrew's analytics event adds the command
+  (`info`), its option names and CI and developer flags, with no identifier.
+- **User's control:** the provider update checks setting; Homebrew's `HOMEBREW_NO_ANALYTICS` or
+  `brew analytics off`; mise's `use_versions_host` setting.
 - **Category:** update check.
-- **Risk:** low: plain version lookups that name only the package or channel.
-- **Recommendation:** keep.
+- **Risk:** low: version lookups that name only the package or channel, plus Homebrew's anonymous
+  analytics event on each lookup for a Homebrew-installed CLI.
+- **Recommendation:** keep; under GEN-1, run the `brew` probe with `HOMEBREW_NO_ANALYTICS=1`.
 
 #### U4. `t3` CLI release lookups and `t3 update`
 
@@ -881,7 +898,7 @@ its destination; entries don't repeat that.
   Forge discovery runs each installed forge CLI's version and auth status (`gh`, `glab`, `az`, the
   Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack Source's flag is on; a `gt`
   on the `PATH` may be another program, such as Graphite's CLI, and is started with `gt version` to
-  tell them apart, `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:78`,
+  tell them apart, `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
   `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the
   `PATH` is started, `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's
   API check and, with the
@@ -905,8 +922,10 @@ its destination; entries don't repeat that.
   per glab's current source (gitlab-org/cli `main`, read, not run; telemetry arrived in mid-2025, so
   it depends on the installed release), every command but a few machine-invoked ones posts a
   `gitlab_cli_command_used` event to `usage_data/track_event` on gitlab.com or the project's GitLab
-  host, on by default (`GLAB_SEND_TELEMETRY` or the `telemetry` config key turns it off; whether
-  it goes out when `glab` is signed out was not traced), and every command that succeeds, except
+  host, on by default (`GLAB_SEND_TELEMETRY` or the `telemetry` config key turns it off); it goes
+  out signed out too, without credentials (glab's `internal/api/client.go` falls back to an
+  unauthenticated client), unless the host keeps its token in a keyring that lacks it, and with a
+  login it carries that login's token; and every command that succeeds, except
   `--version` and a few others, checks gitlab.com's `gitlab-org/cli` releases at most once every 24
   hours, with or without a terminal (`GLAB_CHECK_UPDATE` or `check_update` turns it off), so a
   `glab` login to a self-managed instance alone still reaches gitlab.com. The app sets none of
@@ -934,7 +953,10 @@ its destination; entries don't repeat that.
   themselves: the Azure CLI's usage telemetry (hashed MAC address and machine ID, device and
   installation IDs, OS and distro, and when signed in a hashed account name and the subscription
   ID) and its version lookup; glab's usage event (command, glab version, platform, architecture,
-  coding agent, project path) and its release lookup.
+  coding agent, and the project path of the server's working directory, since every probe runs
+  there, `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:376`), sent with the
+  `glab` login's token when there is one, so it is tied to the GitLab account, and flagged for the
+  instance to forward to its Snowplow analytics; and glab's release lookup.
 - **User's control:** signing in, watching, acting; the background activity profile or the
   automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
   auto-settle settings; the worktree submodules setting or `t3.json`
@@ -948,8 +970,9 @@ its destination; entries don't repeat that.
   `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
   request re-reads every minute with no client connected; and the discovery probes make the Azure
   and GitLab CLIs report to Microsoft and GitLab for anyone with them installed (device
-  identifiers, and the Azure account and subscription when signed in; the project path and coding
-  agent for glab), though the user never asked for it.
+  identifiers, and the Azure account and subscription when signed in; the GitLab account when
+  signed in, the coding agent and the server's working-directory project for glab), though the
+  user never asked for it.
 - **Recommendation:** keep; under GEN-1, start the `az` probes only for a project whose remote is
   Azure DevOps and the `glab` probes only for a GitLab remote, or run them with
   `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0` and `GLAB_CHECK_UPDATE=0` (and check
@@ -1102,8 +1125,9 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (Antigravity from Google); the
   Update provider action (`apps/server/src/ws.ts:2820`,
   `apps/server/src/provider/providerMaintenanceRunner.ts:414`) for other providers runs bun,
-  pnpm, yarn, npm or Homebrew (`packages/provider-core/src/server/maintenanceResolver.ts:1018`,
-  `:1038`, `:1052`, `:1078`, `:1161`) or the vendor's updater, such as
+  pnpm, yarn, npm, Homebrew, mise, Vite+ or Volta
+  (`packages/provider-core/src/server/maintenanceResolver.ts:1018`, `:1038`, `:1052`, `:1078`,
+  `:1161`, `:801`, `:995`, `:1063`) or the vendor's updater, such as
   `opencode upgrade --method curl` (`packages/provider-opencode/src/server/driver.ts:134`); the
   Welcome page's install action types the vendor's install script for Claude or Codex into a
   terminal on the server (`apps/web/src/onboarding/providerReadiness.logic.ts:48`,
@@ -1531,7 +1555,8 @@ its destination; entries don't repeat that.
   observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
   send their own telemetry under their own settings, as can the forge CLIs C7 runs (for
   example, the Azure and GitLab CLIs' usage telemetry and update checks on C7's discovery probes,
-  as C7 says); beyond those, that is
+  as C7 says), and the package managers U3 runs (Homebrew's analytics, as U3 says); beyond those,
+  that is
   outside this audit. One is known:
   the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
   with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
