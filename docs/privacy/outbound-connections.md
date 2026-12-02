@@ -218,11 +218,18 @@ its destination; entries don't repeat that.
 - **Trigger:** off by default. In "When I ask" mode, a report the user approves; in "Auto", an
   agent's report.
 - **Data sent:** kind, subject, provider and model, a tool failure code; for a report the user
-  approved, the agent's expected, actual and workaround text and a bounded conversation trace,
-  scrubbed of paths and secret-shaped strings.
+  approved, the agent's expected, actual and workaround text and a text-free outline of the last
+  turns (roles, message lengths, tool names, outcomes, durations,
+  `apps/server/src/feedback/FeedbackTrace.ts:66`), and the scrubbed message text only when the user
+  turns on "Include the conversation", which is off by default
+  (`apps/server/src/feedback/FeedbackStore.ts:357`,
+  `apps/web/src/components/chat/FeedbackRequestCard.tsx:90`,
+  `apps/mobile/src/features/threads/FeedbackRequestCard.tsx:88`); unprompted reports carry no
+  trace (`apps/server/src/feedback/FeedbackService.ts:155`).
 - **User's control:** the agent feedback setting (Off, When I ask, Auto), plus T1's switches.
 - **Category:** telemetry.
-- **Risk:** low. Opt-in and scrubbed, but approved reports carry conversation content.
+- **Risk:** low. Opt-in and scrubbed; conversation text leaves only when the user includes it in
+  an approved report.
 - **Recommendation:** remove under GEN-4.
 
 #### T4. T3 Connect relay tracing
@@ -335,7 +342,9 @@ its destination; entries don't repeat that.
   the repository the build was published from, so a fork's build checks the fork's releases.
 - **Trigger:** packaged builds, 15 seconds after start, then every 4 hours; on by default.
 - **Data sent:** the request for the release feed. The updater never downloads on its own
-  (`setAutoDownload(false)`); a download starts when the user chooses to update.
+  (`setAutoDownload(false)`); a download starts when the user chooses to update. Installing a
+  `.deb` update runs `dpkg` or `apt`, falling back to `apt-get install -f -y`, which can reach the
+  distribution's package mirrors (`apps/desktop/src/electron/ElectronUpdater.ts:98`).
 - **User's control:** `T3CODE_DISABLE_AUTO_UPDATE`; the update channel in Settings; a managed
   policy's feed URL or channel block.
 - **Category:** update check.
@@ -651,7 +660,9 @@ its destination; entries don't repeat that.
   that hub's accounts; `raw.githubusercontent.com` (`BerriAI/litellm`), falling back to
   `api.github.com`; `api2.cursor.sh` for Cursor's usage history.
 - **Trigger:** usage-limit sources only when the user adds one (`usageLimitSources` setting);
-  the price table daily, and sooner when the user refreshes the Usage screen
+  the price table when a usage report is read (the Usage screen) and the saved copy is over a day
+  old (`apps/server/src/usage/UsageService.ts:306`, `:985`; no background timer), and sooner when
+  the user refreshes the Usage screen
   (`packages/client-runtime/src/state/usage.ts:101`, `apps/server/src/ws.ts:3016`) or a usage
   report meets a model the table doesn't list (`apps/server/src/usage/UsageService.ts:340`,
   `:1094`), at least a minute apart (`:84`); opening the Usage screen, for
@@ -1078,14 +1089,21 @@ its destination; entries don't repeat that.
   loads its legal pages from `t3.codes` inside the app; at install, iOS and Android verify the app's
   link domains against those hosts through Apple's and Google's services (documented platform
   behaviour, not observed here).
-- **Trigger:** someone follows a link, scans a pairing QR code or opens a legal page; app install
-  for the link verification.
+- **Trigger:** someone follows a link, scans a pairing QR code or opens a legal page; ChatGPT
+  sign-in from the hosted app, whose return address the desktop app or the server's callback page
+  redirects to (`packages/shared/src/codexAuthHandoff.ts:97`,
+  `packages/shared/src/codexAuthCallback.ts:47`, `apps/desktop/src/app/DesktopClerk.ts:173`,
+  `apps/server/src/provider/CodexAuthCallbackPage.ts:17`, read at
+  `apps/web/src/providerAuthDelivery.ts:20`); app install for the link verification.
 - **Data sent:** nothing until followed; then a page load from upstream's site, carrying in the
   URL the environment and thread IDs (thread links), the environment's URL and label (pairing
   links; the pairing credential stays in the fragment but upstream-served script reads it and
   pairs), the prompt text, repository, provider and model (prompt links), or the version and
-  platform (the boot-failure issue link).
-- **User's control:** sharing and following links. The hosted app URL is set in three places:
+  platform (the boot-failure issue link), or, for ChatGPT sign-in started from the hosted app,
+  the machine, project, checkout, environment and instance IDs in the return address's query,
+  with the one-time OAuth callback in its fragment, which the hosted app's script reads and hands
+  to the environment.
+- **User's control:** sharing and following links. The hosted app URL is set in these places:
   `VITE_HOSTED_APP_URL` at build time, for web and desktop; `T3CODE_HOSTED_APP_URL` at run time
   for the server (`apps/server/src/cloud/publicConfig.ts:113`, `:124`), which governs the CLI's
   Connect sign-in page (`apps/server/src/cloud/CliTokenManager.ts:514`), thread links for outside
@@ -1093,14 +1111,18 @@ its destination; entries don't repeat that.
   `apps/server/src/mcp/McpInvocationContext.ts:186`) and the approval redirect
   (`apps/server/src/auth/mcpOAuthHttp.ts:83`); and the constant `DEFAULT_HOSTED_APP_URL`
   (`packages/shared/src/connectAuth.ts:10`, `apps/mobile/src/App.tsx:147`), which mobile prompt and
-  thread links and the `formatThreadLink` fallback always use.
+  thread links and the `formatThreadLink` fallback always use; the literal in the ChatGPT
+  sign-in return check (`packages/shared/src/providerAuthReturnUrl.ts:10`); the nightly approval
+  default `NIGHTLY_HOSTED_APP_URL` (`apps/server/src/cloud/publicConfig.ts:118`); and the mobile
+  app-link domain `HOSTED_APP_HOST` (`apps/mobile/app.config.ts:122`).
 - **Category:** other.
 - **Risk:** meaningful for a fork: a fork's pairing credentials are handled by code upstream
   serves, and prompt text and environment URLs land in upstream's request logs.
-- **Recommendation:** remove under GEN-1: point the hosted app URL in all three places
-  (`VITE_HOSTED_APP_URL`, `T3CODE_HOSTED_APP_URL` and the `DEFAULT_HOSTED_APP_URL` constant), and
-  with them the thread, pairing and prompt links, at the fork's own hosted app, or pair without a
-  hosted page.
+- **Recommendation:** remove under GEN-1: point the hosted app URL in every place above
+  (`VITE_HOSTED_APP_URL`, `T3CODE_HOSTED_APP_URL`, `DEFAULT_HOSTED_APP_URL`, the literal in
+  `providerAuthReturnUrl.ts`, `NIGHTLY_HOSTED_APP_URL` and `HOSTED_APP_HOST`), and with them the
+  thread, pairing, prompt and sign-in return links, at the fork's own hosted app, or pair without
+  a hosted page.
 
 #### O2. Favicons and remote images
 
