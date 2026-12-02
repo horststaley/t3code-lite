@@ -1425,7 +1425,13 @@ its destination; entries don't repeat that.
   opens (C9) depend on the page, the MCP server or the user, so the searches above can't list their
   hosts. The committed prebuilt binaries (libghostty for iOS and Android, the two `.wasm` files in
   `apps/web/src/terminal/ghostty/vendor/`) were not audited beyond a string search; the iOS archive
-  links Sentry's native client code but contains no Sentry address. Local-network and link-local
+  links Sentry's native client code but contains no Sentry address, and its strings say sending
+  crash reports is unimplemented. The three committed package tarballs
+  (`apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.20-f4d92161.tgz`,
+  `apps/mobile/deps/react-native-screens-5.0.0-t3.63.tgz`,
+  `apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz`) are outside `git grep`; reviewers extracted
+  and string-searched them and found no runtime host beyond documentation links and
+  `react-native-enriched-markdown`'s Markdown image downloader (O2). Local-network and link-local
   probes were left out: for example the background service connects to the cloud metadata address
   `169.254.169.254:80` once per process, sending nothing
   (`apps/server/src/environment/DirectEndpoints.ts:149`, `:183`).
@@ -1437,4 +1443,9 @@ its destination; entries don't repeat that.
   fetches SPDX data, signing scripts call `timestamp.acs.microsoft.com`,
   `packages/effect-codex-app-server/scripts/generate.ts` and
   `apps/server/scripts/fetch-expo-schema.ts` fetch schemas); developer installs from source
-  (`ensure:electron` downloads Electron, `esbuild` and `sharp` install scripts); `evals/`.
+  (`ensure:electron` downloads Electron, `esbuild` and `sharp` install scripts, and the
+  `react-native-enriched-markdown` tarball's postinstall, allowed at `pnpm-workspace.yaml:26`,
+  which on every workspace install downloads the tree-sitter runtime and 19 grammar packages
+  from `github.com` and `registry.npmjs.org` and the prebuilt RaTeX iOS framework from
+  `github.com`, the runtime and RaTeX against pinned SHA-256s, and compiles them into the mobile
+  app; read, not run); `evals/`.
