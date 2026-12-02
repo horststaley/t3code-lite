@@ -1,8 +1,8 @@
 /**
  * Each CLI's own switch for the usage data it sends by itself. The server sets them in its
  * environment at start, so every command it runs inherits them, Git included (gh can be Git's
- * credential helper), and so do its integrated terminals and agent shells. A value the user set
- * themselves is kept.
+ * credential helper), and so do its integrated terminals and agent shells. A value already in the
+ * server's environment is kept.
  */
 const CLI_TELEMETRY_OPT_OUTS = {
   // Azure CLI: usage data to Microsoft.
