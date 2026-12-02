@@ -16,10 +16,10 @@ With no setting changed and no account signed in:
   hard-coded defaults, so a build of this fork reports to upstream's ingest too.
 - **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
   the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
-- **The model manifest** is fetched from upstream's GitHub repository, at most hourly, whenever
-  provider status checks run, whether or not any provider CLI is installed, and at once after a
-  provider update or a provider refresh the user starts
-  ([U2](#u2-model-manifest)).
+- **The model manifest** is fetched from upstream's GitHub repository, hourly at most once a fetch
+  succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
+  run, whether or not any provider CLI is installed, and at once after a provider update or a
+  provider refresh the user starts ([U2](#u2-model-manifest)).
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on
   npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
@@ -364,10 +364,11 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/providerCompatibility.ts`.
 - **Destination:** `raw.githubusercontent.com`, the file
   `apps/server/src/provider/model-manifest.json` on upstream's (`pingdotgg/t3code`) `main`.
-- **Trigger:** provider status checks, at most hourly (5 minutes when a user opens the model
-  list); at once, bypassing those limits, after a provider update through T3 or a provider
-  refresh the user starts (`forceRefresh`, `apps/server/src/provider/ModelManifest.ts:285`); on by
-  default.
+- **Trigger:** provider status checks, at most hourly once a fetch is accepted (every 5 minutes
+  when a user opens the model list); a failed, undecodable or older response is retried after 5
+  minutes (`apps/server/src/provider/ModelManifest.ts:37`, `:249`, `:265`); at once, bypassing
+  those limits, after a provider update through T3 or a provider refresh the user starts
+  (`forceRefresh`, `:285`); on by default.
 - **Data sent:** a plain GET.
 - **User's control:** the provider update checks setting (`enableProviderUpdateChecks`,
   default on, `packages/contracts/src/settings.ts:1457`).
@@ -935,10 +936,12 @@ its destination; entries don't repeat that.
 - **Code:** `apps/server/src/observability/Observability.ts:59`, `:91`;
   `apps/desktop/src/app/DesktopObservability.ts:360`;
   `apps/desktop/src/app/DesktopConfig.ts:48`;
-  `apps/web/src/components/settings/TelemetryExportSettings.tsx`.
+  `apps/web/src/components/settings/TelemetryExportSettings.tsx`; the endpoint check
+  `apps/server/src/observability/OtlpEndpointCheck.ts:62`, routed at `apps/server/src/ws.ts:3018`.
 - **Destination:** OTLP endpoints the user sets (`T3CODE_OTLP_*`, `OTEL_EXPORTER_OTLP_*`, or
   Settings); no default.
-- **Trigger:** off until the user sets an endpoint.
+- **Trigger:** off until the user sets an endpoint, or presses Check on a URL they typed (an
+  empty export, sent with the saved headers only if the URL is the configured one).
 - **Data sent:** the app's traces, metrics and logs, which can hold paths and other local
   detail.
 - **User's control:** the endpoint settings and variables.
