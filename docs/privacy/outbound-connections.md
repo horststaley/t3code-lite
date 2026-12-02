@@ -651,7 +651,10 @@ its destination; entries don't repeat that.
   that hub's accounts; `raw.githubusercontent.com` (`BerriAI/litellm`), falling back to
   `api.github.com`; `api2.cursor.sh` for Cursor's usage history.
 - **Trigger:** usage-limit sources only when the user adds one (`usageLimitSources` setting);
-  the price table when a usage report needs prices, at most daily; opening the Usage screen, for
+  the price table daily, and sooner when the user refreshes the Usage screen
+  (`packages/client-runtime/src/state/usage.ts:101`, `apps/server/src/ws.ts:3016`) or a usage
+  report meets a model the table doesn't list (`apps/server/src/usage/UsageService.ts:340`,
+  `:1094`), at least a minute apart (`:84`); opening the Usage screen, for
   each Cursor instance with usage access allowed.
 - **Data sent:** the hub's account tokens to their providers; a plain GET for the price table;
   the Cursor API key, in exchange for a token that pages the account's billed usage events and
@@ -677,8 +680,9 @@ its destination; entries don't repeat that.
 - **Trigger:** adding, probing or installing an agent from the ACP registry; rendering a
   registry agent's icon in a client; while a registry agent is configured and enabled (none is
   by default), each provider status check (every 5 minutes by default) re-fetches the registry
-  index once it is over 15 minutes old, with no client connected, and the provider update checks
-  setting does not stop it.
+  index once it is over 15 minutes old: at server start, on settings changes and user refreshes,
+  and on the 5-minute check only while a client is in the foreground (as in C4); the provider
+  update checks setting does not stop it.
 - **Data sent:** plain GETs.
 - **User's control:** removing or disabling registry agents.
 - **Category:** user-requested service.
@@ -1046,7 +1050,9 @@ its destination; entries don't repeat that.
   `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx:100`;
   mobile associated domains and verified app links for `clerk.t3.codes` and `app.t3.codes`
   (`apps/mobile/app.config.ts:268`, `:324`; hosts at `:86`, `:122`); thread links with the
-  environment and thread IDs in the path (`packages/shared/src/threadLinks.ts:177`); pairing
+  environment and thread IDs in the path (`packages/shared/src/threadLinks.ts:177`; the
+  `formatThreadLink` fallback at `:267`; mobile "Copy thread link" at
+  `apps/mobile/src/features/threads/ThreadFeed.tsx:3635`); pairing
   links and QR codes for HTTPS endpoints, `/pair?host=<environment URL>&label=…#token=<pairing
   credential>` (`apps/web/src/hostedPairing.ts:13`, `:71`, `:77`, `:84`,
   `apps/web/src/components/settings/pairingUrls.ts:10`, chosen at
@@ -1063,10 +1069,15 @@ its destination; entries don't repeat that.
   link to upstream's new-issue form with version and platform (`apps/web/src/lib/bootError.ts:5`,
   `:353`).
 - **Destination:** `app.t3.codes` (or `VITE_HOSTED_APP_URL`) thread, pairing and prompt links,
-  `t3.codes` pages (download, mobile app, privacy policy and other legal pages) and upstream's
-  GitHub releases page, opened in the user's browser; the mobile app loads its legal pages from
-  `t3.codes` inside the app; at install, iOS and Android verify the app's link domains against those
-  hosts through Apple's and Google's services (documented platform behaviour, not observed here).
+  `t3.codes` pages (download, mobile app, privacy policy and other legal pages), upstream's GitHub
+  releases page and new-issue form, upstream's app store pages
+  (`apps/web/src/components/settings/MobileAppSettingsRow.tsx:14`, `:20`) and upstream's GitHub docs
+  (`apps/web/src/components/settings/MultipleAccountsNote.tsx:10`,
+  `apps/web/src/components/workflows/WorkflowRunsView.tsx:78`,
+  `packages/contracts/src/environmentHttp.ts:531`), opened in the user's browser; the mobile app
+  loads its legal pages from `t3.codes` inside the app; at install, iOS and Android verify the app's
+  link domains against those hosts through Apple's and Google's services (documented platform
+  behaviour, not observed here).
 - **Trigger:** someone follows a link, scans a pairing QR code or opens a legal page; app install
   for the link verification.
 - **Data sent:** nothing until followed; then a page load from upstream's site, carrying in the
@@ -1074,12 +1085,22 @@ its destination; entries don't repeat that.
   links; the pairing credential stays in the fragment but upstream-served script reads it and
   pairs), the prompt text, repository, provider and model (prompt links), or the version and
   platform (the boot-failure issue link).
-- **User's control:** sharing and following links; `VITE_HOSTED_APP_URL` at build time.
+- **User's control:** sharing and following links. The hosted app URL is set in three places:
+  `VITE_HOSTED_APP_URL` at build time, for web and desktop; `T3CODE_HOSTED_APP_URL` at run time
+  for the server (`apps/server/src/cloud/publicConfig.ts:113`, `:124`), which governs the CLI's
+  Connect sign-in page (`apps/server/src/cloud/CliTokenManager.ts:514`), thread links for outside
+  MCP clients (`apps/server/src/auth/McpOAuth.ts:622`,
+  `apps/server/src/mcp/McpInvocationContext.ts:186`) and the approval redirect
+  (`apps/server/src/auth/mcpOAuthHttp.ts:83`); and the constant `DEFAULT_HOSTED_APP_URL`
+  (`packages/shared/src/connectAuth.ts:10`, `apps/mobile/src/App.tsx:147`), which mobile prompt and
+  thread links and the `formatThreadLink` fallback always use.
 - **Category:** other.
 - **Risk:** meaningful for a fork: a fork's pairing credentials are handled by code upstream
   serves, and prompt text and environment URLs land in upstream's request logs.
-- **Recommendation:** remove under GEN-1: point the hosted app URL (and the thread, pairing and
-  prompt links) at the fork's own hosted app, or pair without a hosted page.
+- **Recommendation:** remove under GEN-1: point the hosted app URL in all three places
+  (`VITE_HOSTED_APP_URL`, `T3CODE_HOSTED_APP_URL` and the `DEFAULT_HOSTED_APP_URL` constant), and
+  with them the thread, pairing and prompt links, at the fork's own hosted app, or pair without a
+  hosted page.
 
 #### O2. Favicons and remote images
 
