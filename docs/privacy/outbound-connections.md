@@ -155,10 +155,11 @@ its destination; entries don't repeat that.
   `packages/shared/src/otelEnvironment.ts:339`). The desktop app drops events until it has read
   the login shell's environment, so a shell-profile opt-out applies
   (`AnalyticsService.ts:154`).
-- **Data sent:** on every event, `distinct_id` and `installId` (the hashed install ID),
-  `platform`, `arch`, `serverOs`, `serverArch`, a WSL distro family, `t3CodeVersion`,
-  `telemetryChannel`, `clientType`, `serverMode`, a UUID and a timestamp
-  (`AnalyticsService.ts:242`). The events:
+- **Data sent:** on every event except `agent.feedback` (T3, which goes out alone with a per-event
+  ID and only the version and channel, `apps/server/src/telemetry/AnalyticsService.ts:247`),
+  `distinct_id` and `installId` (the hashed install ID), `platform`, `arch`, `serverOs`,
+  `serverArch`, a WSL distro family, `t3CodeVersion`, `telemetryChannel`, `clientType`,
+  `serverMode`, a UUID and a timestamp (`AnalyticsService.ts:242`). The events:
 
   | Event | Code | When | Properties |
   | --- | --- | --- | --- |
@@ -519,7 +520,8 @@ its destination; entries don't repeat that.
   (`app.t3.codes` or `nightly.app.t3.codes`); `t3.chat`, when the user links a T3 Chat account
   to raise the tunnel cap (relay endpoints `packages/contracts/src/relay.ts:1139`, `:1144`,
   `:1149`, started from `apps/web/src/components/clerk/useT3ChatLink.ts:37`; subscription link
-  `apps/web/src/components/cloud/TunnelUsage.tsx:16`).
+  `apps/web/src/components/cloud/TunnelUsage.tsx:16`); `sentry.io` (the pinned `cloudflared`'s
+  own crash reporting, see User's control).
 - **Trigger:** only after the user signs in to T3 Connect and links an environment; the
   reachability check runs every 5 minutes while a managed tunnel is configured.
 - **Data sent:** account sign-in with Clerk; environment ID, signing keys, link and tunnel
@@ -537,13 +539,15 @@ its destination; entries don't repeat that.
   own. It does carry its own crash reporting: in the pinned `cloudflared` 2026.10.4's source
   (read, not run), `tunnel run` initialises Sentry with a `sentry.io` DSN
   (`cmd/cloudflared/tunnel/cmd.go:50`, `:330`) and reports some recovered panics
-  (`stream/stream.go:124`), with no switch T3 sets to turn it off. What a report carries was not
+  (`stream/stream.go:124`); its Sentry address is hard-coded, and `cloudflared` has no setting to
+  turn it off. What a report carries was not
   read, and nothing was observed; it is a dependency's crash reporting, low risk, and sits behind
   a Connect link.
-- **Category:** user-requested service.
+- **Category:** user-requested service (with a dependency's crash reporting).
 - **Risk:** low. Note that `.env.example` points source builds at upstream's production relay
   and Clerk.
-- **Recommendation:** keep; whether the fork runs its own relay is outside this audit.
+- **Recommendation:** keep; whether the fork runs its own relay is outside this audit. Keeping
+  `cloudflared` keeps its Sentry reports; only patching or replacing it would stop them.
 
 #### C2. Clerk loaded at startup
 
@@ -811,7 +815,18 @@ its destination; entries don't repeat that.
   request with no server-side cache: whenever the mobile app opens a thread, the Add project
   screen or its source control settings, and on web when the user hovers or opens Source control
   settings or the command palette's remote browser, and whenever a thread's details panel shows
-  its Git actions row (on by default), with the publish dialog open or not.
+  its Git actions row (on by default), with the publish dialog open or not. On web, hovering a
+  pull request or issue link in rendered Markdown fetches it from the forge for a preview card
+  (`apps/web/src/components/ChatMarkdown.tsx:1576`,
+  `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
+  `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread
+  details panel showing a thread with linked issues reads each issue from its tracker with the
+  user's credentials, at most once per 30 seconds per issue on the server; a link is made by the
+  user or by an agent's `link_issue` tool
+  (`apps/web/src/components/sidebar/SidebarThreadRow.tsx:1283`,
+  `apps/web/src/components/chat/ThreadDetailsIssueRows.tsx:45`, `apps/web/src/state/issues.ts:46`,
+  `apps/server/src/ws.ts:2093`, `apps/server/src/issue/IssueService.ts:66`, `:640`,
+  `apps/server/src/mcp/toolkits/issues/tools.ts:351`).
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
