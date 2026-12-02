@@ -909,9 +909,9 @@ its destination; entries don't repeat that.
   request, have the server read the forge or tracker about once a minute from a 15-second sweep,
   client connected or not (`apps/server/src/workflows/WorkflowEngine.ts:82`, `:87`, `:499`, `:603`,
   `:885`, `:1327`). Forge discovery runs each installed forge CLI's version and auth status
-  (`gh`, `glab`, `az`, the Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack Source's flag is on; a `gt`
-  on the `PATH` may be another program, such as Graphite's CLI, and is started with `gt version` to
-  tell them apart, `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
+  (`gh`, `glab`, `az`, the Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack
+  Source's flag is on; a `gt` on the `PATH` may be another program, such as Graphite's CLI, and is
+  started with `gt version` to tell them apart, `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
   `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the
   `PATH` is started, `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's
   API check and, with the
