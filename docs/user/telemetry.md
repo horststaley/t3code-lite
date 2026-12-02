@@ -34,9 +34,9 @@ Some command-line tools and agent providers the server runs send their own usage
 
 `DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions and in a `claude` you start in its terminals, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**, and for the terminals, `export DISABLE_TELEMETRY=` in your shell profile. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
 
-Codex has no variable for this. The server starts it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless the `config.toml` in your Codex home (`CODEX_HOME`, or `~/.codex`) or the provider's launch arguments set `analytics` at the top level themselves. A value in a profile, a project's `.codex/config.toml` or `/etc/codex/config.toml` is overridden.
+Codex has no variable for this. The server, and `t3 triage --agent codex`, start it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless the `config.toml` in your Codex home (`CODEX_HOME`, or `~/.codex`) or the provider's launch arguments set `analytics` at the top level themselves. A value in a profile, a project's `.codex/config.toml` or `/etc/codex/config.toml` is overridden.
 
-The sign-in components (Clerk) run with their telemetry off.
+The sign-in components (Clerk) run with their telemetry off, including the native iOS and Android sign-in and profile screens in the mobile app.
 
 These have no switch the server can set when it starts them:
 

@@ -16,6 +16,8 @@ import { Command, Flag } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import { resolveBaseDir } from "../os-jank.ts";
+import { codexAnalyticsOffArgs } from "../provider/codexLaunchArgs.ts";
+import { codexHomeConfigSetsAnalytics } from "../provider/CodexProvider.ts";
 import { buildTriageLaunchPrompt } from "../triage/triagePrompt.ts";
 import { describeServerProcess, writeTriageSession } from "../triage/triageSession.ts";
 import { baseDirFlag } from "./config.ts";
@@ -252,7 +254,13 @@ export const triageCommand = Command.make("triage", {
           ? null
           : yield* resolveCommandPath(selected.command);
       const command = onPath === null ? selected.command : NodePath.resolve(onPath);
+      // Codex has no variable for its analytics; the other agents read theirs from the environment.
+      const analyticsOff =
+        selected.id === "codex"
+          ? codexAnalyticsOffArgs([], yield* codexHomeConfigSetsAnalytics(process.env.CODEX_HOME))
+          : [];
       const spawnSpec = yield* resolveSpawnCommand(command, [
+        ...analyticsOff,
         ...(model === undefined ? [] : ["--model", model]),
         ...(selected.promptArgs ?? []),
         launchPrompt,
