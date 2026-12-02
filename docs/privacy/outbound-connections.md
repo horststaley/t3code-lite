@@ -21,14 +21,20 @@ With no setting changed and no account signed in:
   release endpoints ([U2](#u2-model-manifest), [U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK every 5 minutes
   ([C4](#c4-model-providers)); what that process then sends is the vendor's.
-- **The server runs `git fetch`** against each open project's upstream remote every 30 seconds
-  ([C7](#c7-source-control-and-issue-trackers)).
+- **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
+  and asks the forge for its current branch's pull request with whatever forge credentials it
+  holds ([C7](#c7-source-control-and-issue-trackers)).
+- **Where the environment already holds GitHub credentials** (`GH_TOKEN`, `GITHUB_TOKEN` or a
+  `gh` login), with no sign-in in the app: the background pull request lookups for open projects
+  and threads ([C7](#c7-source-control-and-issue-trackers)) and the check whether the user
+  starred upstream's repository ([O6](#o6-github-star-check)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
-- **The hostname of every public link in chat** goes to Google's favicon service when the web
-  client renders the link ([O5](#o5-google-favicon-service)), and the clients load favicons and
-  Markdown images straight from the sites that serve them
+- **The hostname of every public link in Markdown the web client renders** (chat, Markdown file
+  previews, PR and issue bodies) goes to Google's favicon service
+  ([O5](#o5-google-favicon-service)), and the clients load favicons and Markdown images straight
+  from the sites that serve them
   ([O2](#o2-favicons-and-remote-images)).
 - **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name,
   from the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)),
@@ -101,11 +107,11 @@ the hostnames of links in chat ([O5](#o5-google-favicon-service)); the clients l
 and Markdown images straight from third-party sites ([O2](#o2-favicons-and-remote-images));
 whenever the server holds GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh`
 login), the app asks GitHub whether the user starred upstream's repository
-([O6](#o6-github-star-check)), and the server looks up each thread's pull request every minute
-([C7](#c7-source-control-and-issue-trackers)); links, and the mobile app's in-app legal pages,
-point at upstream's site and releases ([O1](#o1-hosted-web-app-links)); on Windows and Linux the
-desktop app's spellchecker fetches dictionaries from Google
-([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
+([O6](#o6-github-star-check)), and the server looks up each open project's and each thread's
+pull request in the background ([C7](#c7-source-control-and-issue-trackers)); links, and the
+mobile app's in-app legal pages, point at upstream's site and releases
+([O1](#o1-hosted-web-app-links)); on Windows and Linux the desktop app's spellchecker fetches
+dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
 No exploitable security vulnerability turned up.
 
@@ -648,12 +654,20 @@ its destination; entries don't repeat that.
   `packages/shared/src/backgroundActivitySettings.ts:26`, `:37`, `:48` (15 s, 30 s, off by
   profile). Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`),
   `:224` (pull), `:581` (at startup and on each fetch interval); default off
-  (`packages/contracts/src/settings.ts:1490`). Automatic pull request lookups:
+  (`packages/contracts/src/settings.ts:1490`). Storage cleanup's hourly sweep
+  `apps/server/src/storageCleanup.ts:2349`, `:1810` (`git ls-remote`), `:1831` (fetch); its
+  worktree rules default off (`packages/contracts/src/settings.ts:1396`). Automatic pull request
+  lookups:
   `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start),
-  `:617` (every minute while a client is connected), `:185` (`git.branchPullRequest`, reaching
+  `:617` (every minute while a client is in the foreground,
+  `apps/server/src/background/BackgroundPolicy.ts:114`), `:185` (`git.branchPullRequest`, reaching
   `provider.listChangeRequests` at `apps/server/src/git/GitManager.ts:2385`, `:2420`);
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull
-  requests every minute).
+  requests every minute); current-branch lookup in each remote status refresh
+  `apps/server/src/git/GitManager.ts:1829`, `:1733` (`lookupStatusPr`), cached `:297` (60 s with
+  an open pull request), `:298` (5 minutes without), `:305` (15 minutes once closed or merged);
+  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and
+  closed pull requests).
 - **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket,
   Azure DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or
   whose credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`,
@@ -666,11 +680,18 @@ its destination; entries don't repeat that.
   project), each auto-pull project's remote is fetched and pulled at startup and on each fetch
   interval, whether or not a client has it open; while the server holds credentials for a
   project's forge, it looks up the pull request for each thread's branch at startup and every
-  minute while a client is connected, and re-reads linked pull requests every minute.
+  minute while a client is in the foreground, and re-reads linked pull requests every minute; each
+  remote status refresh (on opening a project, then on each fetch interval) also asks the forge
+  for the current branch's pull request, so turning automatic fetch off still leaves the lookup
+  on opening. Caches cut the real rate: a branch with no open pull request is asked at most every
+  5 minutes, a closed or merged result rechecked every 15, linked pull requests idle for 30
+  minutes read every 5, and merged ones or ones closed over a day ago not at all. With a worktree
+  cleanup rule on (off by default), the hourly storage cleanup contacts each project's remote
+  for worktrees not already due for removal.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
-  automatic git fetch interval; the auto-pull settings.
+  automatic git fetch interval; the auto-pull settings; the storage cleanup settings.
 - **Category:** user-requested service.
 - **Risk:** none.
 - **Recommendation:** keep.
@@ -700,23 +721,30 @@ its destination; entries don't repeat that.
 - **Risk:** none beyond the choice of provider.
 - **Recommendation:** keep.
 
-#### C9. Preview browser download and search
+#### C9. Preview browser
 
 - **Component:** server, `packages/shared`.
 - **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`; address-bar search templates
   `packages/shared/src/preview.ts:102`; `t3 browser setup` (`apps/server/src/cli/browser.ts:106`)
-  runs `apt-get update` and `apt-get install` (`:218`, `:225`, `:235`).
+  runs `apt-get update` and `apt-get install` (`:218`, `:225`, `:235`); page loads through the
+  server's headless browser (`apps/server/src/preview/ServerBrowser.ts:2472`) or the desktop
+  app's Electron session (`apps/desktop/src/preview/Manager.ts:2254`), opened by the user or by
+  an agent's `preview_open` and `preview_navigate` tools
+  (`apps/server/src/mcp/toolkits/preview/tools.ts:78`, `:105`); a new tab defaults to the user's
+  browser profile (`packages/contracts/src/previewAutomation.ts:20`).
 - **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
   picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
-  package mirrors, when the user runs `t3 browser setup`.
+  package mirrors, when the user runs `t3 browser setup`; any site the user or an agent opens.
 - **Trigger:** the first preview or HTML render (O7) that needs a headless browser when none is
   installed (`apps/server/src/htmlRender/HtmlRender.ts:667`, through
   `apps/server/src/preview/PreviewBrowser.ts:306`); a search typed in the preview browser's
-  address bar.
-- **Data sent:** a plain GET; the search text to the chosen engine.
-- **User's control:** using previews, or an agent's HTML render; the search engine setting.
+  address bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`.
+- **Data sent:** a plain GET; the search text to the chosen engine; page requests from the
+  server's or the desktop's IP, with the chosen profile's cookies and saved sessions.
+- **User's control:** using previews, or an agent's HTML render or preview tools; the search
+  engine setting; the profile a tab uses.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** low: an agent's page loads go out with the user's browser sessions by default.
 - **Recommendation:** keep.
 
 #### C10. Device hosts
@@ -906,7 +934,8 @@ its destination; entries don't repeat that.
   `packages/source-control-bitbucket/src/server/bitbucketPullRequestJson.ts:191`,
   `packages/issue-tracker-jira/src/server/JiraIssueTracker.ts:105`).
 - **Destination:** sites the agent visited (`<origin>/favicon.ico`), `github.githubassets.com`,
-  hosts of images in Markdown (agent output, PR and issue bodies), any logo or favicon URL the
+  hosts of images in Markdown (agent output, PR and issue bodies, Markdown files the user
+  previews), any logo or favicon URL the
   provider names for its tools and connectors, and the avatar hosts the forge or tracker names
   (such as `avatars.githubusercontent.com`, or Gravatar for some Jira and GitLab accounts).
 - **Trigger:** rendering tool activity or Markdown that names them; rendering a PR or issue list
@@ -956,18 +985,22 @@ its destination; entries don't repeat that.
 
 - **Component:** web, desktop renderer, `packages/shared`.
 - **Code:** `packages/shared/src/favicon.ts:74` (`faviconUrlForOrigin` builds
-  `https://www.google.com/s2/favicons?domain=<host>`); called for each external link in chat
-  Markdown (`apps/web/src/components/chat/MarkdownExternalLink.tsx:25`, rendered from
-  `apps/web/src/components/ChatMarkdown.tsx:1563`) and as the fallback icon of preview-browser
-  tabs (`apps/web/src/components/RightPanelTabs.tsx:666`).
+  `https://www.google.com/s2/favicons?domain=<host>`); called for each external link the web
+  client renders as Markdown (`apps/web/src/components/chat/MarkdownExternalLink.tsx:25`,
+  rendered from `apps/web/src/components/ChatMarkdown.tsx:1563`, gated only at `:1562`), which
+  covers chat, Markdown file previews
+  (`apps/web/src/components/files/FileMarkdownPreview.tsx:30`) and PR and issue bodies
+  (`apps/web/src/components/pullRequest/PullRequestMarkdown.tsx:151`), and as the fallback icon
+  of preview-browser tabs (`apps/web/src/components/RightPanelTabs.tsx:666`).
 - **Destination:** `www.google.com` (`/s2/favicons`).
-- **Trigger:** rendering a chat message or preview tab with a public link; on by default.
+- **Trigger:** rendering a chat message, a Markdown file preview, a PR or issue body, or a
+  preview tab with a public link; on by default.
   Private hosts are filtered out (`isPublicFaviconHost`).
 - **Data sent:** the link's hostname, from the client.
 - **User's control:** none.
 - **Category:** other.
-- **Risk:** low: Google learns which sites the user's chats link to, and when. Provider-supplied
-  logos (O2) can point at the same service (a recorded Claude connector logo does,
+- **Risk:** low: Google learns which sites the user's chats, files and PRs link to, and when.
+  Provider-supplied logos (O2) can point at the same service (a recorded Claude connector logo does,
   `apps/server/src/orchestration-v2/testkit/fixtures/claude_mcp_tool_presentation/output.ts:42`),
   so removing `faviconUrlForOrigin` does not stop every request to it.
 - **Recommendation:** remove under GEN-1: use `<origin>/favicon.ico` as O2 does, or no icon.
@@ -984,7 +1017,7 @@ its destination; entries don't repeat that.
 - **Trigger:** automatic, while the server has GitHub credentials (a sign-in, `GH_TOKEN`,
   `GITHUB_TOKEN` or the `gh` login, as in C7; the code notes the account may not be the user's
   on a shared server, `apps/web/src/components/GitHubStarPrompt.tsx:115`). The prompt count
-  persists in the browser (`:150`), so after the sixth prompt ever, the check runs once per
+  persists in the browser (`:153`), so after the sixth prompt ever, the check runs once per
   session, until the user dismisses it or GitHub reports the repository already starred
   (`:161`, `dismiss()` at `:25`).
 - **Data sent:** the user's GitHub credentials and the question whether they starred upstream's
@@ -1110,8 +1143,9 @@ its destination; entries don't repeat that.
   the user's API key (C4); what its analytics send, and whether the entry point T3 loads
   reaches the Statsig code, was not traced.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
-  remain. Resources that a rendered page names (O7) or an MCP app declares (O8) depend on the
-  page or the MCP server, so the searches above can't list their hosts. Local-network and
+  remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview
+  browser opens (C9) depend on the page, the MCP server or the user, so the searches above can't
+  list their hosts. Local-network and
   link-local probes were left out: for example the background service connects to the cloud
   metadata address `169.254.169.254:80` once per process, sending nothing
   (`apps/server/src/environment/DirectEndpoints.ts:149`, `:183`).
