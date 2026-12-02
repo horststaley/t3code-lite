@@ -22,9 +22,10 @@ With no setting changed and no account signed in:
   ([U2](#u2-model-manifest)).
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on
   npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
-- **Provider status checks** start each installed, enabled provider's CLI or SDK every 5 minutes
-  ([C4](#c4-model-providers)); what that process then sends is the vendor's, except that for
-  Cursor T3 itself reads the model catalog and usage limits with the user's API key.
+- **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
+  and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
+  process then sends is the vendor's, except that for Cursor T3 itself reads the model catalog and
+  usage limits with the user's API key.
 - **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
   and asks the forge for its current branch's pull request with whatever forge credentials it
   holds ([C7](#c7-source-control-and-issue-trackers)).
@@ -36,8 +37,9 @@ With no setting changed and no account signed in:
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
-- **The hostname of every public link in Markdown the web client renders** (chat, Markdown file
-  previews, PR and issue bodies) goes to Google's favicon service
+- **The hostname of public links in Markdown the web client renders** (chat, Markdown file
+  previews, PR and issue bodies; known forge hosts and pull request autolinks excepted) goes to
+  Google's favicon service
   ([O5](#o5-google-favicon-service)), and the clients load favicons and Markdown images straight
   from the sites that serve them
   ([O2](#o2-favicons-and-remote-images)).
@@ -95,7 +97,9 @@ checks are kept too: the desktop app's, against the fork's own releases
    updates and pick the provider CLI version the app installs ([U2](#u2-model-manifest)).
    `t3 triage` tells an agent with shell access to fetch a newer playbook from upstream's `main`
    and follow it in place of the bundled one, and to file issues on upstream's repository
-   ([O3](#o3-triage-playbook-and-issue-filing)).
+   ([O3](#o3-triage-playbook-and-issue-filing)). Pairing links open upstream's hosted app, whose
+   code reads the environment's pairing credential from the link and pairs with it, and prompt
+   links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)).
 3. **Update paths point at upstream's releases.** `t3 update`, `t3 service install`, server
    updates started from a client, the release lookups in Settings and the mobile app, the mobile
    app's over-the-air updates, the runtime the desktop app installs on an SSH host, and the `t3`
@@ -105,20 +109,19 @@ checks are kept too: the desktop app's, against the fork's own releases
    [U5](#u5-mobile-environment-update-check), [U6](#u6-mobile-over-the-air-updates),
    [U7](#u7-ssh-host-runtime-download)).
 
-Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs
-in ([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
-project and thread titles and agent status go to the relay, and on to Apple or Google for
-registered phones ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns
-the hostnames of links in rendered Markdown (chat, file previews, PR and issue bodies)
-([O5](#o5-google-favicon-service)); the clients load favicons
-and Markdown images straight from third-party sites ([O2](#o2-favicons-and-remote-images));
-whenever the server holds GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh`
-login), the app asks GitHub whether the user starred upstream's repository
-([O6](#o6-github-star-check)), and the server looks up each open project's and each thread's
-pull request in the background and probes each forge's sign-in when a client opens a thread or
-the source control views ([C7](#c7-source-control-and-issue-trackers)); links, and the
-mobile app's in-app legal pages, point at upstream's site and releases
-([O1](#o1-hosted-web-app-links)); on Windows and Linux the desktop app's spellchecker fetches
+Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
+([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
+project and thread titles and agent status go to the relay, and on to Apple or Google for registered
+phones ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns the hostnames of
+links in rendered Markdown (chat, file previews, PR and issue bodies)
+([O5](#o5-google-favicon-service)); the clients load favicons and Markdown images straight from
+third-party sites ([O2](#o2-favicons-and-remote-images)); whenever the server holds GitHub
+credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app asks GitHub whether
+the user starred upstream's repository ([O6](#o6-github-star-check)), and the server looks up each
+open project's and each thread's pull request in the background and probes each forge's sign-in when
+a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
+provider status checks run in the background on whatever sign-in each installed CLI holds
+([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
 No exploitable security vulnerability turned up.
@@ -511,7 +514,10 @@ its destination; entries don't repeat that.
 - **Data sent:** account sign-in with Clerk; environment ID, signing keys, link and tunnel
   requests to the relay; the tunnel hostname to Cloudflare's DNS; client traffic to the
   environment goes through the Cloudflare tunnel; webhook requests for scheduled tasks go
-  through the relay ([C17](#c17-scheduled-task-webhooks-through-the-relay)).
+  through the relay ([C17](#c17-scheduled-task-webhooks-through-the-relay)); an outside MCP
+  client's authorize request at the tunnel hostname is redirected to the hosted app's
+  `/approve-agent` with its whole OAuth query and the environment ID in the URL
+  (`apps/server/src/auth/mcpOAuthHttp.ts:29`, `:87`, `:93`, `:150`).
 - **User's control:** signing in and linking; `T3CODE_RELAY_URL` and the Clerk variables pick
   the deployment; a build without them has no Connect; `T3CODE_CLOUDFLARED_PATH` uses an
   installed `cloudflared`, whose download is otherwise checked against a SHA-256 pinned in the
@@ -597,8 +603,12 @@ its destination; entries don't repeat that.
   Meta and others, or a base URL the user gives).
 - **Trigger:** using a provider; for each installed, enabled provider, the status check starts
   its CLI or SDK (for Claude, `apps/server/src/provider/Drivers/ClaudeDriver.ts:297` and
-  `apps/server/src/provider/ClaudeProvider.ts:479`) and refreshes its model list every 5 minutes
-  by default (`packages/contracts/src/settings.ts:1146`); rate limits are read by default on
+  `apps/server/src/provider/ClaudeProvider.ts:479`) and refreshes its model list at server start,
+  on settings changes and user refreshes, and every 5 minutes by default
+  (`packages/contracts/src/settings.ts:1146`) while a client is in the foreground
+  (`packages/provider-core/src/server/managedProvider.ts:641`,
+  `apps/server/src/provider/ProviderHostLive.ts:58`,
+  `apps/server/src/background/BackgroundPolicy.ts:254`); rate limits are read by default on
   each status check, through the provider's own process for Claude (the SDK's usage request,
   `apps/server/src/provider/ClaudeProvider.ts:550`,
   `apps/server/src/provider/Drivers/ClaudeDriver.ts:338`), Codex (its CLI,
@@ -617,20 +627,23 @@ its destination; entries don't repeat that.
 - **User's control:** which providers are enabled and configured; the health refresh interval;
   each instance's usage access, for T3's own reads of the provider's sign-in files.
 - **Category:** user-requested service.
-- **Risk:** none beyond the user's choice of provider. Each provider CLI's own telemetry is
-  outside this audit; the bundled Cursor SDK's analytics are noted under Limits.
+- **Risk:** low: status checks run in the background for every installed, enabled CLI with no
+  setting changed, on whatever sign-in it holds (including a `CURSOR_AUTH_TOKEN` from the
+  environment). Each provider CLI's own telemetry is outside this audit; the bundled Cursor
+  SDK's analytics are noted under Limits.
 - **Recommendation:** keep.
 
 #### C5. Usage-limit sources and usage pricing
 
 - **Component:** server.
-- **Code:** `apps/server/src/usage/UsageLimitSources.ts:275` (polls on the provider health
-  interval), `apps/server/src/usage/cliproxyApi.ts:121` (`cli-chat-proxy.grok.com`), `:230`
-  (`chatgpt.com/backend-api/wham`), `:374` (`api.anthropic.com/api/oauth/usage`);
-  `apps/server/src/usage/UsageService.ts:77`, `:79`, `:313` (LiteLLM price table); the Usage
-  screen (`apps/server/src/ws.ts:3015`, from `apps/web/src/state/usage.ts:70` and
-  `apps/mobile/src/state/usage.ts:68`) reads Cursor's billed usage history for instances with
-  usage access allowed (`apps/server/src/usage/UsageService.ts:388`,
+- **Code:** `apps/server/src/usage/UsageLimitSources.ts:275`, `:287` (polls on the provider health
+  interval while a client is in the foreground), `apps/server/src/usage/cliproxyApi.ts:121`
+  (`cli-chat-proxy.grok.com`), `:230` (`chatgpt.com/backend-api/wham`), `:374`
+  (`api.anthropic.com/api/oauth/usage`); `apps/server/src/usage/UsageService.ts:77`, `:79`, `:313`
+  (LiteLLM price table); the Usage screen (`apps/server/src/ws.ts:3015`, from
+  `apps/web/src/state/usage.ts:70` and `apps/mobile/src/state/usage.ts:68`) reads Cursor's billed
+  usage history for instances with usage access allowed
+  (`apps/server/src/usage/UsageService.ts:388`,
   `packages/provider-cursor/src/server/CursorUsageAccounts.ts:269`), exchanging the API key at
   `packages/provider-cursor/src/server/apiKey.ts:15` and paging `DashboardService` at
   `packages/provider-cursor/src/server/accountUsage.ts:128`, `:190`.
@@ -653,16 +666,21 @@ its destination; entries don't repeat that.
 
 - **Component:** `packages/provider-acp-registry`, web, mobile.
 - **Code:** `packages/provider-acp-registry/src/server/AcpRegistrySupport.ts:53`, `:1023`;
-  refreshed at `packages/provider-acp-registry/src/server/driver.ts:888`, `:1007`; agent icons
+  refreshed at `packages/provider-acp-registry/src/server/driver.ts:888`, `:1007` (index kept
+  15 minutes, `:78`; reached from each enabled provider's status refresh,
+  `packages/provider-core/src/server/managedProvider.ts:210`); agent icons
   fetched by the clients at `apps/web/src/components/settings/AcpRegistryIcon.tsx:54`,
   `apps/web/src/components/chat/ProviderInstanceIcon.tsx:84`,
   `apps/mobile/src/components/ProviderIcon.tsx:42`, `:59`.
 - **Destination:** `cdn.agentclientprotocol.com`, then the download URLs the registry lists for
   the chosen agent (npm, PyPI via `uvx`, or binaries).
 - **Trigger:** adding, probing or installing an agent from the ACP registry; rendering a
-  registry agent's icon in a client.
+  registry agent's icon in a client; while a registry agent is configured and enabled (none is
+  by default), each provider status check (every 5 minutes by default) re-fetches the registry
+  index once it is over 15 minutes old, with no client connected, and the provider update checks
+  setting does not stop it.
 - **Data sent:** plain GETs.
-- **User's control:** using registry agents.
+- **User's control:** removing or disabling registry agents.
 - **Category:** user-requested service.
 - **Risk:** low; the registry decides what is downloaded for the agent the user picks.
 - **Recommendation:** keep.
@@ -885,7 +903,10 @@ its destination; entries don't repeat that.
 - **Data sent:** the user's own sessions.
 - **User's control:** adding and removing them.
 - **Category:** user-requested service.
-- **Risk:** none: traffic stays on the user's own machines and network.
+- **Risk:** none: traffic stays on the user's own machines and network. `tailscale serve
+  --https` (`packages/tailscale/src/tailscale.ts:483`) needs HTTPS certificates, which by
+  Tailscale's documentation puts the machine and tailnet names in public certificate
+  transparency logs; that is Tailscale's behaviour, not observed here.
 - **Recommendation:** keep.
 
 #### C13. OTLP export to a user's collector
@@ -1024,19 +1045,41 @@ its destination; entries don't repeat that.
   `apps/mobile/src/features/settings/lib/legal-document-url.ts:1`, rendered in a `WebView` at
   `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx:100`;
   mobile associated domains and verified app links for `clerk.t3.codes` and `app.t3.codes`
-  (`apps/mobile/app.config.ts:268`, `:324`; hosts at `:86`, `:122`).
-- **Destination:** `app.t3.codes` thread links, `t3.codes` pages (download, mobile app,
-  privacy policy and other legal pages) and upstream's GitHub releases page, opened in the
-  user's browser; the mobile app loads its legal pages from `t3.codes` inside the app; at
-  install, iOS and Android verify the app's link domains against those hosts through Apple's
-  and Google's services (documented platform behaviour, not observed here).
-- **Trigger:** the user follows a link or opens a legal page; app install for the link
-  verification.
-- **Data sent:** none until followed; then a page load from upstream's site.
-- **User's control:** following links.
+  (`apps/mobile/app.config.ts:268`, `:324`; hosts at `:86`, `:122`); thread links with the
+  environment and thread IDs in the path (`packages/shared/src/threadLinks.ts:177`); pairing
+  links and QR codes for HTTPS endpoints, `/pair?host=<environment URL>&label=…#token=<pairing
+  credential>` (`apps/web/src/hostedPairing.ts:13`, `:71`, `:77`, `:84`,
+  `apps/web/src/components/settings/pairingUrls.ts:10`, chosen at
+  `apps/web/src/components/settings/ConnectionsSettings.logic.ts:443` and
+  `apps/web/src/components/settings/AuthorizedClientsSettings.tsx:178`, `:217`; the token in the
+  fragment, `packages/shared/src/remote.ts:169`, read by the hosted app's script at
+  `apps/web/src/components/auth/PairingRouteSurface.tsx:145`); prompt links,
+  `/new?prompt=<text>&repo=<owner/name>&provider=…&model=…`
+  (`packages/shared/src/promptLinks.ts:194`, `:201`, `:202`, `:204`, from
+  `apps/web/src/components/promptLinks/copyPromptLink.ts:41`,
+  `apps/web/src/components/chat/TimelineUserMessageRow.tsx:361`,
+  `apps/web/src/components/CommandPalette.tsx:1595` and
+  `apps/mobile/src/features/prompt-links/prompt-link-actions.ts:49`); the boot-failure page's
+  link to upstream's new-issue form with version and platform (`apps/web/src/lib/bootError.ts:5`,
+  `:353`).
+- **Destination:** `app.t3.codes` (or `VITE_HOSTED_APP_URL`) thread, pairing and prompt links,
+  `t3.codes` pages (download, mobile app, privacy policy and other legal pages) and upstream's
+  GitHub releases page, opened in the user's browser; the mobile app loads its legal pages from
+  `t3.codes` inside the app; at install, iOS and Android verify the app's link domains against those
+  hosts through Apple's and Google's services (documented platform behaviour, not observed here).
+- **Trigger:** someone follows a link, scans a pairing QR code or opens a legal page; app install
+  for the link verification.
+- **Data sent:** nothing until followed; then a page load from upstream's site, carrying in the
+  URL the environment and thread IDs (thread links), the environment's URL and label (pairing
+  links; the pairing credential stays in the fragment but upstream-served script reads it and
+  pairs), the prompt text, repository, provider and model (prompt links), or the version and
+  platform (the boot-failure issue link).
+- **User's control:** sharing and following links; `VITE_HOSTED_APP_URL` at build time.
 - **Category:** other.
-- **Risk:** low: links send a fork's users to upstream's hosted app and releases.
-- **Recommendation:** keep; repoint when the fork has its own.
+- **Risk:** meaningful for a fork: a fork's pairing credentials are handled by code upstream
+  serves, and prompt text and environment URLs land in upstream's request logs.
+- **Recommendation:** remove under GEN-1: point the hosted app URL (and the thread, pairing and
+  prompt links) at the fork's own hosted app, or pair without a hosted page.
 
 #### O2. Favicons and remote images
 
@@ -1110,8 +1153,10 @@ its destination; entries don't repeat that.
 - **Component:** web, desktop renderer, `packages/shared`.
 - **Code:** `packages/shared/src/favicon.ts:74` (`faviconUrlForOrigin` builds
   `https://www.google.com/s2/favicons?domain=<host>`); called for each external link the web
-  client renders as Markdown (`apps/web/src/components/chat/MarkdownExternalLink.tsx:25`,
-  rendered from `apps/web/src/components/ChatMarkdown.tsx:1563`, gated only at `:1562`), which
+  client renders as Markdown, except known forge hosts, which get a built-in icon
+  (`apps/web/src/components/chat/MarkdownExternalLink.tsx:15`, `:25`), and links without text or
+  pull request autolinks (`apps/web/src/components/ChatMarkdown.tsx:1562`, rendered at `:1563`),
+  which
   covers chat, Markdown file previews
   (`apps/web/src/components/files/FileMarkdownPreview.tsx:30`) and PR and issue bodies
   (`apps/web/src/components/pullRequest/PullRequestMarkdown.tsx:151`), and as the fallback icon
@@ -1215,7 +1260,7 @@ its destination; entries don't repeat that.
 - **Data sent:** package and release downloads.
 - **User's control:** `T3CODE_RELEASE_BASE_URL` picks a mirror; the user's npm configuration.
 - **Category:** install-time.
-- **Risk:** meaningful for a fork: every documented install path fetches upstream's builds,
+- **Risk:** meaningful for a fork: every documented CLI install path fetches upstream's builds,
   checked only against a checksum list from the same place. The launcher itself runs no install
   scripts. A from-source install runs `node-pty`'s install script, which only reads its bundled
   prebuilds unless none fits and `node-gyp` fetches Node headers from `nodejs.org`; of the
@@ -1223,7 +1268,10 @@ its destination; entries don't repeat that.
   `@anthropic-ai/claude-agent-sdk`, `@cursor/sdk`, `@muse-code/sdk`, `playwright-core`,
   `undici`), none has an install script.
 - **Recommendation:** remove under GEN-1, or point the launcher, the install scripts and the
-  commands the app shows at the fork's own releases.
+  commands the app shows at the fork's own releases. The desktop installs the README documents
+  (Homebrew, winget, scoop, Nix, and the AUR packages under `packaging/aur/`, which fetch
+  upstream's AppImages against pinned checksums) are third-party package channels outside this
+  audit; they too install upstream's builds.
 
 ## Method
 
