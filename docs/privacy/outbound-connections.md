@@ -18,8 +18,9 @@ With no setting changed and no account signed in:
   the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
 - **The model manifest** is fetched from upstream's GitHub repository, hourly at most once a fetch
   succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
-  run, whether or not any provider CLI is installed, and at once after a provider update or a
-  provider refresh the user starts ([U2](#u2-model-manifest)).
+  run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
+  the model picker, and at once after a provider update or a provider refresh the user starts
+  ([U2](#u2-model-manifest)).
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on
   npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
@@ -368,11 +369,13 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/providerCompatibility.ts`.
 - **Destination:** `raw.githubusercontent.com`, the file
   `apps/server/src/provider/model-manifest.json` on upstream's (`pingdotgg/t3code`) `main`.
-- **Trigger:** provider status checks, at most hourly once a fetch is accepted (every 5 minutes
-  when a user opens the model list); a failed, undecodable or older response is retried after 5
-  minutes (`apps/server/src/provider/ModelManifest.ts:37`, `:249`, `:265`); at once, bypassing
-  those limits, after a provider update through T3 or a provider refresh the user starts
-  (`forceRefresh`, `:285`); on by default.
+- **Trigger:** provider status checks, at most hourly once a fetch is accepted (every 5 minutes when
+  a user opens the model list, `apps/web/src/components/chat/ProviderModelPicker.tsx:149`,
+  `apps/mobile/src/features/threads/ThreadSettingsSheet.tsx:1163`, `apps/server/src/ws.ts:2655`); a
+  failed, undecodable or older response is retried after 5 minutes
+  (`apps/server/src/provider/ModelManifest.ts:37`, `:249`, `:265`); at once, bypassing those limits,
+  after a provider update through T3 or a provider refresh the user starts (`forceRefresh`, `:285`);
+  on by default.
 - **Data sent:** a plain GET.
 - **User's control:** the provider update checks setting (`enableProviderUpdateChecks`,
   default on, `packages/contracts/src/settings.ts:1457`).
@@ -797,7 +800,8 @@ its destination; entries don't repeat that.
   (`packages/source-control-github/src/server/GitHubCredentials.ts:139`), and GitLab works
   entirely through an existing `glab` login, probing every host it has one for
   (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`);
-  each open project's git remote.
+  each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
+  clones.
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
   events; `git fetch` of the current branch's upstream every 30 seconds while a client has the
   project open, on by default; with auto-pull on (off by default, globally or per project), each
@@ -832,12 +836,19 @@ its destination; entries don't repeat that.
   (`apps/web/src/components/sidebar/SidebarThreadRow.tsx:1283`,
   `apps/web/src/components/chat/ThreadDetailsIssueRows.tsx:45`, `apps/web/src/state/issues.ts:46`,
   `apps/server/src/ws.ts:2093`, `apps/server/src/issue/IssueService.ts:66`, `:640`,
-  `apps/server/src/mcp/toolkits/issues/tools.ts:351`).
+  `apps/server/src/mcp/toolkits/issues/tools.ts:351`). Creating a worktree for a thread or a pull
+  request in a repository with submodules runs `git submodule init` and
+  `git submodule update --init --recursive` by default, cloning every submodule from the URLs its
+  `.gitmodules` names with the user's git credentials
+  (`apps/server/src/vcs/GitVcsDriverCore.ts:6896`, `:6943`, `:6997`, from
+  `apps/server/src/git/GitManager.ts:1094`, `:4243`; default `recursive` at
+  `packages/contracts/src/t3ProjectFile.ts:161`).
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
   automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
-  auto-settle settings.
+  auto-settle settings; the worktree submodules setting or `t3.json`
+  (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`).
 - **Category:** user-requested service.
 - **Risk:** low: besides what the user asks for, the server talks to forges in the background
   with credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, `gh` and
