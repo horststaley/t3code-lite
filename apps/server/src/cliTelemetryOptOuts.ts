@@ -13,6 +13,10 @@ const CLI_TELEMETRY_OPT_OUTS = {
   GH_TELEMETRY: "0",
   // Homebrew: analytics for `brew info` and `brew upgrade`.
   HOMEBREW_NO_ANALYTICS: "1",
+  // Claude Code: usage telemetry and error reports to Anthropic. Not
+  // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, which also stops its update checks.
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
 } as const;
 
 export function applyCliTelemetryOptOuts(env: NodeJS.ProcessEnv): void {

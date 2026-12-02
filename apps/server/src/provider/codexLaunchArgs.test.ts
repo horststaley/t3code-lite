@@ -3,7 +3,9 @@ import * as NodeAssert from "node:assert/strict";
 import { describe, it } from "vite-plus/test";
 
 import {
+  codexAnalyticsOffArgs,
   codexAppServerArgs,
+  codexConfigSetsAnalytics,
   codexExecLaunchArgs,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
@@ -20,13 +22,13 @@ describe("codexAppServerArgs", () => {
     {
       name: "lets launch args override the unload delay",
       launchArgs: "-c thread_unload_delay_secs=1800",
-      expected: ["-c", "thread_unload_delay_secs=1800"],
+      expected: ["-c", "analytics.enabled=false", "-c", "thread_unload_delay_secs=1800"],
     },
     {
       name: "preserves an escaped trailing space in the environment override",
       launchArgs: "--strict-config",
       environment: { T3CODE_CODEX_LAUNCH_ARGS: "--cloud-skills-snapshot skills.json\\ " },
-      expected: ["--cloud-skills-snapshot", "skills.json "],
+      expected: ["-c", "analytics.enabled=false", "--cloud-skills-snapshot", "skills.json "],
     },
     {
       name: "uses configured arguments when the environment override is blank",
@@ -43,6 +45,28 @@ describe("codexAppServerArgs", () => {
       "thread_unload_delay_secs=0",
       ...row.expected,
     ]);
+  });
+
+  it("turns Codex's analytics off unless the user's config.toml sets them", () => {
+    NodeAssert.deepStrictEqual(codexAppServerArgs("", undefined, true), [
+      "app-server",
+      "-c",
+      "thread_unload_delay_secs=0",
+    ]);
+    NodeAssert.deepStrictEqual(codexAnalyticsOffArgs([], false), ["-c", "analytics.enabled=false"]);
+    NodeAssert.deepStrictEqual(codexAnalyticsOffArgs(["--strict-config"], false), []);
+    NodeAssert.deepStrictEqual(codexAnalyticsOffArgs(["-c", "analytics.enabled=true"], false), []);
+  });
+
+  it.each([
+    ["[analytics]\nenabled = true\n", true],
+    ["analytics.enabled = true\n", true],
+    ["analytics = { enabled = true }\n", true],
+    ["[profiles.work.analytics]\nenabled = false\n", true],
+    ['model = "gpt-6.1-sol"\n# analytics.enabled = true\n', false],
+    ['[otel]\nmetrics_exporter = "none"\n', false],
+  ])("reads whether config.toml %j sets analytics", (configToml, expected) => {
+    NodeAssert.equal(codexConfigSetsAnalytics(configToml), expected);
   });
 
   it.each(["0.153.0", null])(

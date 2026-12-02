@@ -21,7 +21,7 @@ A [managed policy](./managed-policy.md) that sets `limits.telemetry` still loads
 
 ## Tools t3-lite runs
 
-Some command-line tools the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If you set one of these variables yourself, your value is kept:
+Some command-line tools and agent providers the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If you set one of these variables yourself, your value is kept:
 
 | Variable                          | Tool                                                            | What it stops                                     |
 | --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------- |
@@ -29,13 +29,24 @@ Some command-line tools the server runs send their own usage data. The server tu
 | `GLAB_SEND_TELEMETRY=0`           | GitLab CLI (`glab`)                                             | Usage events sent to your GitLab host             |
 | `GH_TELEMETRY=0`                  | GitHub CLI (`gh`), also when Git uses it as a credential helper | Usage and sign-in refresh events                  |
 | `HOMEBREW_NO_ANALYTICS=1`         | Homebrew (`brew`)                                               | Analytics for provider version checks and updates |
+| `DISABLE_TELEMETRY=1`             | Claude Code (`claude`)                                          | Usage telemetry sent to Anthropic                 |
+| `DISABLE_ERROR_REPORTING=1`       | Claude Code (`claude`)                                          | Error reports sent to Anthropic                   |
+
+`DISABLE_TELEMETRY` also turns off Claude Code's feature flags, so features Anthropic rolls out that way, such as Remote Control, may not be available in it. Claude Code treats any non-empty value as off, so if you need them, set `DISABLE_TELEMETRY` to an empty value in the server's environment before it starts. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
+
+Codex has no variable for this. The server starts it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless your Codex `config.toml` or the provider's launch arguments set `analytics` themselves, or the launch arguments use `--strict-config`, which older Codex versions can reject the key under.
 
 The sign-in components (Clerk) run with their telemetry off.
 
-Two have no setting to turn their reporting off:
+These have no switch the server can set when it starts them:
 
 - `cloudflared`, which T3 Connect runs for its tunnel, reports its own errors to Sentry.
 - The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, carries Cursor's analytics and a Statsig client.
+- Kiro CLI collects usage data and error reports by default for individual accounts. Its only switch is a saved setting: run `kiro-cli settings telemetry.enabled false`.
+- Antigravity keeps its **Enable Telemetry** choice with your Google account. Turn it off in `/config` in its CLI, or under **Settings → Account** in the app.
+- No telemetry switch was found for the fx and Muse agents. Agents you install from the ACP registry may have their own; see each vendor's documentation.
+
+Pi sends analytics only if you opt in (`enableAnalytics`, off by default). OpenCode has no usage reporting in its source; its OpenTelemetry export is off unless you set `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 

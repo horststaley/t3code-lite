@@ -16,7 +16,34 @@ const codexLaunchArgv = (launchArgs?: string): ReadonlyArray<string> => tokenize
 export const codexUsesStrictConfig = (launchArgs?: string) =>
   codexLaunchArgv(launchArgs).includes("--strict-config");
 
-export const codexAppServerArgs = (launchArgs?: string, strictConfigVersion?: string | null) => {
+// Codex's own switch for the OpenAI analytics it sends by itself (Statsig metrics and events).
+const CODEX_ANALYTICS_OFF = ["-c", "analytics.enabled=false"];
+const ANALYTICS_TABLE = /^\s*\[(?:profiles\.[^\]]+\.)?analytics\]/mu;
+const ANALYTICS_KEY = /^\s*(?:profiles\.\S+\.)?analytics(?:\.enabled)?\s*=/mu;
+
+/** Whether a Codex config.toml sets `analytics` itself, at the top level or in a profile. */
+export const codexConfigSetsAnalytics = (configToml: string) =>
+  ANALYTICS_TABLE.test(configToml) || ANALYTICS_KEY.test(configToml);
+
+/**
+ * Turns Codex's analytics off unless the user set them, in config.toml or in launch args. Strict
+ * config can reject the key on older Codex, so it is left out there.
+ */
+export const codexAnalyticsOffArgs = (
+  args: ReadonlyArray<string>,
+  configSetsAnalytics: boolean,
+): ReadonlyArray<string> =>
+  configSetsAnalytics ||
+  args.includes("--strict-config") ||
+  args.some((arg) => /(?:^|[\s=.{,])analytics(?:\.enabled)?\s*=/u.test(arg))
+    ? []
+    : CODEX_ANALYTICS_OFF;
+
+export const codexAppServerArgs = (
+  launchArgs?: string,
+  strictConfigVersion?: string | null,
+  configSetsAnalytics = false,
+) => {
   const args = codexLaunchArgv(launchArgs);
   // Strict config rejects this key before Codex 0.154. Leave unknown versions untouched.
   const setUnloadDelay =
@@ -24,7 +51,12 @@ export const codexAppServerArgs = (launchArgs?: string, strictConfigVersion?: st
     (strictConfigVersion != null &&
       parseSemver(strictConfigVersion) !== null &&
       compareSemverVersions(strictConfigVersion, "0.154.0") >= 0);
-  return ["app-server", ...(setUnloadDelay ? ["-c", "thread_unload_delay_secs=0"] : []), ...args];
+  return [
+    "app-server",
+    ...(setUnloadDelay ? ["-c", "thread_unload_delay_secs=0"] : []),
+    ...codexAnalyticsOffArgs(args, configSetsAnalytics),
+    ...args,
+  ];
 };
 
 interface LaunchArgFilter {

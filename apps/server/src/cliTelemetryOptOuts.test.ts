@@ -10,6 +10,8 @@ it("turns each CLI's own telemetry off unless the user set it", () => {
     GLAB_SEND_TELEMETRY: "0",
     GH_TELEMETRY: "1",
     HOMEBREW_NO_ANALYTICS: "1",
+    DISABLE_TELEMETRY: "1",
+    DISABLE_ERROR_REPORTING: "1",
     PATH: "/usr/bin",
   });
 });
