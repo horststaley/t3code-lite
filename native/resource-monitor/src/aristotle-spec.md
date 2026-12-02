@@ -55,8 +55,7 @@ Ours:
   form also holds for a cycle of rows with no root, so on its own it wouldn't rule out a set that
   supports itself.
 - **Running out of resources** is out of scope for property 4: allocation failure, capacity
-  overflow, and failing to seed the random keys of `HashMap` and `HashSet`. They depend on the
-  machine and the input's size, not its values. The queue only gets roots, and rows pushed at most
-  once per visited `(pid, start)` pair of their parent pid, so its size is finite. With one row per
-  pid it grows with the input, but with duplicated pids it can grow with its square, so a few MB of
-  such rows can need more memory than the machine has.
+  overflow, and failing to seed the random keys of `HashMap` and `HashSet`. The queue only gets
+  roots, and rows pushed at most once per visited `(pid, start)` pair of their parent pid, so its
+  size is finite. With one row per pid it grows with the input, but with duplicated pids it can
+  grow with its square, so a few MB of such rows can need more memory than the machine has.
