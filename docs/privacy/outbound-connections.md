@@ -285,10 +285,14 @@ its destination; entries don't repeat that.
   `apps/mobile/src/features/observability/diagnosticsSetting.ts`;
   `apps/mobile/app.config.ts:509`; switch in
   `apps/mobile/src/features/observability/ConnectionTracesSwitch.tsx`.
-- **Destination:** `EXPO_PUBLIC_OTLP_TRACES_URL`, default `https://api.axiom.co/v1/traces`
-  (Axiom), with a dataset and token baked in at build time.
-- **Trigger:** spans around T3 Connect and connection work. On by default when the build has a
-  token (`connectionTracesEnabled !== false`); a build without one sends nothing.
+- **Destination:** `T3CODE_MOBILE_OTLP_TRACES_URL` (alias `EXPO_PUBLIC_OTLP_TRACES_URL`; the
+  `T3CODE_MOBILE_*` name wins, `scripts/lib/public-config.ts:124`), default
+  `https://api.axiom.co/v1/traces` (Axiom), with a dataset and token baked in at build time from
+  `T3CODE_MOBILE_OTLP_TRACES_DATASET` and `T3CODE_MOBILE_OTLP_TRACES_TOKEN` (aliases
+  `EXPO_PUBLIC_OTLP_TRACES_DATASET` and `EXPO_PUBLIC_OTLP_TRACES_TOKEN`, `:129`, `:134`).
+- **Trigger:** spans around T3 Connect and connection work. On by default when the build has a URL,
+  a dataset and a token (`apps/mobile/src/features/cloud/publicConfig.ts:89`;
+  `connectionTracesEnabled !== false`); a build without them sends nothing.
 - **Data sent:** as T4, with service `t3code-mobile`, app version, Expo session ID and release
   channel.
 - **User's control:** the connection traces switch in the mobile app's diagnostics settings.
@@ -1063,10 +1067,13 @@ its destination; entries don't repeat that.
 - **Component:** `packages/secret-provider-onepassword`.
 - **Code:** `packages/secret-provider-onepassword/src/server/driver.ts:13` (runs the `op` CLI).
 - **Destination:** 1Password, through the user's `op` CLI and its sign-in.
-- **Trigger:** a setting or MCP server secret that references a 1Password item; the clients offer
-  secret references only with `T3CODE_FEATURE_FLAGS=secret_providers`, off by default
-  (`packages/shared/src/FeatureFlags.ts:16`), though the server resolves a reference already in
-  settings either way.
+- **Trigger:** a setting or MCP server secret that references a 1Password item. The web client
+  offers secret references, and lets the user add a secret provider, only with
+  `T3CODE_FEATURE_FLAGS=secret_providers`, off by default (`packages/shared/src/FeatureFlags.ts:16`;
+  `apps/web/src/components/chat/SecretRequestCard.tsx:88`); the mobile app offers references from a
+  provider already in settings either way
+  (`apps/mobile/src/features/threads/SecretRequestCard.tsx:99`), and the server resolves a reference
+  already in settings either way.
 - **Data sent:** the item reference; 1Password returns the secret.
 - **User's control:** using 1Password references.
 - **Category:** user-requested service.
