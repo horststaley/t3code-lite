@@ -1593,8 +1593,9 @@ its destination; entries don't repeat that.
   `irm https://t3.codes/install.ps1 | iex` (`apps/server/src/cli/install.ts:62`,
   `apps/web/src/components/InstallT3Commands.tsx:20`).
 - **Destination:** the npm registry (the launcher); `t3.codes` (the install scripts, served by
-  upstream's site); `github.com` release downloads of `pingdotgg/t3code`, and `api.github.com`
-  for the install scripts' version lookup.
+  upstream's site); `github.com` release downloads of `pingdotgg/t3code`, and the install scripts'
+  version lookup on `github.com` (stable, `scripts/install.sh:197`) or `api.github.com` (nightly
+  and preview, `:202`).
 - **Trigger:** `npm i -g t3` or `npx t3` and the launcher's first run of a version; running an
   install script.
 - **Data sent:** package and release downloads.
