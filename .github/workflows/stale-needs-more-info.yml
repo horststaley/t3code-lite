@@ -1,9 +1,6 @@
 name: Close stale "needs more info" issues
 
-on:
-  schedule:
-    - cron: "17 6 * * *"
-  workflow_dispatch:
+on: workflow_dispatch # Fork: started by hand only; see fork-ci.yml.
 
 permissions: {}
 

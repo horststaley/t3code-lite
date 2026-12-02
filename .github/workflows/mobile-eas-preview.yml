@@ -1,8 +1,6 @@
 name: Mobile EAS Preview
 
-on:
-  pull_request:
-    types: [opened, reopened, synchronize, labeled]
+on: workflow_dispatch # Fork: started by hand only; see fork-ci.yml.
 
 permissions:
   contents: read

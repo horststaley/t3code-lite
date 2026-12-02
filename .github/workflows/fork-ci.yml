@@ -1,7 +1,7 @@
 # The fork's own CI: upstream's Linux lint, typecheck, build and tests from ci.yml, on
 # GitHub-hosted runners, with no secrets. Every job runs on every change, since the fork has no
 # task cache and its threads have no other way to run the checks. Upstream's workflows stay in
-# place (upstream's tests read them) and are disabled in the fork's Actions settings.
+# place, since upstream's tests and Knip read them, but on the fork they start by hand only.
 name: Fork CI
 
 on:
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A workflow upstream adds or renames is enabled on the fork as soon as it reaches main.
+  # Catches an upstream sync that brings in a workflow, or a trigger, that starts on its own.
   workflows:
     name: Workflows
     runs-on: ubuntu-24.04
@@ -31,51 +31,28 @@ jobs:
           sparse-checkout: /.github/workflows/
           sparse-checkout-cone-mode: false
 
-      - name: Require every workflow to be the fork's or a disabled upstream one
-        env:
-          LC_ALL: C
+      - name: Require upstream's workflows to start by hand only
         run: |
-          ls .github/workflows | sort > "$RUNNER_TEMP/present"
-          sort > "$RUNNER_TEMP/known" <<'EOF'
-          fork-ci.yml
-          agent-context-budget.yml
-          ci.yml
-          deploy-relay.yml
-          desktop-macos-preview-publish.yml
-          desktop-macos-preview.yml
-          issue-labels.yml
-          issue-vouch.yml
-          mobile-android-apk.yml
-          mobile-dev-client.yml
-          mobile-eas-preview-build.yml
-          mobile-eas-preview-fork.yml
-          mobile-eas-preview.yml
-          mobile-eas-production-build.yml
-          mobile-eas-production.yml
-          mobile-fingerprint-check.yml
-          mobile-fingerprint-label.yml
-          mobile-showcase-screenshots.yml
-          pr-limits.yml
-          pr-size.yml
-          pr-vouch.yml
-          publish-aur.yml
-          relay-preview-cleanup.yml
-          relay-preview.yml
-          release-desktop.yml
-          release.yml
-          stale-needs-more-info.yml
-          thread-transfer-report.yml
-          web-preview.yml
-          windows-tests.yml
-          EOF
-          unknown="$(comm -23 "$RUNNER_TEMP/present" "$RUNNER_TEMP/known")"
-          if [ -n "$unknown" ]; then
-            printf '::error::.github/workflows/%s is not on the list in fork-ci.yml\n' $unknown
-            echo "It runs on the fork once it reaches main. Delete it in this change, or add it"
-            echo "to the list and disable it right after merge:"
-            echo "  gh workflow disable <file> --repo $GITHUB_REPOSITORY"
-            exit 1
+          status=0
+          for f in .github/workflows/*; do
+            [ "$f" = .github/workflows/fork-ci.yml ] && continue
+            triggers="$(awk '
+              /^on:/ { block = 1; sub(/^on:[ \t]*/, ""); sub(/[ \t]*#.*/, ""); if ($0 != "") print; next }
+              block && /^[^ #]/ { block = 0 }
+              block && /^  [^ #]/ { key = $1; sub(/:.*/, "", key); print key }
+            ' "$f")"
+            others="$(printf '%s\n' "$triggers" | grep -vxE 'workflow_dispatch|workflow_call' || true)"
+            if [ -z "$triggers" ] || [ -n "$others" ]; then
+              echo "::error::$f starts on: ${others:-(no on: block found)}" | tr '\n' ' '
+              echo
+              status=1
+            fi
+          done
+          if [ "$status" != 0 ]; then
+            echo "Upstream's workflows may only start by hand on the fork. Change each on: block"
+            echo "to workflow_dispatch (keeping workflow_dispatch and workflow_call), or delete it."
           fi
+          exit "$status"
 
   lint:
     name: Lint
