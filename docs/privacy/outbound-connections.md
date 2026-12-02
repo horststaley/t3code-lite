@@ -24,8 +24,9 @@ With no setting changed and no account signed in:
   npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
-  process then sends is the vendor's, except that for Cursor T3 itself reads the model catalog and
-  usage limits with the user's API key.
+  process then sends is the vendor's, except where T3 reads the catalog or limits itself: Cursor's
+  with the user's API key, and the model list of a Codex instance signed in with ChatGPT through
+  T3.
 - **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
   and asks the forge for its current branch's pull request with whatever forge credentials it
   holds ([C7](#c7-source-control-and-issue-trackers)).
@@ -624,7 +625,11 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/CodexProvider.ts:796`, `:972`) and OpenCode v2 (its server,
   `packages/provider-opencode/src/server/driver.ts:581`), and for Cursor with the user's API key
   or a `CURSOR_AUTH_TOKEN` from the server's environment, which goes to a custom endpoint if one
-  is set (`packages/provider-cursor/src/server/usageLimits.ts:65`, `:71`, `:76`); usage access
+  is set (`packages/provider-cursor/src/server/usageLimits.ts:65`, `:71`, `:76`); for a Codex
+  instance signed in with ChatGPT through T3, each status check also reads the model list from
+  `api.openai.com/v1/models` with the ChatGPT access token
+  (`apps/server/src/provider/Drivers/CodexManagedProvider.ts:72`, `:148`, `:224`,
+  `apps/server/src/provider/CodexChatGptModels.ts:39`); usage access
   (`packages/contracts/src/providerInstance.ts:85`,
   `packages/provider-core/src/server/usageLimits.ts:146`) gates only T3's own reads of a
   provider's sign-in files: Claude's organization ID and reset credits
@@ -996,11 +1001,11 @@ its destination; entries don't repeat that.
   MCP URL in the link the user opens from the "Use in another app" dialog, and xAI's Grok Bot app,
   which receives it in the prompt text of a `grokbot://` app link
   (`apps/web/src/components/mcp/mcpApps.ts:98`, opened at
-  `apps/web/src/components/mcp/UseInAnotherAppDialog.tsx:712`, `:714`; the desktop app falls back
-  to `x.ai/bot`, and in a browser the toast offers it); the dialog's other buttons
-  (`chatgpt.com/plugins`, `muse.ai`, `app.instinct.com`, `mcpApps.ts:82`, `:124`, `:136`) open
-  plain pages that carry nothing, with the MCP URL, or a message containing it, copied to the
-  clipboard instead.
+  `apps/web/src/components/mcp/UseInAnotherAppDialog.tsx:712`, `:714`; the desktop app falls back to
+  `x.ai/bot`, and the toast offers it on desktop and in a browser); the dialog's other buttons
+  (`chatgpt.com/plugins`, `muse.ai`, `app.instinct.com`, `mcpApps.ts:82`, `:124`, `:136`) open plain
+  pages that carry nothing, with the MCP URL, or a message containing it, copied to the clipboard
+  instead.
 - **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
   is sent until one does; the user opens the Poke, Claude or Grok Bot link from the "Use in
   another app" dialog.
