@@ -54,9 +54,9 @@ Connections the user asked for: model providers they configured
 ([C7](#c7-source-control-and-issue-trackers)), T3 Connect when they link it
 ([C1](#c1-t3-connect)), push notifications they turned on ([C3](#c3-push-notifications)),
 OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), and the
-downloads and lookups behind features they use (C5 to C12, C14). Two update checks are kept too:
-the desktop app's, against the fork's own releases ([U1](#u1-desktop-auto-update)), and the
-provider CLI version checks ([U3](#u3-provider-version-checks)).
+downloads and lookups behind features they use (C5 to C12, C14, C15). Two update checks are
+kept too: the desktop app's, against the fork's own releases ([U1](#u1-desktop-auto-update)),
+and the provider CLI version checks ([U3](#u3-provider-version-checks)).
 
 ### Meaningful risks
 
@@ -72,11 +72,11 @@ provider CLI version checks ([U3](#u3-provider-version-checks)).
    `t3 triage` tells an agent with shell access to fetch a newer playbook from upstream's `main`
    and follow it in place of the bundled one, and to file issues on upstream's repository
    ([O3](#o3-triage-playbook-and-issue-filing)).
-3. **Update paths point at upstream's releases.** `t3 update`, the T3 Connect background
-   runtime, the release lookups in Settings and the mobile app, the mobile app's over-the-air
-   updates, the runtime the desktop app installs on an SSH host, and the `t3` npm launcher and
-   install scripts all resolve upstream's builds, so following them would replace the fork's
-   code with upstream's ([I1](#i1-installing-the-t3-cli),
+3. **Update paths point at upstream's releases.** `t3 update`, `t3 service install`, server
+   updates started from a client, the release lookups in Settings and the mobile app, the mobile
+   app's over-the-air updates, the runtime the desktop app installs on an SSH host, and the `t3`
+   npm launcher and install scripts all resolve upstream's builds, so following them would
+   replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
    [U4](#u4-t3-cli-release-lookups-and-t3-update),
    [U5](#u5-mobile-environment-update-check), [U6](#u6-mobile-over-the-air-updates),
    [U7](#u7-ssh-host-runtime-download)).
@@ -205,7 +205,9 @@ its destination; entries don't repeat that.
 - **Trigger:** spans around T3 Connect operations (linking, the relay client, agent activity
   publishing, webhook forwarding, managed relay calls in clients). On by default in builds that
   carry the tracing config; such builds trace only while the user uses T3 Connect. Off with
-  `T3CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK`, a managed policy, or on CI; the hosted web
+  `T3CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK`, `T3CODE_OTEL_SDK_DISABLED`,
+  `OTEL_SDK_DISABLED` (`packages/shared/src/otelEnvironment.ts:254`, `:349`), a managed policy,
+  or on CI; the hosted web
   app traces unless its server says otherwise (`apps/web/src/cloud/publicConfig.ts:79`).
 - **Data sent:** span names, timings and status; service name, version and a per-process
   instance ID; runtime attributes; client surface; span attributes, among them the environment
@@ -340,8 +342,8 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/Drivers/ClaudeMaintenance.ts:21` (`downloads.claude.ai`),
   `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google Cloud Run manifest
   service and `storage.googleapis.com`), `packages/provider-fx/src/server/maintenance.ts:19`
-  (`releases.fx.sh`), `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`),
-  `packages/provider-opencode/src/server/versionProbe.ts`; for a T3-managed Codex install, the
+  (`releases.fx.sh`), `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`);
+  for a T3-managed Codex install, the
   release's checksum list from `github.com/openai/codex/releases`
   (`apps/server/src/provider/CodexInstallation.ts:40`, `:336`).
 - **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above.
@@ -360,16 +362,24 @@ its destination; entries don't repeat that.
   queried by the update track dialog through
   `packages/client-runtime/src/state/server.ts:1706` (refreshed every 5 minutes while open);
   `apps/server/src/cli/update.ts:121` and `packages/shared/src/cliRelease.ts:6`, `:135`
-  (`t3 update`); `apps/server/src/cloud/pinnedRuntime.ts:153` (T3 Connect's background service
-  runtime).
+  (`t3 update`); `apps/server/src/cloud/pinnedRuntime.ts:153` (the pinned runtime the
+  background service and server self-update install); server self-update
+  `apps/server/src/cloud/selfUpdate.ts:148` (release base URL: a managed mirror or
+  `T3CODE_RELEASE_BASE_URL`, else upstream's, `packages/shared/src/cliRelease.ts:45`), `:217`,
+  reached through `apps/server/src/ws.ts:2874`, `:2876` from
+  `apps/web/src/components/settings/ConnectionsSettings.tsx:332`,
+  `apps/web/src/components/sidebar/useUpdateEverything.ts:213` and
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:156`; `t3 service
+  install` at `apps/server/src/cloud/bootService.ts:1320`.
 - **Destination:** `registry.npmjs.org` (package `t3`, upstream's) and `api.github.com` /
   `github.com` releases of `pingdotgg/t3code`.
-- **Trigger:** opening the update track dialog; running `t3 update`; installing or updating the
-  pinned background runtime. Not in the background.
+- **Trigger:** opening the update track dialog; running `t3 update`; a client's Update server
+  or Update everything action; `t3 service install`. Not in the background.
 - **Data sent:** the version or channel. `t3 update` sends a GitHub token to `api.github.com`
   when the user passes one, and otherwise `GH_TOKEN` or `GITHUB_TOKEN` from the environment if
   set (`apps/server/src/cli/update.ts:84`).
-- **User's control:** these run only on those actions.
+- **User's control:** these run only on those actions; `T3CODE_RELEASE_BASE_URL` or a managed
+  policy mirror repoints the self-update download.
 - **Category:** update check.
 - **Risk:** meaningful for a fork: they install or offer upstream's builds in place of the
   fork's.
@@ -386,7 +396,8 @@ its destination; entries don't repeat that.
 - **Data sent:** the request; the environment's version decides which releases it reads.
 - **User's control:** runs only on that screen.
 - **Category:** update check.
-- **Risk:** low; it offers upstream's versions to a fork's environments.
+- **Risk:** meaningful for a fork: it offers upstream's versions, and accepting the offer makes
+  the server install upstream's build through U4's self-update.
 - **Recommendation:** remove under GEN-1, or point it at the fork's releases.
 
 #### U6. Mobile over-the-air updates
@@ -435,18 +446,26 @@ its destination; entries don't repeat that.
   (`T3CODE_RELAY_URL`), `:113`, `:118` (hosted app for approvals),
   `packages/shared/src/relayClient.ts`, `packages/client-runtime/src/relay/managedRelay.ts`;
   reachability `apps/server/src/cloud/ConnectReachability.ts:32` (Cloudflare tunnel edge hosts),
-  `:39` (`https://1.1.1.1/dns-query`); configuration in `.env.example`.
+  `:39` (`https://1.1.1.1/dns-query`); `cloudflared` download
+  `packages/shared/src/relayClient.ts:34` (`T3CODE_CLOUDFLARED_PATH`), `:103` (pinned release
+  URLs and SHA-256s), `:481` (download), `:602` (install), wired at
+  `apps/server/src/cli/connect.ts:548`; configuration in `.env.example`.
 - **Destination:** the relay (`relay.t3.codes` in upstream's builds and `.env.example`), Clerk
   (`clerk.t3.codes`), Cloudflare (managed tunnel via `cloudflared`, `*.argotunnel.com`, and
-  Cloudflare's DNS-over-HTTPS at `1.1.1.1`), the hosted app (`app.t3.codes` or
-  `nightly.app.t3.codes`).
+  Cloudflare's DNS-over-HTTPS at `1.1.1.1`), `github.com` release downloads of
+  `cloudflare/cloudflared` when no suitable `cloudflared` is installed, the hosted app
+  (`app.t3.codes` or `nightly.app.t3.codes`).
 - **Trigger:** only after the user signs in to T3 Connect and links an environment; the
   reachability check runs every 5 minutes while a managed tunnel is configured.
 - **Data sent:** account sign-in with Clerk; environment ID, signing keys, link and tunnel
   requests to the relay; the tunnel hostname to Cloudflare's DNS; client traffic to the
   environment goes through the Cloudflare tunnel, not the relay.
 - **User's control:** signing in and linking; `T3CODE_RELAY_URL` and the Clerk variables pick
-  the deployment; a build without them has no Connect.
+  the deployment; a build without them has no Connect; `T3CODE_CLOUDFLARED_PATH` uses an
+  installed `cloudflared`, whose download is otherwise checked against a SHA-256 pinned in the
+  source. `cloudflared` runs with `--no-autoupdate`
+  (`apps/server/src/cloud/ManagedEndpointRuntime.ts:797`), so it makes no update checks of its
+  own.
 - **Category:** user-requested service.
 - **Risk:** low. Note that `.env.example` points source builds at upstream's production relay
   and Clerk.
@@ -511,6 +530,8 @@ its destination; entries don't repeat that.
   `packages/provider-cursor/src/server/CursorSdkCatalog.ts:111`,
   `packages/provider-cursor/src/server/usageLimits.ts`,
   `packages/provider-opencode/src/server/usageLimits.ts`,
+  `packages/provider-opencode/src/server/versionProbe.ts` (probes the OpenCode server the user
+  configured, with its password),
   `apps/server/src/textGeneration/textGeneratorDrivers.ts` (OpenAI-compatible generators).
 - **Destination:** the providers the user configured (OpenAI, Anthropic, Cursor, Google, xAI,
   Meta and others, or a base URL the user gives).
@@ -584,7 +605,7 @@ its destination; entries don't repeat that.
 
 #### C8. Speech
 
-- **Component:** server, desktop (`native/apple-speech`), mobile (Android voice input).
+- **Component:** server, desktop (`native/apple-speech`), mobile (iOS and Android voice input).
 - **Code:** `apps/server/src/speech/CloudSpeech.ts:31`, `:32`, `:33`, `:35` (OpenRouter's
   transcription model list);
   `apps/server/src/speech/SpeechModelStore.ts:300`; `native/apple-speech/AppleSpeechEngine.swift`;
@@ -592,8 +613,11 @@ its destination; entries don't repeat that.
   recognition) and its `GoogleVoiceTranscriber.kt:77` (model download).
 - **Destination:** `api.openai.com`, `api.x.ai` or `openrouter.ai` for cloud transcription;
   `huggingface.co` for local model downloads; Google Play services for the ML Kit model on
-  Android. Apple's `SpeechAnalyzer` runs on device; ML Kit's own usage logging is Google's and
-  not audited here.
+  Android; Apple, for the on-device speech model's assets on macOS and iOS
+  (`native/apple-speech/AppleSpeechEngine.swift:54`,
+  `apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift`). Transcription itself
+  runs on device with Apple's `SpeechAnalyzer`; ML Kit's own usage logging is Google's and not
+  audited here.
 - **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or
   uses voice input on Android.
 - **Data sent:** voice audio to the cloud provider; plain GETs for models.
@@ -602,14 +626,17 @@ its destination; entries don't repeat that.
 - **Risk:** none beyond the choice of provider.
 - **Recommendation:** keep.
 
-#### C9. Preview browser download
+#### C9. Preview browser download and search
 
-- **Component:** server.
-- **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`.
-- **Destination:** `storage.googleapis.com` (Chrome for Testing).
-- **Trigger:** the first preview that needs a headless browser when none is installed.
-- **Data sent:** a plain GET.
-- **User's control:** using previews.
+- **Component:** server, `packages/shared`.
+- **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`; address-bar search templates
+  `packages/shared/src/preview.ts:102`.
+- **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
+  picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL).
+- **Trigger:** the first preview that needs a headless browser when none is installed; a search
+  typed in the preview browser's address bar.
+- **Data sent:** a plain GET; the search text to the chosen engine.
+- **User's control:** using previews; the search engine setting.
 - **Category:** user-requested service.
 - **Risk:** none.
 - **Recommendation:** keep.
@@ -618,13 +645,21 @@ its destination; entries don't repeat that.
 
 - **Component:** server.
 - **Code:** `apps/server/src/device/ExpoApi.ts:26`, `apps/server/src/device/EasDeviceHost.ts:846`,
-  `apps/server/src/device/SshDeviceHost.ts`, `apps/server/src/device/SimlockDeviceHost.ts`.
-- **Destination:** `api.expo.dev` (EAS), or the user's own SSH and device hosts.
-- **Trigger:** the user opens a device on that host.
-- **Data sent:** the user's Expo credentials and device requests.
+  `apps/server/src/device/SshDeviceHost.ts`, `apps/server/src/device/SimlockDeviceHost.ts`; device
+  tools installed with `npm install` (`apps/server/src/device/DeviceToolchain.ts:15`, `:17`,
+  `:104`, `:128`; versions in `apps/server/src/device/deviceToolVersions.json`; on SSH hosts
+  `apps/server/src/device/sshDeviceScript.ts:110`, `:123`).
+- **Destination:** `api.expo.dev` (EAS), or the user's own SSH and device hosts;
+  `registry.npmjs.org` for `agent-device@0.21.41` and `expo-device-hub@0.26.1`, locally or on
+  the SSH host.
+- **Trigger:** the user opens a device on that host (Devices, a Labs feature); the tools install
+  on first use of each version.
+- **Data sent:** the user's Expo credentials and device requests; package downloads.
 - **User's control:** using devices.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** low. The installs run without `--ignore-scripts`; neither package has install scripts
+  of its own, but `expo-device-hub` depends on `sharp` and `node-datachannel`, whose install
+  scripts run and were not audited.
 - **Recommendation:** keep.
 
 #### C11. Open VSX theme search
@@ -685,15 +720,31 @@ its destination; entries don't repeat that.
 - **Risk:** none.
 - **Recommendation:** keep.
 
+#### C15. 1Password secret lookups
+
+- **Component:** `packages/secret-provider-onepassword`.
+- **Code:** `packages/secret-provider-onepassword/src/server/driver.ts:13` (runs the `op` CLI).
+- **Destination:** 1Password, through the user's `op` CLI and its sign-in.
+- **Trigger:** a setting or MCP server secret that references a 1Password item.
+- **Data sent:** the item reference; 1Password returns the secret.
+- **User's control:** using 1Password references.
+- **Category:** user-requested service.
+- **Risk:** none.
+- **Recommendation:** keep.
+
 #### O1. Hosted web app links
 
-- **Component:** server, mobile, desktop.
+- **Component:** server, web, mobile, desktop.
 - **Code:** `packages/shared/src/connectAuth.ts:10`, `apps/server/src/auth/McpOAuth.ts:624`,
-  `apps/desktop/src/app/DesktopStartupRecovery.ts:23`.
-- **Destination:** `app.t3.codes` thread links and upstream's GitHub releases page, opened in
-  the user's browser.
-- **Trigger:** the user follows a link.
-- **Data sent:** none until followed.
+  `apps/desktop/src/app/DesktopStartupRecovery.ts:23`, `apps/web/src/branding.ts:33`, `:35`,
+  `apps/web/src/legalLinks.ts:1`; mobile legal pages
+  `apps/mobile/src/features/settings/lib/legal-document-url.ts:1`, rendered in a `WebView` at
+  `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx:100`.
+- **Destination:** `app.t3.codes` thread links, `t3.codes` pages (download, mobile app,
+  privacy policy and other legal pages) and upstream's GitHub releases page, opened in the
+  user's browser; the mobile app loads its legal pages from `t3.codes` inside the app.
+- **Trigger:** the user follows a link or opens a legal page.
+- **Data sent:** none until followed; then a page load from upstream's site.
 - **User's control:** following links.
 - **Category:** other.
 - **Risk:** low: links send a fork's users to upstream's hosted app and releases.
@@ -703,7 +754,10 @@ its destination; entries don't repeat that.
 
 - **Component:** web, desktop, mobile, `packages/shared`.
 - **Code:** `packages/shared/src/favicon.ts:3`, `:18`;
-  `apps/mobile/src/features/threads/ThreadMarkdownImage.tsx:54`; Markdown rendering in web.
+  `apps/mobile/src/features/threads/ThreadMarkdownImage.tsx:54`;
+  `apps/web/src/components/ChatMarkdown.tsx:1674` (Markdown images in web);
+  `apps/web/src/components/chat/TimelineToolActivityIcon.tsx:91` (tool favicons, sent with
+  `referrerPolicy="no-referrer"` at `:207`).
 - **Destination:** sites the agent visited (`<origin>/favicon.ico`), `github.githubassets.com`,
   and hosts of images in Markdown (agent output, PR and issue bodies).
 - **Trigger:** rendering tool activity or Markdown that names them.
