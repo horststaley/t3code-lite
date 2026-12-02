@@ -76,9 +76,12 @@ With no setting changed and no account signed in:
   reports.
 - [T7](#t7-clerk-sdk-telemetry) Clerk SDK telemetry (development Clerk instances only).
 
-Two dependencies carry their own reporting that removing T1–T7 does not touch: `cloudflared`'s
-Sentry crash reports while a T3 Connect tunnel runs ([C1](#c1-t3-connect)), and the bundled
-Cursor SDK's analytics and Statsig client, loaded only for a Cursor provider (see Limits).
+Removing T1–T7 does not touch reporting that dependencies carry themselves. Two cases were
+confirmed in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
+([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for
+a Cursor provider (see Limits). ML Kit's usage logging during Android voice input
+([C8](#c8-speech)) and the other provider CLIs' and SDKs' own telemetry (see Limits) were
+not audited.
 
 ### User-requested (keep)
 
