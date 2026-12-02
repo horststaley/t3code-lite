@@ -24,13 +24,15 @@ With no setting changed and no account signed in:
 - **The server runs `git fetch`** against each open project's upstream remote every 30 seconds
   ([C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
+  and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
 - **The hostname of every public link in chat** goes to Google's favicon service when the web
   client renders the link ([O5](#o5-google-favicon-service)), and the clients load favicons and
   Markdown images straight from the sites that serve them
   ([O2](#o2-favicons-and-remote-images)).
 - **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name,
-  from the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)).
+  from the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)),
+  and MCP apps load from the origins their MCP server declares ([O8](#o8-mcp-app-frames)).
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
@@ -63,7 +65,7 @@ Connections the user asked for: model providers they configured
 ([C1](#c1-t3-connect)), push notifications they turned on ([C3](#c3-push-notifications)),
 OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
 webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
-downloads and lookups behind features they use (C5 to C12, C14, C15). Two update checks are
+downloads and lookups behind features they use (C5 to C12, C14, C15, C17). Two update checks are
 kept too: the desktop app's, against the fork's own releases ([U1](#u1-desktop-auto-update)),
 and the provider CLI version checks ([U3](#u3-provider-version-checks)).
 
@@ -95,9 +97,12 @@ in ([C2](#c2-clerk-loaded-at-startup)); with push turned on, project and thread 
 status pass through the relay to Apple or Google ([C3](#c3-push-notifications)); Google learns
 the hostnames of links in chat ([O5](#o5-google-favicon-service)); the clients load favicons
 and Markdown images straight from third-party sites ([O2](#o2-favicons-and-remote-images));
-with GitHub signed in, the app asks GitHub whether the user starred upstream's repository
+whenever the server holds GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh`
+login), the app asks GitHub whether the user starred upstream's repository
 ([O6](#o6-github-star-check)); links, and the mobile app's in-app legal pages, point at
-upstream's site and releases ([O1](#o1-hosted-web-app-links)).
+upstream's site and releases ([O1](#o1-hosted-web-app-links)); on Windows and Linux the desktop
+app's spellchecker fetches dictionaries from Google
+([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
 No exploitable security vulnerability turned up.
 
@@ -417,10 +422,10 @@ its destination; entries don't repeat that.
 - **Code:** `apps/mobile/app.config.ts:255` (`url: https://u.expo.dev/d763fcb8-…`, upstream's
   EAS project, `checkAutomatically: "ON_LOAD"`); project ID again at `:514`, owner `pingdotgg`
   at `:518`. The app's own update code: `apps/mobile/src/features/updates/app-updates.ts:499`
-  (`installAppUpdateChecks`, called at `apps/mobile/src/App.tsx:219`), `:481` (recheck after
-  15 minutes away), `:228` (`checkForUpdateAsync`), `:241` (`fetchUpdateAsync`), `:294`,
-  `:375` (`reloadAsync`), `:431` (install prompt after 30 minutes in the foreground); manual
-  check in `apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx:74`.
+  (`installAppUpdateChecks`), `:481` (recheck after 15 minutes away), `:228`
+  (`checkForUpdateAsync`), `:241` (`fetchUpdateAsync`), `:294`, `:375` (`reloadAsync`), `:431`
+  (install prompt after 30 minutes in the foreground), called at `apps/mobile/src/App.tsx:219`;
+  manual check in `apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx:74`.
 - **Destination:** `u.expo.dev` (Expo's update service), upstream's project.
 - **Trigger:** every launch, each return to the foreground after 15 minutes or more away, and
   the About screen's check; on unless the build set `T3CODE_MOBILE_UPDATES_ENABLED=0`. The app
@@ -479,7 +484,8 @@ its destination; entries don't repeat that.
   reachability check runs every 5 minutes while a managed tunnel is configured.
 - **Data sent:** account sign-in with Clerk; environment ID, signing keys, link and tunnel
   requests to the relay; the tunnel hostname to Cloudflare's DNS; client traffic to the
-  environment goes through the Cloudflare tunnel, not the relay.
+  environment goes through the Cloudflare tunnel; webhook requests for scheduled tasks go
+  through the relay ([C17](#c17-scheduled-task-webhooks-through-the-relay)).
 - **User's control:** signing in and linking; `T3CODE_RELAY_URL` and the Clerk variables pick
   the deployment; a build without them has no Connect; `T3CODE_CLOUDFLARED_PATH` uses an
   installed `cloudflared`, whose download is otherwise checked against a SHA-256 pinned in the
@@ -755,10 +761,17 @@ its destination; entries don't repeat that.
 - **Component:** server.
 - **Code:** `apps/server/src/provider/CodexInstallation.ts:40`, `:82` (Codex packages from
   GitHub); `apps/server/src/provider/AntigravityInstallation.ts` with
-  `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (Antigravity from Google).
+  `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (Antigravity from Google); the
+  Update provider action (`apps/server/src/ws.ts:2820`,
+  `apps/server/src/provider/providerMaintenanceRunner.ts:414`) for other providers runs bun,
+  pnpm, yarn, npm or Homebrew (`packages/provider-core/src/server/maintenanceResolver.ts:1018`,
+  `:1038`, `:1052`, `:1078`, `:1161`) or the vendor's updater, such as
+  `opencode upgrade --method curl` (`packages/provider-opencode/src/server/driver.ts:134`).
 - **Destination:** `github.com/openai/codex` release downloads; the Antigravity manifest service
-  and `storage.googleapis.com`.
-- **Trigger:** the user installs or updates a provider through T3.
+  and `storage.googleapis.com`; the package registries and vendor download hosts those
+  package managers and updaters use.
+- **Trigger:** the user installs or updates a provider through T3; no provider updates on its
+  own.
 - **Data sent:** plain GETs.
 - **User's control:** installing through T3, or installing the CLI another way.
 - **Category:** user-requested service.
@@ -782,20 +795,49 @@ its destination; entries don't repeat that.
 - **Component:** server.
 - **Code:** `apps/server/src/mcp/McpHttpServer.ts:1859` (only an outside client signed in through
   MCP OAuth may subscribe), `:1872`, `:1911` (`McpServer.layerEventWebhooks`);
-  `apps/server/src/mcp/McpWebhookTransport.ts:102` (refuses non-public addresses), `:13`
+  `apps/server/src/mcp/McpWebhookTransport.ts:98` (refuses non-public addresses at subscribe),
+  `:102` (and at connect), `:13`
   (`T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS` admits private or plain `http:` hosts); events in
   `apps/server/src/milestones/MilestoneEvents.ts:52` and
-  `packages/contracts/src/milestones.ts:32`, `:59`.
+  `packages/contracts/src/milestones.ts:32`, `:59`, `:113`, `:130`, `:142`.
 - **Destination:** the webhook URL an outside MCP client registers; public addresses only
   unless the environment variable allows others.
 - **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
   is sent until one does.
-- **Data sent:** POSTs with project, thread and run IDs, an actor label, outcomes, approval and
-  question kinds, guest share IDs, pull request keys with a free-text summary (`pr.watch_wake`),
-  and workflow names and run titles.
+- **Data sent:** POSTs with project, thread and run IDs, an actor label (a guest's name for
+  guest requests, `apps/server/src/milestones/OrchestrationMilestones.ts:102`), outcomes,
+  approval and question kinds, guest share IDs, pull request keys with a free-text summary
+  (`pr.watch_wake`), and workflow names, run titles, question text, pause reasons and run-ended
+  details.
 - **User's control:** authorizing or revoking outside MCP clients.
 - **Category:** user-requested service.
-- **Risk:** low: thread and workflow titles and PR summaries go to the client's endpoint.
+- **Risk:** low: workflow titles and questions, PR summaries and guest names go to the client's
+  endpoint.
+- **Recommendation:** keep.
+
+#### C17. Scheduled-task webhooks through the relay
+
+- **Component:** server, relay.
+- **Code:** `apps/server/src/scheduledTasks/ScheduledTaskService.ts:125` (relay hook URL),
+  `:398` (`webhookEndpoint`), wired at `apps/server/src/server.ts:618`; relay route
+  `packages/contracts/src/relay.ts:1298`; receiving side
+  `apps/server/src/scheduledTasks/webhookRoute.ts:21` (1 MiB cap), `:97` (relay delivery proof),
+  `apps/server/src/scheduledTasks/RelayDeliveryProof.ts:19` (24-hour hold); wake call
+  `apps/server/src/relay/HeldHooksWaker.ts:17` (`relay.ts:1279`), wired at `server.ts:744`,
+  gated by `apps/server/src/cloud/config.ts:98`; hold toggle
+  `apps/web/src/components/settings/SavedEnvironmentRows.tsx:868`; relay side, for context,
+  `infra/relay/src/hooks/HookForwarder.ts:341`.
+- **Destination:** the relay (`relay.t3.codes` in upstream's builds), which forwards to the
+  environment.
+- **Trigger:** an outside service calls the webhook of a webhook-triggered scheduled task in an
+  environment linked to T3 Connect with a managed tunnel; with "Hold webhook requests while this
+  environment is offline" on (off by default), the server asks the relay for held requests on
+  each tunnel connect.
+- **Data sent:** the outside service's request (headers, body up to 1 MiB, the URL's token)
+  passes through the relay; with the hold setting on, the relay stores it for up to 24 hours.
+- **User's control:** the choice of a webhook trigger; the hold toggle.
+- **Category:** user-requested service.
+- **Risk:** low: webhook payloads pass through, and may be held by, the relay operator.
 - **Recommendation:** keep.
 
 #### O1. Hosted web app links
@@ -906,7 +948,7 @@ its destination; entries don't repeat that.
 - **Trigger:** automatic, once per session after the sixth sent prompt, while the server has
   GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login, as in C7; the
   code notes the account may not be the user's on a shared server,
-  `apps/web/src/components/GitHubStarPrompt.tsx:114`), until the user dismisses it.
+  `apps/web/src/components/GitHubStarPrompt.tsx:115`), until the user dismisses it.
 - **Data sent:** the user's GitHub credentials and the question whether they starred upstream's
   repository.
 - **User's control:** dismissing the prompt.
@@ -933,6 +975,28 @@ its destination; entries don't repeat that.
 - **User's control:** none.
 - **Category:** other.
 - **Risk:** low: the page's hosts learn when it is rendered and viewed.
+- **Recommendation:** keep.
+
+#### O8. MCP app frames
+
+- **Component:** server, web, mobile.
+- **Code:** CSP builder `packages/shared/src/mcpApp.ts:168` (domain filter `:45`, `:60`);
+  snapshot `apps/server/src/mcpApps/McpAppSnapshot.ts:78`, `:82`, served at
+  `apps/server/src/http.ts:196`; web `apps/web/src/components/chat/McpAppFrame.tsx:84`, `:507`,
+  from `apps/web/src/components/chat/TimelineAssistantRows.tsx:392`; mobile
+  `apps/mobile/src/features/threads/McpAppWebView.tsx:499`, `:572`; providers
+  `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts:1136`, `:9669`,
+  `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:8678`.
+- **Destination:** the origins an MCP server declares for its app (`resourceDomains`,
+  `connectDomains`, `frameDomains`); with none declared, only inline, `data:` and `blob:`
+  resources load and `connect-src` is `'none'`.
+- **Trigger:** a tool of an MCP server connected to the user's provider returns a `ui://` HTML
+  resource and a client shows it; on by default.
+- **Data sent:** GETs for the app's resources, and whatever the app's script sends to its
+  declared origins, from each viewing client's IP.
+- **User's control:** which MCP servers the provider connects; no setting.
+- **Category:** other.
+- **Risk:** low: an MCP server the user connected decides what its app loads and sends.
 - **Recommendation:** keep.
 
 ### Install-time
@@ -1008,8 +1072,8 @@ its destination; entries don't repeat that.
   the user's API key (C4); what its analytics send, and whether the entry point T3 loads
   reaches the Statsig code, was not traced.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
-  remain. Resources that a rendered page names (O7) depend on the page, so the searches above
-  can't list their hosts.
+  remain. Resources that a rendered page names (O7) or an MCP app declares (O8) depend on the
+  page or the MCP server, so the searches above can't list their hosts.
 - **Left out:** the vendored references under `.repos/` (no shipped build imports them, per
   `AGENTS.md`); the marketing site `apps/marketing`; the services under `infra/`, beyond what
   the app sends them (C1, C3, T6); CI workflows, which a separate ticket replaces, except where
