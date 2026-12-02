@@ -382,18 +382,28 @@ its destination; entries don't repeat that.
 #### U1. Desktop auto-update
 
 - **Component:** desktop, through `electron-updater`.
-- **Code:** `apps/desktop/src/updates/DesktopUpdates.ts:65`, `:66` (15 s delay, 4 h poll),
-  `:1094`, `:1109`, `:1349` (mirror from a managed policy), `:1372` (no automatic download);
-  `apps/desktop/src/electron/ElectronUpdater.ts`;
-  feed baked into `app-update.yml` by `scripts/build-desktop-artifact.ts:2731` from
-  `T3CODE_DESKTOP_UPDATE_REPOSITORY` or `GITHUB_REPOSITORY`.
+- **Code:** `apps/desktop/src/updates/DesktopUpdates.ts:65`, `:66` (15 s delay, 4 h poll), `:1094`,
+  `:1109`, `:1349` (mirror from a managed policy), `:1372` (no automatic download);
+  `apps/desktop/src/electron/ElectronUpdater.ts`; feed baked into `app-update.yml` by
+  `scripts/build-desktop-artifact.ts:2731` from `T3CODE_DESKTOP_UPDATE_REPOSITORY` or
+  `GITHUB_REPOSITORY`; remote update requests from a client,
+  `apps/server/src/cloud/selfUpdate.ts:158`, `:185` to
+  `apps/server/src/desktopUpdate/DesktopAppUpdate.ts:154`, `:177`, run by
+  `apps/desktop/src/updates/DesktopRemoteUpdates.ts:284` (check), `:295` (download), `:512`
+  (install), `:231` (channel switch), listening from `apps/desktop/src/app/DesktopApp.ts:434`.
 - **Destination:** GitHub releases (`github.com`, `api.github.com`, release asset downloads) of
   the repository the build was published from, so a fork's build checks the fork's releases.
-- **Trigger:** packaged builds, 15 seconds after start, then every 4 hours; on by default.
+- **Trigger:** packaged builds, 15 seconds after start, then every 4 hours; on by default. Also, for
+  an environment the desktop app serves, a client's Update server or Update everything action, or
+  the mobile app's update action, from any paired device, has the desktop app check, download and
+  install through this feed, and may switch its update channel
+  (`apps/web/src/components/ServerUpdateAction.tsx:294`, `:339`;
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:137`, `:156`).
 - **Data sent:** the request for the release feed. The updater never downloads on its own
-  (`setAutoDownload(false)`); a download starts when the user chooses to update. Installing a
-  `.deb` update runs `dpkg` or `apt`, falling back to `apt-get install -f -y`, which can reach the
-  distribution's package mirrors (`apps/desktop/src/electron/ElectronUpdater.ts:98`).
+  (`setAutoDownload(false)`); a download starts when the user, on the desktop or from a paired
+  client, chooses to update. Installing a `.deb` update runs `dpkg` or `apt`, falling back to
+  `apt-get install -f -y`, which can reach the distribution's package mirrors
+  (`apps/desktop/src/electron/ElectronUpdater.ts:98`).
 - **User's control:** `T3CODE_DISABLE_AUTO_UPDATE`; the update channel in Settings; a managed
   policy's feed URL or channel block.
 - **Category:** update check.
@@ -487,7 +497,8 @@ its destination; entries don't repeat that.
   self-update install); server self-update `apps/server/src/cloud/selfUpdate.ts:148` (release base
   URL: a managed mirror or `T3CODE_RELEASE_BASE_URL`, else upstream's,
   `packages/shared/src/cliRelease.ts:45`), `apps/server/src/cloud/selfUpdate.ts:217` (download),
-  reached through `apps/server/src/ws.ts:2874`, `:2876` from
+  reached, on a background-service server (a desktop-served one hands off to U1 at
+  `apps/server/src/cloud/selfUpdate.ts:185`), through `apps/server/src/ws.ts:2874`, `:2876` from
   `apps/web/src/components/ServerUpdateAction.tsx:148`,
   `apps/web/src/components/sidebar/useUpdateEverything.ts:213` and
   `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:156`, and from the
@@ -508,8 +519,13 @@ its destination; entries don't repeat that.
 - **Data sent:** the version or channel. `t3 update` sends a GitHub token to `api.github.com`
   when the user passes one, and otherwise `GH_TOKEN` or `GITHUB_TOKEN` from the environment if
   set (`apps/server/src/cli/update.ts:85`).
-- **User's control:** these run only on those actions; `T3CODE_RELEASE_BASE_URL` or a managed
-  policy mirror repoints the self-update download.
+- **User's control:** these run only on those actions. `T3CODE_RELEASE_BASE_URL` repoints the
+  runtime download of `t3 update`, server self-update and `t3 service install` (with `t3 up` and
+  `t3 connect`) (`apps/server/src/cli/update.ts:576`, `apps/server/src/cloud/bootService.ts:828`),
+  though `t3 update` still looks up the version on upstream's GitHub
+  (`apps/server/src/cli/update.ts:472`); a managed policy mirror repoints `t3 update`'s lookup and
+  download (`apps/server/src/cli/update.ts:443`, `:473`) and the self-update download, but not the
+  service install's.
 - **Category:** update check.
 - **Risk:** meaningful for a fork: they install or offer upstream's builds in place of the
   fork's.
@@ -526,8 +542,9 @@ its destination; entries don't repeat that.
 - **Data sent:** the request; the environment's version decides which releases it reads.
 - **User's control:** runs only on that screen.
 - **Category:** update check.
-- **Risk:** meaningful for a fork: it offers upstream's versions, and accepting the offer makes
-  the server install upstream's build through U4's self-update.
+- **Risk:** meaningful for a fork: it offers upstream's versions, and accepting the offer makes a
+  background-service server install upstream's build through U4's self-update (a desktop-served
+  environment installs what its own feed offers, U1).
 - **Recommendation:** remove under GEN-1, or point it at the fork's releases.
 
 #### U6. Mobile over-the-air updates
@@ -895,7 +912,11 @@ its destination; entries don't repeat that.
   GitHub app sign-in exists only with the `github_app_client_id` feature flag and names upstream's
   "T3 Code for GitHub" app (`packages/source-control-github/src/server/GitHubAppSignIn.ts:105`);
   each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
-  clones.
+  clones; and, where `git-lfs` is installed, the Git LFS endpoint the remote or a committed
+  `.lfsconfig` names, for LFS objects on clones and worktree checkouts (the app sets no
+  `GIT_LFS_SKIP_SMUDGE`; it expects LFS downloads,
+  `apps/server/src/sourceControl/SourceControlRepositoryService.ts:391`; `.lfsconfig` handling per
+  git-lfs's documentation).
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
   events; `git fetch` of the current branch's upstream every 30 seconds while a client has the
   project open, on by default; with auto-pull on (off by default, globally or per project), each
