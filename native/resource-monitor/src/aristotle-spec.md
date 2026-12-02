@@ -25,7 +25,8 @@ For any `rows` and `roots`, duplicated pids included, with
 1. **Only the tree.** Every tracked pid is the `pid` of a reached row: the last row of a chain
    `R0, R1, …, Rk` where `R0` is a present root's row and each `R(i+1)` extends `Ri`. So a
    process that started before its parent pid's process, the parent pid having been reused, is
-   never tracked through that parent, and a parent cycle with no present root tracks nothing.
+   never tracked through that parent, and the rows of a parent cycle that no chain from a present
+   root's row reaches pull nothing in.
 2. **The whole tree.** The `pid` of every reached row is tracked: every present root, and every
    process whose row extends a reached row.
 3. **Nothing else.** Every tracked pid is present, so roots missing from the rows are ignored.
@@ -34,9 +35,9 @@ For any `rows` and `roots`, duplicated pids included, with
    longer cycles), pid `0`, equal start times and the extreme values of `u32` and `u64`.
 
 Together, 1 and 2 say `tracked` is exactly the set of pids of the reached rows. When no pid is in
-two rows, a row extends its parent pid's only row, and they read as the ticket's wording: a tracked
-pid is a present root or the pid of a row whose parent is tracked and that started no earlier than
-it, and every such row is tracked.
+two rows, the only row a row can extend is its parent pid's row, and they read as the ticket's
+wording: a tracked pid is a present root or the pid of a row whose parent is tracked and that
+started no earlier than it, and every such row is tracked.
 
 ## Decisions
 
