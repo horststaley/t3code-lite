@@ -140,10 +140,11 @@ checks are kept too: the desktop app's, against the fork's own releases
    code reads the environment's pairing credential from the link and pairs with it, and prompt
    links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)).
 3. **Update paths point at upstream's releases.** `t3 update`, `t3 up`, `t3 service install`, server
-   updates started from a client, the release lookups in Settings and the mobile app, the mobile
-   app's over-the-air updates, the runtime the desktop app installs on an SSH host, and the `t3` npm
-   launcher and install scripts all resolve upstream's builds, so following them would replace the
-   fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
+   updates started from a client on a background-service server (a desktop-served one updates
+   through its own feed, [U1](#u1-desktop-auto-update)), the release lookups in Settings and the
+   mobile app, the mobile app's over-the-air updates, the runtime the desktop app installs on an SSH
+   host, and the `t3` npm launcher and install scripts all resolve upstream's builds, so following
+   them would replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
    [U4](#u4-t3-cli-release-lookups-and-t3-update), [U5](#u5-mobile-environment-update-check),
    [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)).
 
@@ -1597,7 +1598,10 @@ its destination; entries don't repeat that.
 - **Trigger:** `npm i -g t3` or `npx t3` and the launcher's first run of a version; running an
   install script.
 - **Data sent:** package and release downloads.
-- **User's control:** `T3CODE_RELEASE_BASE_URL` picks a mirror; the user's npm configuration.
+- **User's control:** `T3CODE_RELEASE_BASE_URL` repoints the launcher's and the install scripts'
+  downloads; the install scripts still look up the version on upstream's GitHub unless
+  `T3CODE_VERSION` is set (`scripts/install.sh:186`, `scripts/install.ps1:148`); the user's npm
+  configuration.
 - **Category:** install-time.
 - **Risk:** meaningful for a fork: every documented CLI install path fetches upstream's builds,
   checked only against a checksum list from the same place. The launcher itself runs no install
@@ -1655,7 +1659,8 @@ its destination; entries don't repeat that.
   outside this audit. One is known:
   the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
   with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
-  `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`), as
+  `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and `cloudflare-dns.com` for a
+  DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback resolver), as
   `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor provider with
   the user's API key (C4); what its analytics send, and whether the entry point T3 loads
   reaches the Statsig code, was not traced.
