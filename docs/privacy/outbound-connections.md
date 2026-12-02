@@ -54,11 +54,12 @@ With no setting changed and no account signed in:
   The `az` and `glab` commands the app runs for an Azure DevOps or GitLab project's pull requests,
   in the background too, send the same telemetry, glab's naming the project.
 - **Where the GitHub CLI (`gh`) is installed**, login or not: the server runs `gh config get` at
-  start, which per gh's current source records a usage event sampled at 1% of invocations, sent
-  to `cafe.github.com` with a persistent device ID; with a login whose token expires, `gh auth
-  status` (discovery) and `gh auth token` (the driver's credential) also record an unsampled event
-  whenever they renew it (not for GitHub Enterprise users;
-  [C7](#c7-source-control-and-issue-trackers)).
+  start, which per gh's current source records a usage event sampled at 1% of invocations, sent to
+  `cafe.github.com` with a persistent device ID; with a login whose token expires, `gh auth status`
+  (discovery) and `gh auth token` (the driver's credential), and `gh auth git-credential` when gh is
+  git's credential helper and the app's `git fetch` reaches an HTTPS GitHub remote, also record an
+  unsampled event whenever they try to renew it, successfully or not (not for GitHub Enterprise
+  users; [C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -954,10 +955,17 @@ its destination; entries don't repeat that.
   `packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `gh auth
   token` (the driver's credential,
   `packages/source-control-github/src/server/GitHubCredentials.ts:168`) record an
-  `auth_token_refresh` event, unsampled, whenever they renew it (the command, outcome, lock and
-  storage type, and timings, with the same device ID); and wherever `gh` is installed the GitHub
-  driver runs `gh config get http_unix_socket` when the server builds its source control services at
-  start, login or not (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
+  `auth_token_refresh` event, unsampled, whenever they try to renew it, successfully or not (the
+  command, outcome, lock and storage type, storage error, whether gh's config or state directory
+  variables are set, and timings, with the same device ID). With gh as git's credential helper (set
+  by `gh auth setup-git`, offered by `gh auth login`), the app's `git fetch`, pull, push and
+  `ls-remote` against an HTTPS GitHub remote, including the 30-second background fetch, start `gh
+  auth git-credential`, which records the same event when it tries a renewal; the fetch's
+  environment leaves git's credential helper and gh's telemetry alone
+  (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). And wherever `gh` is installed the
+  GitHub driver runs `gh config get http_unix_socket` when the server builds its source control
+  services at start, login or not
+  (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
   `packages/source-control-github/src/server/driver.ts:28`), and per cli/cli's current source (read,
   not run) that records a usage event, on by default and sampled at 1% of invocations, posted to
   `cafe.github.com` with a persistent device ID, gh version, invoking agent, CI flags and the
@@ -1013,8 +1021,9 @@ its destination; entries don't repeat that.
 - **Recommendation:** keep; under GEN-1, start the `az` probes only for a project whose remote is
   Azure DevOps and the `glab` probes only for a GitLab remote, and run every `az`, `glab` and `gh`
   command the app starts with `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0`,
-  `GLAB_CHECK_UPDATE=0` and `GH_TELEMETRY=0` (and check that `az version` doesn't do the same
-  lookup before swapping it in).
+  `GLAB_CHECK_UPDATE=0` and `GH_TELEMETRY=0`, and set `GH_TELEMETRY=0` on the app's `git` commands
+  too, since a gh credential helper inherits git's environment (and check that `az version` doesn't
+  do the same lookup before swapping it in).
 
 #### C8. Speech
 
@@ -1033,14 +1042,22 @@ its destination; entries don't repeat that.
   `apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift`). Transcription itself
   runs on device with Apple's `SpeechAnalyzer`; ML Kit's own usage logging is Google's and not
   audited here.
-- **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or
-  uses voice input on Android; opening OpenRouter's speech settings has the server fetch
-  OpenRouter's public transcription catalog, cached 10 minutes, with or without a saved key
+- **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or uses
+  voice input on Android; opening OpenRouter's speech settings has the server fetch OpenRouter's
+  public transcription catalog, cached 10 minutes, with or without a saved key
   (`apps/web/src/components/settings/CloudVoiceConfiguration.tsx:182`,
   `apps/mobile/src/features/settings/CloudVoiceSection.tsx:197`,
-  `apps/server/src/speech/http.ts:121`, `apps/server/src/speech/CloudSpeech.ts:149`).
-- **Data sent:** voice audio to the cloud provider; plain GETs for models.
-- **User's control:** the speech settings.
+  `apps/server/src/speech/http.ts:121`, `apps/server/src/speech/CloudSpeech.ts:149`). With Clean up
+  transcripts on (web, off by default, kept in the browser's local storage;
+  `apps/web/src/components/settings/VoiceSettingsPanel.tsx:1829`,
+  `apps/web/src/speech/voiceConsent.ts:125`), each transcript is sent through the server to the
+  cleanup model, which follows the text generation model unless one is set
+  ([C4](#c4-model-providers); `apps/web/src/speech/voiceInputSession.ts:214`,
+  `apps/server/src/speech/http.ts:245`, `apps/server/src/speech/postProcessing.ts:44`,
+  `packages/shared/src/serverSettings.ts:166`), even when transcription ran on device.
+- **Data sent:** voice audio to the cloud provider; plain GETs for models; with transcript
+  cleanup on, the transcript and nearby draft text (never audio) to the cleanup model's provider.
+- **User's control:** the speech settings; the Clean up transcripts switch and the cleanup model.
 - **Category:** user-requested service.
 - **Risk:** none beyond the choice of provider.
 - **Recommendation:** keep.
