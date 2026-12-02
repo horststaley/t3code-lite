@@ -285,8 +285,9 @@ its destination; entries don't repeat that.
   `apps/mobile/src/features/observability/diagnosticsSetting.ts`;
   `apps/mobile/app.config.ts:509`; switch in
   `apps/mobile/src/features/observability/ConnectionTracesSwitch.tsx`.
-- **Destination:** `T3CODE_MOBILE_OTLP_TRACES_URL` (alias `EXPO_PUBLIC_OTLP_TRACES_URL`; the
-  `T3CODE_MOBILE_*` name wins, `scripts/lib/public-config.ts:124`), default
+- **Destination:** `T3CODE_MOBILE_OTLP_TRACES_URL` (alias `EXPO_PUBLIC_OTLP_TRACES_URL`; within one
+  source the `T3CODE_MOBILE_*` name wins, and the process environment beats `.env.local`, which
+  beats `.env`, `scripts/lib/public-config.ts:124`, `:33`, `:157`), default
   `https://api.axiom.co/v1/traces` (Axiom), with a dataset and token baked in at build time from
   `T3CODE_MOBILE_OTLP_TRACES_DATASET` and `T3CODE_MOBILE_OTLP_TRACES_TOKEN` (aliases
   `EXPO_PUBLIC_OTLP_TRACES_DATASET` and `EXPO_PUBLIC_OTLP_TRACES_TOKEN`, `:129`, `:134`).
