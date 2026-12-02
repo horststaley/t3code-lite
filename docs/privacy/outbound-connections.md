@@ -16,11 +16,14 @@ With no setting changed and no account signed in:
   hard-coded defaults, so a build of this fork reports to upstream's ingest too.
 - **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
   the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
-- **Provider update checks** run for each installed, enabled provider: the model manifest from
-  upstream's GitHub repository, and the provider CLIs' latest versions from npm and the vendors'
-  release endpoints ([U2](#u2-model-manifest), [U3](#u3-provider-version-checks)).
+- **The model manifest** is fetched from upstream's GitHub repository, at most hourly, whenever
+  provider status checks run, whether or not any provider CLI is installed
+  ([U2](#u2-model-manifest)).
+- **Provider version checks** look up each installed, enabled provider CLI's latest version on
+  npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK every 5 minutes
-  ([C4](#c4-model-providers)); what that process then sends is the vendor's.
+  ([C4](#c4-model-providers)); what that process then sends is the vendor's, except that for
+  Cursor T3 itself reads the model catalog and usage limits with the user's API key.
 - **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
   and asks the forge for its current branch's pull request with whatever forge credentials it
   holds ([C7](#c7-source-control-and-issue-trackers)).
@@ -592,20 +595,23 @@ its destination; entries don't repeat that.
 - **Trigger:** using a provider; for each installed, enabled provider, the status check starts
   its CLI or SDK (for Claude, `apps/server/src/provider/Drivers/ClaudeDriver.ts:297` and
   `apps/server/src/provider/ClaudeProvider.ts:479`) and refreshes its model list every 5 minutes
-  by default (`packages/contracts/src/settings.ts:1146`); for Claude and OpenCode, where T3
-  reads the provider's own sign-in files, usage limits are read only when the user allows usage
-  access for that instance (`packages/contracts/src/providerInstance.ts:85`,
-  `packages/provider-core/src/server/usageLimits.ts:146`,
-  `apps/server/src/provider/Drivers/ClaudeDriver.ts:388`,
-  `packages/provider-opencode/src/server/driver.ts:567`), while Codex's quota is read through its
-  CLI on each status check (`apps/server/src/provider/CodexProvider.ts:796`, `:972`) and
-  Cursor's with the user's API key (`packages/provider-cursor/src/server/usageLimits.ts:65`),
-  both by default; title generation sends the first
+  by default (`packages/contracts/src/settings.ts:1146`); rate limits are read by default on
+  each status check, through the provider's own process for Claude (the SDK's usage request,
+  `apps/server/src/provider/ClaudeProvider.ts:550`,
+  `apps/server/src/provider/Drivers/ClaudeDriver.ts:338`), Codex (its CLI,
+  `apps/server/src/provider/CodexProvider.ts:796`, `:972`) and OpenCode v2 (its server,
+  `packages/provider-opencode/src/server/driver.ts:581`), and for Cursor with the user's API key
+  (`packages/provider-cursor/src/server/usageLimits.ts:65`); usage access
+  (`packages/contracts/src/providerInstance.ts:85`,
+  `packages/provider-core/src/server/usageLimits.ts:146`) gates only T3's own reads of a
+  provider's sign-in files: Claude's organization ID and reset credits
+  (`apps/server/src/provider/Drivers/ClaudeDriver.ts:225`, `:388`) and OpenCode's legacy Go-key
+  usage (`packages/provider-opencode/src/server/driver.ts:567`); title generation sends the first
   message to the selected text generation model.
 - **Data sent:** prompts, conversation and file content the agent reads, and the user's
   credentials for that provider.
 - **User's control:** which providers are enabled and configured; the health refresh interval;
-  each instance's usage access.
+  each instance's usage access, for T3's own reads of the provider's sign-in files.
 - **Category:** user-requested service.
 - **Risk:** none beyond the user's choice of provider. Each provider CLI's own telemetry is
   outside this audit; the bundled Cursor SDK's analytics are noted under Limits.
@@ -617,13 +623,22 @@ its destination; entries don't repeat that.
 - **Code:** `apps/server/src/usage/UsageLimitSources.ts:275` (polls on the provider health
   interval), `apps/server/src/usage/cliproxyApi.ts:121` (`cli-chat-proxy.grok.com`), `:230`
   (`chatgpt.com/backend-api/wham`), `:374` (`api.anthropic.com/api/oauth/usage`);
-  `apps/server/src/usage/UsageService.ts:77`, `:79`, `:313` (LiteLLM price table).
+  `apps/server/src/usage/UsageService.ts:77`, `:79`, `:313` (LiteLLM price table); the Usage
+  screen (`apps/server/src/ws.ts:3015`, from `apps/web/src/state/usage.ts:70` and
+  `apps/mobile/src/state/usage.ts:68`) reads Cursor's billed usage history for instances with
+  usage access allowed (`apps/server/src/usage/UsageService.ts:388`,
+  `packages/provider-cursor/src/server/CursorUsageAccounts.ts:269`), exchanging the API key at
+  `packages/provider-cursor/src/server/apiKey.ts:15` and paging `DashboardService` at
+  `packages/provider-cursor/src/server/accountUsage.ts:128`, `:190`.
 - **Destination:** a CLIProxyAPI hub the user configures and the providers' usage endpoints with
   that hub's accounts; `raw.githubusercontent.com` (`BerriAI/litellm`), falling back to
-  `api.github.com`.
+  `api.github.com`; `api2.cursor.sh` for Cursor's usage history.
 - **Trigger:** usage-limit sources only when the user adds one (`usageLimitSources` setting);
-  the price table when a usage report needs prices, at most daily.
-- **Data sent:** the hub's account tokens to their providers; a plain GET for the price table.
+  the price table when a usage report needs prices, at most daily; opening the Usage screen, for
+  each Cursor instance with usage access allowed.
+- **Data sent:** the hub's account tokens to their providers; a plain GET for the price table;
+  the Cursor API key, in exchange for a token that pages the account's billed usage events and
+  team membership.
 - **User's control:** the usage-limit sources setting; opening usage reports.
 - **Category:** user-requested service.
 - **Risk:** low.
