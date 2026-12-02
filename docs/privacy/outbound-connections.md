@@ -56,6 +56,9 @@ With no setting changed and no account signed in:
   `.env.example` has none): T3 Connect operations are traced to the relay operator's trace
   collector ([T4](#t4-t3-connect-relay-tracing)), and the mobile app sends connection traces
   ([T5](#t5-mobile-connection-traces)).
+- **In Android builds with a Google services file**, Firebase's auto-init may register an FCM token
+  with Google at app start, before any sign-in or link (Firebase SDK behaviour, not observed here;
+  [C3](#c3-agent-activity-publishing-and-push-notifications)).
 - **On Windows and Linux, the desktop app's spellchecker** fetches dictionaries from Google
   ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
@@ -524,10 +527,13 @@ its destination; entries don't repeat that.
   own crash reporting, see User's control).
 - **Trigger:** only after the user signs in to T3 Connect and links an environment; the
   reachability check runs every 5 minutes while a managed tunnel is configured.
-- **Data sent:** account sign-in with Clerk; environment ID, signing keys, link and tunnel
-  requests to the relay; the tunnel hostname to Cloudflare's DNS; client traffic to the
-  environment goes through the Cloudflare tunnel; webhook requests for scheduled tasks go
-  through the relay ([C17](#c17-scheduled-task-webhooks-through-the-relay)); an outside MCP
+- **Data sent:** account sign-in with Clerk, and on mobile with the identity provider the user
+  picks: Apple, or Google through its native SDK in builds with the Google client IDs, contacted
+  from the phone (`apps/mobile/src/features/settings/SettingsAuthRouteScreen.tsx:56`,
+  `apps/mobile/app.config.ts:395`, `:504`; SDK behaviour, not observed); environment ID, signing
+  keys, link and tunnel requests to the relay; the tunnel hostname to Cloudflare's DNS; client
+  traffic to the environment goes through the Cloudflare tunnel; webhook requests for scheduled
+  tasks go through the relay ([C17](#c17-scheduled-task-webhooks-through-the-relay)); an outside MCP
   client's authorize request at the tunnel hostname is redirected to the hosted app's
   `/approve-agent` with its whole OAuth query and the environment ID in the URL
   (`apps/server/src/auth/mcpOAuthHttp.ts:29`, `:87`, `:93`, `:150`).
@@ -1415,11 +1421,13 @@ its destination; entries don't repeat that.
   the user's API key (C4); what its analytics send, and whether the entry point T3 loads
   reaches the Statsig code, was not traced.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
-  remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview
-  browser opens (C9) depend on the page, the MCP server or the user, so the searches above can't
-  list their hosts. Local-network and
-  link-local probes were left out: for example the background service connects to the cloud
-  metadata address `169.254.169.254:80` once per process, sending nothing
+  remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview browser
+  opens (C9) depend on the page, the MCP server or the user, so the searches above can't list their
+  hosts. The committed prebuilt binaries (libghostty for iOS and Android, the two `.wasm` files in
+  `apps/web/src/terminal/ghostty/vendor/`) were not audited beyond a string search; the iOS archive
+  links Sentry's native client code but contains no Sentry address. Local-network and link-local
+  probes were left out: for example the background service connects to the cloud metadata address
+  `169.254.169.254:80` once per process, sending nothing
   (`apps/server/src/environment/DirectEndpoints.ts:149`, `:183`).
 - **Left out:** the vendored references under `.repos/` (no shipped build imports them, per
   `AGENTS.md`); the marketing site `apps/marketing`; the services under `infra/`, beyond what
