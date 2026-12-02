@@ -18,24 +18,28 @@ export const codexUsesStrictConfig = (launchArgs?: string) =>
 
 // Codex's own switch for the OpenAI analytics it sends by itself (Statsig metrics and events).
 const CODEX_ANALYTICS_OFF = ["-c", "analytics.enabled=false"];
-const ANALYTICS_TABLE = /^\s*\[(?:profiles\.[^\]]+\.)?analytics\]/mu;
-const ANALYTICS_KEY = /^\s*(?:profiles\.\S+\.)?analytics(?:\.enabled)?\s*=/mu;
 
-/** Whether a Codex config.toml sets `analytics` itself, at the top level or in a profile. */
-export const codexConfigSetsAnalytics = (configToml: string) =>
-  ANALYTICS_TABLE.test(configToml) || ANALYTICS_KEY.test(configToml);
+/** Whether a Codex config.toml sets `analytics` at its top level, the only place Codex reads it. */
+export const codexConfigSetsAnalytics = (configToml: string) => {
+  let inTable = false;
+  for (const line of configToml.split("\n")) {
+    const header = /^\s*\[\s*([^\]]*?)\s*\]/u.exec(line);
+    if (header) {
+      if (header[1] === "analytics") return true;
+      inTable = true;
+    } else if (!inTable && /^\s*analytics(?:\.enabled)?\s*=/u.test(line)) {
+      return true;
+    }
+  }
+  return false;
+};
 
-/**
- * Turns Codex's analytics off unless the user set them, in config.toml or in launch args. Strict
- * config can reject the key on older Codex, so it is left out there.
- */
+/** Turns Codex's analytics off unless the user set them, in config.toml or in launch args. */
 export const codexAnalyticsOffArgs = (
   args: ReadonlyArray<string>,
   configSetsAnalytics: boolean,
 ): ReadonlyArray<string> =>
-  configSetsAnalytics ||
-  args.includes("--strict-config") ||
-  args.some((arg) => /(?:^|[\s=.{,])analytics(?:\.enabled)?\s*=/u.test(arg))
+  configSetsAnalytics || args.some((arg) => /(?:^|[\s={,])analytics(?:\.enabled)?\s*=/u.test(arg))
     ? []
     : CODEX_ANALYTICS_OFF;
 

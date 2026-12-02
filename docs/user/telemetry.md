@@ -32,9 +32,9 @@ Some command-line tools and agent providers the server runs send their own usage
 | `DISABLE_TELEMETRY=1`             | Claude Code (`claude`)                                          | Usage telemetry sent to Anthropic                 |
 | `DISABLE_ERROR_REPORTING=1`       | Claude Code (`claude`)                                          | Error reports sent to Anthropic                   |
 
-`DISABLE_TELEMETRY` also turns off Claude Code's feature flags, so features Anthropic rolls out that way, such as Remote Control, may not be available in it. Claude Code treats any non-empty value as off, so if you need them, set `DISABLE_TELEMETRY` to an empty value in the server's environment before it starts. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
+`DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**. Setting it in your shell profile doesn't work for the desktop app, which reads only a fixed set of variables from your login shell. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
 
-Codex has no variable for this. The server starts it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless your Codex `config.toml` or the provider's launch arguments set `analytics` themselves, or the launch arguments use `--strict-config`, which older Codex versions can reject the key under.
+Codex has no variable for this. The server starts it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless the `config.toml` in your Codex home (`CODEX_HOME`, or `~/.codex`) or the provider's launch arguments set `analytics` at the top level themselves. A value in a profile, a project's `.codex/config.toml` or `/etc/codex/config.toml` is overridden.
 
 The sign-in components (Clerk) run with their telemetry off.
 

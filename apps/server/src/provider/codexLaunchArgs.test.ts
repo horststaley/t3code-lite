@@ -17,7 +17,13 @@ describe("codexAppServerArgs", () => {
       name: "preserves escaped TOML quotes in config values",
       launchArgs: String.raw`--config model=\"gpt-6.1-sol\" --strict-config`,
       version: "0.167.0",
-      expected: ["--config", 'model="gpt-6.1-sol"', "--strict-config"],
+      expected: [
+        "-c",
+        "analytics.enabled=false",
+        "--config",
+        'model="gpt-6.1-sol"',
+        "--strict-config",
+      ],
     },
     {
       name: "lets launch args override the unload delay",
@@ -35,7 +41,7 @@ describe("codexAppServerArgs", () => {
       launchArgs: "--strict-config",
       environment: { T3CODE_CODEX_LAUNCH_ARGS: " \t " },
       version: "0.167.0",
-      expected: ["--strict-config"],
+      expected: ["-c", "analytics.enabled=false", "--strict-config"],
     },
   ])("asks Codex to unload unsubscribed threads immediately and $name", (row) => {
     const launchArgs = resolveCodexLaunchArgs(row.launchArgs, row.environment ?? {});
@@ -54,15 +60,20 @@ describe("codexAppServerArgs", () => {
       "thread_unload_delay_secs=0",
     ]);
     NodeAssert.deepStrictEqual(codexAnalyticsOffArgs([], false), ["-c", "analytics.enabled=false"]);
-    NodeAssert.deepStrictEqual(codexAnalyticsOffArgs(["--strict-config"], false), []);
     NodeAssert.deepStrictEqual(codexAnalyticsOffArgs(["-c", "analytics.enabled=true"], false), []);
+    // Codex reads analytics only at the top level, so a profile's value doesn't count.
+    NodeAssert.deepStrictEqual(
+      codexAnalyticsOffArgs(["-c", "profiles.work.analytics.enabled=true"], false),
+      ["-c", "analytics.enabled=false"],
+    );
   });
 
   it.each([
     ["[analytics]\nenabled = true\n", true],
     ["analytics.enabled = true\n", true],
     ["analytics = { enabled = true }\n", true],
-    ["[profiles.work.analytics]\nenabled = false\n", true],
+    ["[profiles.work.analytics]\nenabled = false\n", false],
+    ['[mcp_servers.docs.env]\nanalytics = "1"\n', false],
     ['model = "gpt-6.1-sol"\n# analytics.enabled = true\n', false],
     ['[otel]\nmetrics_exporter = "none"\n', false],
   ])("reads whether config.toml %j sets analytics", (configToml, expected) => {
@@ -70,10 +81,12 @@ describe("codexAppServerArgs", () => {
   });
 
   it.each(["0.153.0", null])(
-    "keeps strict config on Codex %s without adding an unknown key",
+    "keeps strict config on Codex %s without the unload delay key it rejects",
     (version) => {
       NodeAssert.deepStrictEqual(codexAppServerArgs("--strict-config", version), [
         "app-server",
+        "-c",
+        "analytics.enabled=false",
         "--strict-config",
       ]);
     },
