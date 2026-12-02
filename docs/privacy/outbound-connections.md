@@ -908,29 +908,28 @@ its destination; entries don't repeat that.
   workflow files in the T3 home that trigger on opened issues or pull requests, or wait on a pull
   request, have the server read the forge or tracker about once a minute from a 15-second sweep,
   client connected or not (`apps/server/src/workflows/WorkflowEngine.ts:82`, `:87`, `:499`, `:603`,
-  `:885`, `:1327`). Forge discovery runs each installed forge CLI's version and auth status
-  (`gh`, `glab`, `az`, the Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack
-  Source's flag is on; a `gt` on the `PATH` may be another program, such as Graphite's CLI, and is
-  started with `gt version` to tell them apart, `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
-  `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the
-  `PATH` is started, `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's
-  API check and, with the
-  flag, TanStack Source's, and, with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`,
-  `GET api.github.com/user`, on every request with no server-side cache: whenever the mobile app
-  opens a thread, the Add project screen or its source control settings, and on web when the user
-  hovers or opens Source control settings or the command palette's remote browser, and whenever a
-  thread's details panel shows its Git actions row (on by default), with the publish dialog open or
-  not. Azure DevOps is always registered
-  (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source is
-  flagged, `apps/server/src/sourceControl/builtInDrivers.ts:26`), so
-  wherever `az` is installed each discovery run starts `az --version`, Azure login or Azure DevOps
-  remote or not; per the Azure CLI's current source (its `dev` branch, read, not run), `--version`
-  fetches its latest version from `azcliprod.blob.core.windows.net` with no cache (older releases
-  asked GitHub or PyPI, so the host depends on the installed release) and records the call in its
-  usage telemetry, on by default (`AZURE_CORE_COLLECT_TELEMETRY` turns that off); the concurrent
-  `az account show` feeds it too. GitLab is registered the same way, so wherever `glab` is installed
-  each run starts `glab --version` and `glab auth status`, then `auth status --all` or `--hostname`
-  when signed out
+  `:885`, `:1327`). Forge discovery runs each installed forge CLI's version and auth status (`gh`,
+  `glab`, `az`, the Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack Source's
+  flag is on; a `gt` on the `PATH` may be another program, such as Graphite's CLI, and is started
+  with `gt version` to tell them apart,
+  `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
+  `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the `PATH` is started,
+  `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's API check and, with
+  the flag, TanStack Source's, and, with a saved token, the app sign-in or
+  `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on every request with no server-side cache:
+  whenever the mobile app opens a thread, the Add project screen or its source control settings, and
+  on web when the user hovers or opens Source control settings or the command palette's remote
+  browser, and whenever a thread's details panel shows its Git actions row (on by default), with the
+  publish dialog open or not. Azure DevOps is always registered
+  (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source is flagged,
+  `apps/server/src/sourceControl/builtInDrivers.ts:26`), so wherever `az` is installed each
+  discovery run starts `az --version`, Azure login or Azure DevOps remote or not; per the Azure
+  CLI's current source (its `dev` branch, read, not run), `--version` fetches its latest version
+  from `azcliprod.blob.core.windows.net` with no cache (older releases asked GitHub or PyPI, so the
+  host depends on the installed release) and records the call in its usage telemetry, on by default
+  (`AZURE_CORE_COLLECT_TELEMETRY` turns that off); the concurrent `az account show` feeds it too.
+  GitLab is registered the same way, so wherever `glab` is installed each run starts `glab
+  --version` and `glab auth status`, then `auth status --all` or `--hostname` when signed out
   (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:146`, `:150`, `:153`);
   per glab's current source (gitlab-org/cli `main`, read, not run; telemetry arrived in mid-2025, so
   it depends on the installed release), every command but a few machine-invoked ones posts a
@@ -938,30 +937,27 @@ its destination; entries don't repeat that.
   host, on by default (`GLAB_SEND_TELEMETRY` or the `telemetry` config key turns it off); it goes
   out signed out too, without credentials (glab's `internal/api/client.go` falls back to an
   unauthenticated client), unless the host keeps its token in a keyring that lacks it, and with a
-  login it carries that login's token; and every command that succeeds, except
-  `--version` and a few others, checks gitlab.com's `gitlab-org/cli` releases at most once every 24
-  hours, with or without a terminal (`GLAB_CHECK_UPDATE` or `check_update` turns it off), so a
-  `glab` login to a self-managed instance alone still reaches gitlab.com. The app sets none of
-  these opt-outs on the probes, nor on the `glab` and `az` commands the GitLab and Azure DevOps
-  drivers run for a project's pull requests
-  (`packages/source-control-gitlab/src/server/GitLabCli.ts:559`,
+  login it carries that login's token; and every command that succeeds, except `--version` and a few
+  others, checks gitlab.com's `gitlab-org/cli` releases at most once every 24 hours, with or without
+  a terminal (`GLAB_CHECK_UPDATE` or `check_update` turns it off), so a `glab` login to a
+  self-managed instance alone still reaches gitlab.com. The app sets none of these opt-outs on the
+  probes, nor on the `glab` and `az` commands the GitLab and Azure DevOps drivers run for a
+  project's pull requests (`packages/source-control-gitlab/src/server/GitLabCli.ts:559`,
   `packages/source-control-azure-devops/src/server/AzureDevOpsCli.ts:572`), so each of those,
-  including the background lookups and the settlement sweep with no client connected, sends the
-  same usage telemetry, naming the project for glab (and, for a `glab api` call, the endpoint
-  template and HTTP method). `gh`'s update check needs a terminal, and its
-  `auth` commands record no telemetry, per cli/cli's source; but wherever `gh` is installed the
-  GitHub driver runs `gh config get http_unix_socket` when the server builds its source control
-  services at start, login or not
+  including the background lookups and the settlement sweep with no client connected, sends the same
+  usage telemetry, naming the project for glab (and, for a `glab api` call, the endpoint template
+  and HTTP method). `gh`'s update check needs a terminal, and its `auth` commands record no
+  telemetry, per cli/cli's source; but wherever `gh` is installed the GitHub driver runs `gh config
+  get http_unix_socket` when the server builds its source control services at start, login or not
   (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
-  `packages/source-control-github/src/server/driver.ts:28`), and per cli/cli's current source
-  (read, not run) that records a usage event, on by default and sampled at 1% of invocations,
-  posted to `cafe.github.com` with a persistent device ID, gh version, invoking agent, CI flags and
-  the command and flag names (not for GitHub Enterprise users; `GH_TELEMETRY`, `DO_NOT_TRACK` or
-  `gh config set telemetry disabled` turns it off). Whether `gh --version`, the Forgejo CLI, a
+  `packages/source-control-github/src/server/driver.ts:28`), and per cli/cli's current source (read,
+  not run) that records a usage event, on by default and sampled at 1% of invocations, posted to
+  `cafe.github.com` with a persistent device ID, gh version, invoking agent, CI flags and the
+  command and flag names (not for GitHub Enterprise users; `GH_TELEMETRY`, `DO_NOT_TRACK` or `gh
+  config set telemetry disabled` turns it off). Whether `gh --version`, the Forgejo CLI, a
   non-Forgejo `gt` such as Graphite's, `origin`, `cafe` and `src` make calls of their own was not
-  audited. On web,
-  hovering a pull request or issue link in rendered Markdown fetches it from the forge for a
-  preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
+  audited. On web, hovering a pull request or issue link in rendered Markdown fetches it from the
+  forge for a preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
   `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
   panel showing a thread with linked issues reads each issue from its tracker with the user's
