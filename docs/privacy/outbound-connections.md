@@ -89,8 +89,8 @@ Removing T1–T7 does not touch reporting that dependencies carry themselves. Tw
 in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
 ([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for a
 Cursor provider (see Limits). ML Kit's usage logging during Android voice input ([C8](#c8-speech))
-and the own traffic of the provider CLIs, SDKs, forge CLIs and package managers the server starts
-(see Limits) were not audited.
+and what the other provider CLIs and SDKs, and the forge CLIs and package managers the server
+starts, send by themselves (see Limits) were not audited.
 
 ### User-requested (keep)
 
@@ -943,9 +943,10 @@ its destination; entries don't repeat that.
   token` for its credential (`packages/source-control-github/src/server/GitHubCredentials.ts:168`).
   The app's git commands use the user's own git credential helper, which may be `gh auth
   git-credential`, whenever the remote asks for credentials; the background fetch's environment
-  changes only prompts (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). What these CLIs
-  send by themselves is outside this audit (see Limits). On web, hovering a pull request or issue
-  link in rendered Markdown fetches it from the forge for a preview card
+  turns off prompts and leaves git's credential helper in place
+  (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). What these CLIs send by themselves is
+  outside this audit (see Limits). On web, hovering a pull request or issue link in rendered
+  Markdown fetches it from the forge for a preview card
   (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
   `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
@@ -975,8 +976,7 @@ its destination; entries don't repeat that.
   `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
   request re-reads every minute with no client connected; and it starts whichever forge CLIs are
   installed on every discovery run, whether or not a project uses that forge.
-- **Recommendation:** keep; under GEN-1, start the `az` and `glab` probes only for a project whose
-  remote is Azure DevOps or GitLab.
+- **Recommendation:** keep.
 
 #### C8. Speech
 
