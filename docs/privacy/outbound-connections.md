@@ -101,9 +101,10 @@ the hostnames of links in chat ([O5](#o5-google-favicon-service)); the clients l
 and Markdown images straight from third-party sites ([O2](#o2-favicons-and-remote-images));
 whenever the server holds GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh`
 login), the app asks GitHub whether the user starred upstream's repository
-([O6](#o6-github-star-check)); links, and the mobile app's in-app legal pages, point at
-upstream's site and releases ([O1](#o1-hosted-web-app-links)); on Windows and Linux the desktop
-app's spellchecker fetches dictionaries from Google
+([O6](#o6-github-star-check)), and the server looks up each thread's pull request every minute
+([C7](#c7-source-control-and-issue-trackers)); links, and the mobile app's in-app legal pages,
+point at upstream's site and releases ([O1](#o1-hosted-web-app-links)); on Windows and Linux the
+desktop app's spellchecker fetches dictionaries from Google
 ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
 No exploitable security vulnerability turned up.
@@ -611,14 +612,16 @@ its destination; entries don't repeat that.
 
 #### C6. ACP agent registry
 
-- **Component:** `packages/provider-acp-registry`, web.
+- **Component:** `packages/provider-acp-registry`, web, mobile.
 - **Code:** `packages/provider-acp-registry/src/server/AcpRegistrySupport.ts:53`, `:1023`;
   refreshed at `packages/provider-acp-registry/src/server/driver.ts:888`, `:1007`; agent icons
-  fetched by the web client at `apps/web/src/components/settings/AcpRegistryIcon.tsx:54`.
+  fetched by the clients at `apps/web/src/components/settings/AcpRegistryIcon.tsx:54`,
+  `apps/web/src/components/chat/ProviderInstanceIcon.tsx:84`,
+  `apps/mobile/src/components/ProviderIcon.tsx:42`, `:59`.
 - **Destination:** `cdn.agentclientprotocol.com`, then the download URLs the registry lists for
   the chosen agent (npm, PyPI via `uvx`, or binaries).
 - **Trigger:** adding, probing or installing an agent from the ACP registry; rendering a
-  registry agent's icon in the web client.
+  registry agent's icon in a client.
 - **Data sent:** plain GETs.
 - **User's control:** using registry agents.
 - **Category:** user-requested service.
@@ -645,7 +648,12 @@ its destination; entries don't repeat that.
   `packages/shared/src/backgroundActivitySettings.ts:26`, `:37`, `:48` (15 s, 30 s, off by
   profile). Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`),
   `:224` (pull), `:581` (at startup and on each fetch interval); default off
-  (`packages/contracts/src/settings.ts:1490`).
+  (`packages/contracts/src/settings.ts:1490`). Automatic pull request lookups:
+  `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start),
+  `:617` (every minute while a client is connected), `:185` (`git.branchPullRequest`, reaching
+  `provider.listChangeRequests` at `apps/server/src/git/GitManager.ts:2385`, `:2420`);
+  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull
+  requests every minute).
 - **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket,
   Azure DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or
   whose credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`,
@@ -656,7 +664,9 @@ its destination; entries don't repeat that.
   poll for events; `git fetch` of the current branch's upstream every 30 seconds while a client
   has the project open, on by default; with auto-pull on (off by default, globally or per
   project), each auto-pull project's remote is fetched and pulled at startup and on each fetch
-  interval, whether or not a client has it open.
+  interval, whether or not a client has it open; while the server holds credentials for a
+  project's forge, it looks up the pull request for each thread's branch at startup and every
+  minute while a client is connected, and re-reads linked pull requests every minute.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
@@ -672,7 +682,9 @@ its destination; entries don't repeat that.
   transcription model list);
   `apps/server/src/speech/SpeechModelStore.ts:300`; `native/apple-speech/AppleSpeechEngine.swift`;
   `apps/mobile/modules/t3-voice-transcription/android/build.gradle:21` (ML Kit GenAI speech
-  recognition) and its `GoogleVoiceTranscriber.kt:77` (model download).
+  recognition) and
+  `apps/mobile/modules/t3-voice-transcription/android/src/main/java/expo/modules/t3voicetranscription/GoogleVoiceTranscriber.kt:77`
+  (model download).
 - **Destination:** `api.openai.com`, `api.x.ai` or `openrouter.ai` for cloud transcription;
   `huggingface.co` for local model downloads; Google Play services for the ML Kit model on
   Android; Apple, for the on-device speech model's assets on macOS and iOS
@@ -697,10 +709,12 @@ its destination; entries don't repeat that.
 - **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
   picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
   package mirrors, when the user runs `t3 browser setup`.
-- **Trigger:** the first preview that needs a headless browser when none is installed; a search
-  typed in the preview browser's address bar.
+- **Trigger:** the first preview or HTML render (O7) that needs a headless browser when none is
+  installed (`apps/server/src/htmlRender/HtmlRender.ts:667`, through
+  `apps/server/src/preview/PreviewBrowser.ts:306`); a search typed in the preview browser's
+  address bar.
 - **Data sent:** a plain GET; the search text to the chosen engine.
-- **User's control:** using previews; the search engine setting.
+- **User's control:** using previews, or an agent's HTML render; the search engine setting.
 - **Category:** user-requested service.
 - **Risk:** none.
 - **Recommendation:** keep.
@@ -967,10 +981,12 @@ its destination; entries don't repeat that.
   user's account (`packages/source-control-github/src/server/driver.ts:71`) and stars on the
   user's say-so (`:88`).
 - **Destination:** `api.github.com` (`/user/starred/pingdotgg/t3code`).
-- **Trigger:** automatic, once per session after the sixth sent prompt, while the server has
-  GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login, as in C7; the
-  code notes the account may not be the user's on a shared server,
-  `apps/web/src/components/GitHubStarPrompt.tsx:115`), until the user dismisses it.
+- **Trigger:** automatic, while the server has GitHub credentials (a sign-in, `GH_TOKEN`,
+  `GITHUB_TOKEN` or the `gh` login, as in C7; the code notes the account may not be the user's
+  on a shared server, `apps/web/src/components/GitHubStarPrompt.tsx:115`). The prompt count
+  persists in the browser (`:150`), so after the sixth prompt ever, the check runs once per
+  session, until the user dismisses it or GitHub reports the repository already starred
+  (`:161`, `dismiss()` at `:25`).
 - **Data sent:** the user's GitHub credentials and the question whether they starred upstream's
   repository.
 - **User's control:** dismissing the prompt.
