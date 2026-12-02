@@ -57,9 +57,9 @@ With no setting changed and no account signed in:
   start, which per gh's current source records a usage event sampled at 1% of invocations, sent to
   `cafe.github.com` with a persistent device ID; with a login whose token expires, `gh auth status`
   (discovery) and `gh auth token` (the driver's credential), and `gh auth git-credential` when gh is
-  git's credential helper and the app's `git fetch` reaches an HTTPS GitHub remote, also record an
-  unsampled event whenever they try to renew it, successfully or not (not for GitHub Enterprise
-  users; [C7](#c7-source-control-and-issue-trackers)).
+  git's credential helper and the app's git commands reach a private HTTPS GitHub remote, also
+  record an unsampled event whenever they try to renew it, successfully or not (not for GitHub
+  Enterprise users; [C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -69,9 +69,11 @@ With no setting changed and no account signed in:
   ([O5](#o5-google-favicon-service)), and the clients load favicons and Markdown images straight
   from the sites that serve them
   ([O2](#o2-favicons-and-remote-images)).
-- **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name,
-  from the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)),
-  and MCP apps load from the origins their MCP server declares ([O8](#o8-mcp-app-frames)).
+- **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name, from
+  the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)); the first
+  such render or server preview downloads Chrome for Testing from `storage.googleapis.com` with no
+  prompt ([C9](#c9-preview-browser)); and MCP apps load from the origins their MCP server declares
+  ([O8](#o8-mcp-app-frames)).
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
@@ -158,12 +160,12 @@ the user starred upstream's repository ([O6](#o6-github-star-check)), and the se
 open project's and each thread's pull request in the background and probes each forge's sign-in when
 a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
 that discovery also runs `az` and `glab` wherever those CLIs are installed, and they report their
-own usage telemetry to Microsoft and GitLab, login or not, on every command the app runs (for
-glab, naming the project on each background pull request lookup), and check for updates (`az`
-always, `glab` only with a login); `gh` sends a sampled usage event at server start, and an
-unsampled one when it renews an expiring login (C7);
-provider status checks run in the background on whatever sign-in each installed CLI holds
-([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
+own usage telemetry to Microsoft and GitLab, login or not, on every command the app runs (for glab,
+naming the project on each background pull request lookup), and check for updates (`az` always,
+`glab` only with a login); `gh` sends a sampled usage event at server start, and an unsampled one
+whenever it tries to renew an expiring login, including as git's credential helper on the app's git
+commands (C7); provider status checks run in the background on whatever sign-in each installed CLI
+holds ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
 No exploitable security vulnerability turned up.
@@ -871,22 +873,24 @@ its destination; entries don't repeat that.
   `apps/server/src/orchestration-v2/noPullRequestRechecks.ts:1`, `:4`;
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and closed
   pull requests).
-- **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket,
-  Azure DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or
-  whose credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`,
-  `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` and the `gh` login
+- **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket, Azure
+  DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or whose
+  credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`, `GITHUB_TOKEN`,
+  `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` and the `gh` login
   (`packages/source-control-github/src/server/GitHubCredentials.ts:139`, `:141`); GitLab goes
   through `glab`'s login or `GITLAB_TOKEN`/`GITLAB_ACCESS_TOKEN`/`OAUTH_TOKEN`, probing every host
   it has one for (`packages/source-control-gitlab/src/server/GitLabCli.ts:503`,
-  `packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`); TanStack
-  Source (when its flag is on), Cursor Origin and GitCafe use `SRC_TOKEN`, `CAFE_TOKEN` and the
-  `src`, `origin` and `cafe` logins; Forgejo or Gitea and Azure DevOps work only through `fj`,
-  `gt` and `az` logins made outside the app
+  `packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`); TanStack Source
+  (when its flag is on), Cursor Origin and GitCafe use `SRC_TOKEN`, `CAFE_TOKEN` and the `src`,
+  `origin` and `cafe` logins; Bitbucket uses a saved token, `T3CODE_BITBUCKET_ACCESS_TOKEN`, or
+  `T3CODE_BITBUCKET_EMAIL` with `T3CODE_BITBUCKET_API_TOKEN`, against `api.bitbucket.org` or
+  `T3CODE_BITBUCKET_API_BASE_URL`
+  (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:44`, `:51`); Forgejo or Gitea and
+  Azure DevOps work only through `fj`, `gt` and `az` logins made outside the app
   (`packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:153`,
   `packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:51`); the
   GitHub app sign-in exists only with the `github_app_client_id` feature flag and names upstream's
-  "T3 Code for GitHub" app
-  (`packages/source-control-github/src/server/GitHubAppSignIn.ts:105`);
+  "T3 Code for GitHub" app (`packages/source-control-github/src/server/GitHubAppSignIn.ts:105`);
   each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
   clones.
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
@@ -919,15 +923,16 @@ its destination; entries don't repeat that.
   `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
   `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the `PATH` is started,
   `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's API check and, with
-  the flag, TanStack Source's, and, with a saved token, the app sign-in or
-  `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on every request with no server-side cache:
-  whenever the mobile app opens a thread, the Add project screen or its source control settings, and
-  on web when the user hovers or opens Source control settings or the command palette's remote
-  browser, and whenever a thread's details panel shows its Git actions row (on by default), with the
-  publish dialog open or not. Azure DevOps is always registered
-  (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source is flagged,
-  `apps/server/src/sourceControl/builtInDrivers.ts:26`), so wherever `az` is installed each
-  discovery run starts `az --version`, Azure login or Azure DevOps remote or not; per the Azure
+  the flag, TanStack Source's, with a Bitbucket token saved or in `T3CODE_BITBUCKET_*`, `GET /user`
+  on Bitbucket's API (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:1057`), and,
+  with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on
+  every request with no server-side cache: whenever the mobile app opens a thread, the Add project
+  screen or its source control settings, and on web when the user hovers or opens Source control
+  settings or the command palette's remote browser, and whenever a thread's details panel shows its
+  Git actions row (on by default), with the publish dialog open or not. Azure DevOps is always
+  registered (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source
+  is flagged, `apps/server/src/sourceControl/builtInDrivers.ts:26`), so wherever `az` is installed
+  each discovery run starts `az --version`, Azure login or Azure DevOps remote or not; per the Azure
   CLI's current source (its `dev` branch, read, not run), `--version` fetches its latest version
   from `azcliprod.blob.core.windows.net` with no cache (older releases asked GitHub or PyPI, so the
   host depends on the installed release) and records the call in its usage telemetry, on by default
@@ -958,10 +963,11 @@ its destination; entries don't repeat that.
   `auth_token_refresh` event, unsampled, whenever they try to renew it, successfully or not (the
   command, outcome, lock and storage type, storage error, whether gh's config or state directory
   variables are set, and timings, with the same device ID). With gh as git's credential helper (set
-  by `gh auth setup-git`, offered by `gh auth login`), the app's `git fetch`, pull, push and
-  `ls-remote` against an HTTPS GitHub remote, including the 30-second background fetch, start `gh
-  auth git-credential`, which records the same event when it tries a renewal; the fetch's
-  environment leaves git's credential helper and gh's telemetry alone
+  by `gh auth setup-git`, offered by `gh auth login`), the app's pushes to an HTTPS GitHub remote,
+  and its `git fetch`, pull and `ls-remote` against a private one (git asks its helper only when the
+  server wants credentials), including the 30-second background fetch, start `gh auth
+  git-credential`, which records the same event when it tries a renewal; the fetch's environment
+  leaves git's credential helper and gh's telemetry alone
   (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). And wherever `gh` is installed the
   GitHub driver runs `gh config get http_unix_socket` when the server builds its source control
   services at start, login or not
@@ -988,8 +994,9 @@ its destination; entries don't repeat that.
   `apps/server/src/git/GitManager.ts:1094`, `:4243`; default `recursive` at
   `packages/contracts/src/t3ProjectFile.ts:161`).
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
-  user's git credentials for the remote on each fetch. By the CLIs themselves, on the discovery
-  probes and on every `az` or `glab` command the drivers run: gh's sampled usage event at server
+  user's git credentials for the remote on each fetch that needs them. By the CLIs themselves, on
+  the discovery probes, on every `az` or `glab` command the drivers run and, with gh as git's
+  credential helper, on the app's authenticated git commands: gh's sampled usage event at server
   start and its unsampled token-renewal event; the Azure CLI's usage telemetry (hashed MAC address
   and machine ID, device and installation IDs, OS and distro, and when signed in a hashed account
   name and the subscription ID) and its version lookup; glab's usage event (command, glab version,
@@ -1087,9 +1094,10 @@ its destination; entries don't repeat that.
   installed (`apps/server/src/htmlRender/HtmlRender.ts:667`, through
   `apps/server/src/preview/PreviewBrowser.ts:306`); a search typed in the preview browser's
   address bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`.
-- **Data sent:** a plain GET; the search text to the chosen engine; page requests from the
-  server's or the desktop's IP, with the chosen profile's cookies and saved sessions, or from
-  the phone's IP in the mobile webview.
+- **Data sent:** a plain GET (the archive is checked against a pinned SHA-256,
+  `apps/server/src/preview/PreviewBrowser.ts:231`); the search text to the chosen engine; page
+  requests from the server's or the desktop's IP, with the chosen profile's cookies and saved
+  sessions, or from the phone's IP in the mobile webview.
 - **User's control:** using previews, or an agent's HTML render or preview tools; the agent
   browser access setting (global and per project, default on); the search engine setting; the
   profile a tab uses.
