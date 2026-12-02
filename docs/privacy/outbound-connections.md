@@ -26,8 +26,9 @@ With no setting changed and no account signed in:
   holds ([C7](#c7-source-control-and-issue-trackers)).
 - **Where the environment already holds GitHub credentials** (`GH_TOKEN`, `GITHUB_TOKEN` or a
   `gh` login), with no sign-in in the app: the background pull request lookups for open projects
-  and threads ([C7](#c7-source-control-and-issue-trackers)) and the check whether the user
-  starred upstream's repository ([O6](#o6-github-star-check)).
+  and threads and the forge discovery probes the mobile app runs on opening a thread
+  ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user starred
+  upstream's repository ([O6](#o6-github-star-check)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -103,12 +104,14 @@ Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds befo
 in ([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
 project and thread titles and agent status go to the relay, and on to Apple or Google for
 registered phones ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns
-the hostnames of links in chat ([O5](#o5-google-favicon-service)); the clients load favicons
+the hostnames of links in rendered Markdown (chat, file previews, PR and issue bodies)
+([O5](#o5-google-favicon-service)); the clients load favicons
 and Markdown images straight from third-party sites ([O2](#o2-favicons-and-remote-images));
 whenever the server holds GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh`
 login), the app asks GitHub whether the user starred upstream's repository
 ([O6](#o6-github-star-check)), and the server looks up each open project's and each thread's
-pull request in the background ([C7](#c7-source-control-and-issue-trackers)); links, and the
+pull request in the background and probes each forge's sign-in when a client opens a thread or
+the source control views ([C7](#c7-source-control-and-issue-trackers)); links, and the
 mobile app's in-app legal pages, point at upstream's site and releases
 ([O1](#o1-hosted-web-app-links)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
@@ -655,17 +658,42 @@ its destination; entries don't repeat that.
   profile). Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`),
   `:224` (pull), `:581` (at startup and on each fetch interval); default off
   (`packages/contracts/src/settings.ts:1490`). Storage cleanup's hourly sweep
-  `apps/server/src/storageCleanup.ts:2349`, `:1810` (`git ls-remote`), `:1831` (fetch); its
-  worktree rules default off (`packages/contracts/src/settings.ts:1396`). Automatic pull request
-  lookups:
+  `apps/server/src/storageCleanup.ts:2349`, `:1810` (`git ls-remote`), `:1831` (fetch), `:1870`,
+  `:1893` (`branchPullRequest` for the on-merge rule); its worktree rules default off
+  (`packages/contracts/src/settings.ts:1396`). Automatic pull request lookups:
   `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start),
   `:617` (every minute while a client is in the foreground,
-  `apps/server/src/background/BackgroundPolicy.ts:114`), `:185` (`git.branchPullRequest`, reaching
+  `apps/server/src/background/BackgroundPolicy.ts:114`), `:337` (`git.branchPullRequest` for each
+  unsettled thread, reaching
   `provider.listChangeRequests` at `apps/server/src/git/GitManager.ts:2385`, `:2420`);
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull
   requests every minute); current-branch lookup in each remote status refresh
   `apps/server/src/git/GitManager.ts:1829`, `:1733` (`lookupStatusPr`), cached `:297` (60 s with
-  an open pull request), `:298` (5 minutes without), `:305` (15 minutes once closed or merged);
+  an open pull request), `:298` (5 minutes otherwise, closed and merged included, `:1678`),
+  `:1746` (a turn's refresh clears the "no pull request" result), refreshed after each run by
+  `apps/server/src/orchestration-v2/RunFinalizationService.ts:196` through
+  `apps/server/src/vcs/VcsStatusBroadcaster.ts:843`, `:856`; forge discovery
+  `apps/server/src/ws.ts:3002`, `apps/server/src/sourceControl/SourceControlDiscovery.ts:140`
+  (cached 10 s, `:86`), `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:370`:
+  `gh auth status`
+  (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and
+  `GET api.github.com/user` with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`
+  (`:215`, `:264`, `:277`), `glab auth status`
+  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`), `az --version`
+  and `az account show`
+  (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:50`,
+  `:51`), the Forgejo CLI's probes and Bitbucket's `probeAuth`
+  (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`);
+  triggered on mobile for the selected thread
+  (`apps/mobile/src/state/use-selected-thread-git-state.ts:27`) and on web by Source control
+  settings (`apps/web/src/components/settings/useSettingsSectionPrefetch.ts:26`), the command
+  palette (`apps/web/src/components/CommandPalette.tsx:797`) and the publish dialog
+  (`apps/web/src/components/GitActionsControl.tsx:459`); thread settlement sweep
+  `apps/server/src/orchestration-v2/ThreadSettlementService.ts:966` (every minute, started at
+  `apps/server/src/server.ts:684`, no client check), reading the forge at `:609`, `:633`, `:661`,
+  `:676`; on by default through `sidebarAutoSettleOnMerge` and `sidebarAutoSettleAfterDays`
+  (`packages/contracts/src/settings.ts:1568`, `:1527`), branches without a pull request paced by
+  `apps/server/src/orchestration-v2/noPullRequestRechecks.ts:1`, `:4`;
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and
   closed pull requests).
 - **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket,
@@ -674,24 +702,33 @@ its destination; entries don't repeat that.
   `GITHUB_TOKEN` and the `gh` login
   (`packages/source-control-github/src/server/GitHubCredentials.ts:139`);
   each open project's git remote.
-- **Trigger:** the user's repository, pull request and issue actions; watched pull requests
-  poll for events; `git fetch` of the current branch's upstream every 30 seconds while a client
-  has the project open, on by default; with auto-pull on (off by default, globally or per
-  project), each auto-pull project's remote is fetched and pulled at startup and on each fetch
-  interval, whether or not a client has it open; while the server holds credentials for a
-  project's forge, it looks up the pull request for each thread's branch at startup and every
-  minute while a client is in the foreground, and re-reads linked pull requests every minute; each
-  remote status refresh (on opening a project, then on each fetch interval) also asks the forge
-  for the current branch's pull request, so turning automatic fetch off still leaves the lookup
-  on opening. Caches cut the real rate: a branch with no open pull request is asked at most every
-  5 minutes, a closed or merged result rechecked every 15, linked pull requests idle for 30
-  minutes read every 5, and merged ones or ones closed over a day ago not at all. With a worktree
-  cleanup rule on (off by default), the hourly storage cleanup contacts each project's remote
-  for worktrees not already due for removal.
+- **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
+  events; `git fetch` of the current branch's upstream every 30 seconds while a client has the
+  project open, on by default; with auto-pull on (off by default, globally or per project), each
+  auto-pull project's remote is fetched and pulled at startup and on each fetch interval, whether or
+  not a client has it open; while the server holds credentials for a project's forge, it looks up
+  the pull request for each unsettled thread's branch at startup and every minute while a client is
+  in the foreground, and re-reads linked pull requests every minute; each remote status refresh (on
+  opening a project, on each fetch interval, and after each agent turn on a thread's branch) also
+  asks the forge for the current branch's pull request, so turning automatic fetch off still leaves
+  the lookup on opening and after turns. Caches cut the real rate: a branch with no open pull
+  request is asked at most every 5 minutes in the background, and again after each agent turn on
+  that branch (closed and merged results count as no open pull request); linked pull requests idle
+  for 30 minutes are read every 5, and merged ones or ones closed over a day ago not at all. The
+  thread settlement sweep reads the forge every minute with no client connected, for threads it may
+  settle (on by default through the auto-settle settings), checking branches that had no pull
+  request at most 4 per sweep, each at least 30 minutes apart. With a worktree cleanup rule on (off
+  by default), the hourly storage cleanup contacts each project's remote for worktrees not already
+  due for removal and, for the on-merge rule, asks the forge for the branch's pull request. Forge
+  discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI) and, with a
+  saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, whenever the
+  mobile app opens a thread, and on web when Source control settings, the command palette's remote
+  browser or the publish dialog opens.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
-  automatic git fetch interval; the auto-pull settings; the storage cleanup settings.
+  automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
+  auto-settle settings.
 - **Category:** user-requested service.
 - **Risk:** none.
 - **Recommendation:** keep.
@@ -723,7 +760,7 @@ its destination; entries don't repeat that.
 
 #### C9. Preview browser
 
-- **Component:** server, `packages/shared`.
+- **Component:** server, desktop, mobile, `packages/shared`.
 - **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`; address-bar search templates
   `packages/shared/src/preview.ts:102`; `t3 browser setup` (`apps/server/src/cli/browser.ts:106`)
   runs `apt-get update` and `apt-get install` (`:218`, `:225`, `:235`); page loads through the
@@ -731,7 +768,14 @@ its destination; entries don't repeat that.
   app's Electron session (`apps/desktop/src/preview/Manager.ts:2254`), opened by the user or by
   an agent's `preview_open` and `preview_navigate` tools
   (`apps/server/src/mcp/toolkits/preview/tools.ts:78`, `:105`); a new tab defaults to the user's
-  browser profile (`packages/contracts/src/previewAutomation.ts:20`).
+  browser profile (`packages/contracts/src/previewAutomation.ts:20`); agents get the browser
+  tools unless agent browser access is off (`packages/contracts/src/settings.ts:1468`, per
+  project `:1487`, applied at `apps/server/src/orchestration-v2/ProviderSessionManager.ts:580`);
+  the mobile app's preview webview
+  (`apps/mobile/src/features/browser/LocalPreviewRouteScreen.tsx:108`, address bar `:65`,
+  `:101`), which sends only loopback through the environment's tunnel
+  (`apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt:150`,
+  `apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift:277`).
 - **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
   picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
   package mirrors, when the user runs `t3 browser setup`; any site the user or an agent opens.
@@ -740,9 +784,11 @@ its destination; entries don't repeat that.
   `apps/server/src/preview/PreviewBrowser.ts:306`); a search typed in the preview browser's
   address bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`.
 - **Data sent:** a plain GET; the search text to the chosen engine; page requests from the
-  server's or the desktop's IP, with the chosen profile's cookies and saved sessions.
-- **User's control:** using previews, or an agent's HTML render or preview tools; the search
-  engine setting; the profile a tab uses.
+  server's or the desktop's IP, with the chosen profile's cookies and saved sessions, or from
+  the phone's IP in the mobile webview.
+- **User's control:** using previews, or an agent's HTML render or preview tools; the agent
+  browser access setting (global and per project, default on); the search engine setting; the
+  profile a tab uses.
 - **Category:** user-requested service.
 - **Risk:** low: an agent's page loads go out with the user's browser sessions by default.
 - **Recommendation:** keep.
@@ -1135,7 +1181,9 @@ its destination; entries don't repeat that.
   not audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase,
   `expo-observe`, `electron-updater`) is described from their source or documentation, not
   observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
-  send their own telemetry under their own settings; that is outside this audit. One is known:
+  send their own telemetry under their own settings, as can the forge CLIs C7 runs (for
+  example, the Azure CLI's usage telemetry is on by default per its documentation); that is
+  outside this audit. One is known:
   the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
   with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
   `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`), as
