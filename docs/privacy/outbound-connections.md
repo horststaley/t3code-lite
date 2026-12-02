@@ -17,7 +17,8 @@ With no setting changed and no account signed in:
 - **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
   the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
 - **The model manifest** is fetched from upstream's GitHub repository, at most hourly, whenever
-  provider status checks run, whether or not any provider CLI is installed
+  provider status checks run, whether or not any provider CLI is installed, and at once after a
+  provider update or a provider refresh the user starts
   ([U2](#u2-model-manifest)).
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on
   npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
@@ -271,7 +272,7 @@ its destination; entries don't repeat that.
   channel.
 - **User's control:** the connection traces switch in the mobile app's diagnostics settings.
 - **Category:** telemetry.
-- **Risk:** low.
+- **Risk:** low: content-free connection spans with an Expo session ID, and only around Connect.
 - **Recommendation:** remove under GEN-4.
 
 #### T6. Mobile performance metrics and crash reports
@@ -314,7 +315,7 @@ its destination; entries don't repeat that.
 - **User's control:** `CLERK_TELEMETRY_DISABLED` where the SDK reads `process.env`; none in the
   app.
 - **Category:** telemetry.
-- **Risk:** low.
+- **Risk:** low: only with a development Clerk key, and it sends SDK usage events, not user data.
 - **Recommendation:** remove under GEN-4 by passing `telemetry: false` to Clerk's providers.
 
 ### Update checks
@@ -335,7 +336,7 @@ its destination; entries don't repeat that.
 - **User's control:** `T3CODE_DISABLE_AUTO_UPDATE`; the update channel in Settings; a managed
   policy's feed URL or channel block.
 - **Category:** update check.
-- **Risk:** low.
+- **Risk:** low: a plain feed request to the fork's own releases, with no automatic download.
 - **Recommendation:** keep; confirm the fork's release builds set the fork's repository.
 
 #### U2. Model manifest
@@ -351,7 +352,9 @@ its destination; entries don't repeat that.
 - **Destination:** `raw.githubusercontent.com`, the file
   `apps/server/src/provider/model-manifest.json` on upstream's (`pingdotgg/t3code`) `main`.
 - **Trigger:** provider status checks, at most hourly (5 minutes when a user opens the model
-  list); on by default.
+  list); at once, bypassing those limits, after a provider update through T3 or a provider
+  refresh the user starts (`forceRefresh`, `apps/server/src/provider/ModelManifest.ts:285`); on by
+  default.
 - **Data sent:** a plain GET.
 - **User's control:** the provider update checks setting (`enableProviderUpdateChecks`,
   default on, `packages/contracts/src/settings.ts:1457`).
@@ -383,7 +386,7 @@ its destination; entries don't repeat that.
 - **Data sent:** the package or channel name; nothing about the user.
 - **User's control:** the provider update checks setting.
 - **Category:** update check.
-- **Risk:** low.
+- **Risk:** low: plain version lookups that name only the package or channel.
 - **Recommendation:** keep.
 
 #### U4. `t3` CLI release lookups and `t3 update`
@@ -601,7 +604,8 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/Drivers/ClaudeDriver.ts:338`), Codex (its CLI,
   `apps/server/src/provider/CodexProvider.ts:796`, `:972`) and OpenCode v2 (its server,
   `packages/provider-opencode/src/server/driver.ts:581`), and for Cursor with the user's API key
-  (`packages/provider-cursor/src/server/usageLimits.ts:65`); usage access
+  or a `CURSOR_AUTH_TOKEN` from the server's environment, which goes to a custom endpoint if one
+  is set (`packages/provider-cursor/src/server/usageLimits.ts:65`, `:71`, `:76`); usage access
   (`packages/contracts/src/providerInstance.ts:85`,
   `packages/provider-core/src/server/usageLimits.ts:146`) gates only T3's own reads of a
   provider's sign-in files: Claude's organization ID and reset credits
@@ -641,7 +645,8 @@ its destination; entries don't repeat that.
   team membership.
 - **User's control:** the usage-limit sources setting; opening usage reports.
 - **Category:** user-requested service.
-- **Risk:** low.
+- **Risk:** low: only usage-limit sources the user adds, and the Usage screen they open, send
+  account tokens; the price table is a plain GET.
 - **Recommendation:** keep.
 
 #### C6. ACP agent registry
@@ -769,7 +774,9 @@ its destination; entries don't repeat that.
   automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
   auto-settle settings.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** low: besides what the user asks for, the server talks to forges in the background
+  with credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, `gh` and
+  `glab` logins), including a settlement sweep every minute with no client connected.
 - **Recommendation:** keep.
 
 #### C8. Speech
@@ -864,7 +871,7 @@ its destination; entries don't repeat that.
 - **Data sent:** the search text and the extension name.
 - **User's control:** using theme search.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** none: the user's own search for a theme.
 - **Recommendation:** keep.
 
 #### C12. Peers, remote environments, Tailscale and SSH
@@ -878,7 +885,7 @@ its destination; entries don't repeat that.
 - **Data sent:** the user's own sessions.
 - **User's control:** adding and removing them.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** none: traffic stays on the user's own machines and network.
 - **Recommendation:** keep.
 
 #### C13. OTLP export to a user's collector
@@ -908,16 +915,21 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/providerMaintenanceRunner.ts:414`) for other providers runs bun,
   pnpm, yarn, npm or Homebrew (`packages/provider-core/src/server/maintenanceResolver.ts:1018`,
   `:1038`, `:1052`, `:1078`, `:1161`) or the vendor's updater, such as
-  `opencode upgrade --method curl` (`packages/provider-opencode/src/server/driver.ts:134`).
+  `opencode upgrade --method curl` (`packages/provider-opencode/src/server/driver.ts:134`); the
+  Welcome page's install action types the vendor's install script for Claude or Codex into a
+  terminal on the server (`apps/web/src/onboarding/providerReadiness.logic.ts:48`,
+  `apps/web/src/components/onboarding/WelcomePage.tsx:552`, `:1491`).
 - **Destination:** `github.com/openai/codex` release downloads; the Antigravity manifest service
   and `storage.googleapis.com`; the package registries and vendor download hosts those
-  package managers and updaters use.
-- **Trigger:** the user installs or updates a provider through T3; no provider updates on its
-  own.
+  package managers and updaters use; `claude.ai` and `chatgpt.com` install scripts, and whatever
+  they download.
+- **Trigger:** the user installs or updates a provider through T3, or presses Enter on the
+  command the Welcome page types in; no provider updates on its own.
 - **Data sent:** plain GETs.
 - **User's control:** installing through T3, or installing the CLI another way.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** low: the Welcome page's install scripts are piped to a shell with no checksum,
+  though only after the user presses Enter; the other installs are plain downloads.
 - **Recommendation:** keep.
 
 #### C15. 1Password secret lookups
@@ -929,7 +941,7 @@ its destination; entries don't repeat that.
 - **Data sent:** the item reference; 1Password returns the secret.
 - **User's control:** using 1Password references.
 - **Category:** user-requested service.
-- **Risk:** none.
+- **Risk:** none: the user's own `op` CLI reads items the user references.
 - **Recommendation:** keep.
 
 #### C16. MCP event webhooks
@@ -941,11 +953,14 @@ its destination; entries don't repeat that.
   `:102` (and at connect), `:13`
   (`T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS` admits private or plain `http:` hosts); events in
   `apps/server/src/milestones/MilestoneEvents.ts:52` and
-  `packages/contracts/src/milestones.ts:32`, `:59`, `:113`, `:130`, `:142`.
+  `packages/contracts/src/milestones.ts:32`, `:59`, `:113`, `:130`, `:142`; the "Use in another
+  app" dialog's links (`apps/web/src/components/mcp/mcpApps.ts:57`, `:69`).
 - **Destination:** the webhook URL an outside MCP client registers; public addresses only
-  unless the environment variable allows others.
+  unless the environment variable allows others; `poke.com` and `claude.ai`, which receive the
+  environment's MCP URL in the link the user opens from the "Use in another app" dialog.
 - **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
-  is sent until one does.
+  is sent until one does; the user opens a Poke or Claude link from the "Use in another app"
+  dialog.
 - **Data sent:** POSTs with project, thread and run IDs, an actor label (a guest's name for
   guest requests, `apps/server/src/milestones/OrchestrationMilestones.ts:102`), outcomes,
   approval and question kinds, guest share IDs, pull request keys with a free-text summary
@@ -1086,7 +1101,8 @@ its destination; entries don't repeat that.
 - **Data sent:** the dictionary language.
 - **User's control:** none.
 - **Category:** other.
-- **Risk:** low.
+- **Risk:** low: it names only a dictionary language, but goes to Google without the user
+  asking.
 - **Recommendation:** remove under GEN-1: bundle dictionaries or turn the download off.
 
 #### O5. Google favicon service
@@ -1132,7 +1148,8 @@ its destination; entries don't repeat that.
   repository.
 - **User's control:** dismissing the prompt.
 - **Category:** other.
-- **Risk:** low.
+- **Risk:** low: it asks GitHub about upstream's repository with whatever credentials the
+  server holds, without the user asking.
 - **Recommendation:** remove under GEN-1: a fork has no reason to ask about upstream's stars.
 
 #### O7. Agent-rendered HTML pages
