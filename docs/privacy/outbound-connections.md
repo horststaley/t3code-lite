@@ -432,25 +432,25 @@ its destination; entries don't repeat that.
 
 - **Component:** server and provider packages.
 - **Code:** npm lookup `packages/provider-core/src/server/maintenanceResolver.ts:1506`, gated at
-  `:1610`, through `resolveLatestProviderVersion` (`:1543`) on each status check (cached an hour when found, a minute when not,
-  `packages/provider-core/src/server/ProviderLatestVersions.ts:12`, `:13`); for a CLI installed
-  through a package manager, the resolver runs that package manager in the user's environment
-  (`packages/provider-core/src/server/maintenanceResolver.ts:416`): `brew info --json=v2`
-  (`:1164`), `mise latest` (`:815`), `choco search` (`:926`), `pnpm outdated -g` (`:491`),
-  `npm outdated -g` (`:543`), `npm pack --dry-run` (`:654`), `bun outdated -g` (`:685`),
-  `npm view` (`:1332`). Per provider:
-  `apps/server/src/provider/CodexInstallation.ts:39` (`registry.npmjs.org/@openai/codex`),
-  `apps/server/src/provider/Drivers/CodexDriver.ts:108` (`releases.openai.com`),
-  `apps/server/src/provider/Drivers/ClaudeMaintenance.ts:21` (`downloads.claude.ai`),
-  `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google Cloud Run manifest
-  service and `storage.googleapis.com`), `packages/provider-fx/src/server/maintenance.ts:19`
-  (`releases.fx.sh`), `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`).
-  Install-state subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
+  `:1610`, through `resolveLatestProviderVersion` (`:1543`) on each status check (cached an hour
+  when found, a minute when not, `packages/provider-core/src/server/ProviderLatestVersions.ts:12`,
+  `:13`); for a CLI installed through a package manager, the resolver runs that package manager in
+  the user's environment (`packages/provider-core/src/server/maintenanceResolver.ts:416`): `brew
+  info --json=v2` (`:1164`), `mise latest` (`:815`), `choco search` (`:926`), `pnpm outdated -g`
+  (`:491`), `npm outdated -g` (`:543`), `npm pack --dry-run` (`:654`), `bun outdated -g` (`:685`),
+  `npm view` (`:1332`). Per provider: `apps/server/src/provider/CodexInstallation.ts:39`
+  (`registry.npmjs.org/@openai/codex`), `apps/server/src/provider/Drivers/CodexDriver.ts:108`
+  (`releases.openai.com`), `apps/server/src/provider/Drivers/ClaudeMaintenance.ts:21`
+  (`downloads.claude.ai`), `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google
+  Cloud Run manifest service and `storage.googleapis.com`),
+  `packages/provider-fx/src/server/maintenance.ts:19` (`releases.fx.sh`),
+  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`). Install-state
+  subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
   `apps/server/src/ws.ts:2872`) runs `checkForUpdate`: for a T3-managed Codex install,
   `apps/server/src/provider/CodexInstallation.ts:355`, `:328` (npm's latest and the release's
-  checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`);
-  for Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud
-  Run manifest, hourly, with no installed check).
+  checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`); for
+  Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud Run
+  manifest, hourly, with no installed check).
 - **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above;
   the registries the user's package managers are configured for; and, from those package managers
   themselves (their current sources, read, not run): Homebrew refreshes its index from
@@ -949,15 +949,15 @@ its destination; entries don't repeat that.
   `packages/source-control-azure-devops/src/server/AzureDevOpsCli.ts:572`), so each of those,
   including the background lookups and the settlement sweep with no client connected, sends the same
   usage telemetry, naming the project for glab (and, for a `glab api` call, the endpoint template
-  and HTTP method). `gh`'s update check needs a terminal, and its `auth` commands record no
-  command event, per cli/cli's source; but with a login whose token expires, `gh auth status`
-  (discovery, `packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and
-  `gh auth token` (the driver's credential,
+  and HTTP method). `gh`'s update check needs a terminal, and its `auth` commands record no command
+  event, per cli/cli's source; but with a login whose token expires, `gh auth status` (discovery,
+  `packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `gh auth
+  token` (the driver's credential,
   `packages/source-control-github/src/server/GitHubCredentials.ts:168`) record an
   `auth_token_refresh` event, unsampled, whenever they renew it (the command, outcome, lock and
-  storage type, and timings, with the same device ID); and wherever `gh` is installed the GitHub driver runs `gh config
-  get http_unix_socket` when the server builds its source control services at start, login or not
-  (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
+  storage type, and timings, with the same device ID); and wherever `gh` is installed the GitHub
+  driver runs `gh config get http_unix_socket` when the server builds its source control services at
+  start, login or not (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
   `packages/source-control-github/src/server/driver.ts:28`), and per cli/cli's current source (read,
   not run) that records a usage event, on by default and sampled at 1% of invocations, posted to
   `cafe.github.com` with a persistent device ID, gh version, invoking agent, CI flags and the
@@ -982,14 +982,15 @@ its destination; entries don't repeat that.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch. By the CLIs themselves, on the discovery
   probes and on every `az` or `glab` command the drivers run: gh's sampled usage event at server
-  start and its unsampled token-renewal event; the Azure CLI's usage telemetry (hashed MAC address and machine ID, device and
-  installation IDs, OS and distro, and when signed in a hashed account name and the subscription
-  ID) and its version lookup; glab's usage event (command, glab version, platform, architecture,
-  coding agent, and the project path: the server's working directory for the probes, since every
-  probe runs there, `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:376`, and the
-  project itself for the drivers' commands), sent with the
-  `glab` login's token when there is one, so it is tied to the GitLab account, and flagged for the
-  instance to forward to its Snowplow analytics; and glab's release lookup.
+  start and its unsampled token-renewal event; the Azure CLI's usage telemetry (hashed MAC address
+  and machine ID, device and installation IDs, OS and distro, and when signed in a hashed account
+  name and the subscription ID) and its version lookup; glab's usage event (command, glab version,
+  platform, architecture, coding agent, and the project path: the server's working directory for the
+  probes, since every probe runs there,
+  `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:376`, and the project itself for
+  the drivers' commands), sent with the `glab` login's token when there is one, so it is tied to the
+  GitLab account, and flagged for the instance to forward to its Snowplow analytics; and glab's
+  release lookup.
 - **User's control:** signing in, watching, acting; the background activity profile or the
   automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
   auto-settle settings; the workflows setting and workflow files; the worktree submodules setting
