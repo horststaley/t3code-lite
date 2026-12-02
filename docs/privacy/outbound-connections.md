@@ -75,6 +75,10 @@ With no setting changed and no account signed in:
   reports.
 - [T7](#t7-clerk-sdk-telemetry) Clerk SDK telemetry (development Clerk instances only).
 
+Two dependencies carry their own reporting that removing T1–T7 does not touch: `cloudflared`'s
+Sentry crash reports while a T3 Connect tunnel runs ([C1](#c1-t3-connect)), and the bundled
+Cursor SDK's analytics and Statsig client, loaded only for a Cursor provider (see Limits).
+
 ### User-requested (keep)
 
 Connections the user asked for: model providers they configured
@@ -734,72 +738,85 @@ its destination; entries don't repeat that.
   `packages/source-control-gitcafe/src/server/GitCafeApi.ts`,
   `packages/source-control-tanstack-source/src/server/TanStackSourceApi.ts`,
   `packages/source-control-cursor-origin/src/server/OriginCli.ts:31`,
-  `packages/source-control-forgejo/src/server/ForgejoCli.ts`, GitLab and Azure DevOps through
-  their CLIs, `packages/issue-tracker-linear/src/server/LinearApi.ts:57`,
-  `packages/issue-tracker-jira/src/server/JiraApi.ts`.
-  Automatic fetch: `apps/server/src/vcs/VcsStatusBroadcaster.ts:873`, `:899`,
+  `packages/source-control-forgejo/src/server/ForgejoCli.ts`, GitLab and Azure DevOps through their
+  CLIs, `packages/issue-tracker-linear/src/server/LinearApi.ts:57`,
+  `packages/issue-tracker-jira/src/server/JiraApi.ts`. Automatic fetch:
+  `apps/server/src/vcs/VcsStatusBroadcaster.ts:873`, `:899`,
   `apps/server/src/vcs/GitVcsDriverCore.ts:3059`, `:1898` (`git fetch`), interval from
   `apps/server/src/vcs/VcsAutomaticFetchInterval.ts:21`, default
   `packages/contracts/src/settings.ts:1145` (30 s) and
-  `packages/shared/src/backgroundActivitySettings.ts:26`, `:37`, `:48` (15 s, 30 s, off by
-  profile). Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`),
-  `:224` (pull), `:581` (at startup and on each fetch interval); default off
+  `packages/shared/src/backgroundActivitySettings.ts:26`, `:37`, `:48` (15 s, 30 s, off by profile).
+  Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`), `:224` (pull),
+  `:581` (at startup and on each fetch interval); default off
   (`packages/contracts/src/settings.ts:1490`). Storage cleanup's hourly sweep
   `apps/server/src/storageCleanup.ts:2349`, `:1810` (`git ls-remote`), `:1831` (fetch), `:1870`,
   `:1893` (`branchPullRequest` for the on-merge rule); its worktree rules default off
   (`packages/contracts/src/settings.ts:1396`). Automatic pull request lookups:
-  `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start),
-  `:617` (every minute while a client is in the foreground,
+  `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start), `:617`
+  (every minute while a client is in the foreground,
   `apps/server/src/background/BackgroundPolicy.ts:114`), `ThreadPullRequestService.ts:337`
-  (`git.branchPullRequest` for each
-  unsettled thread, reaching
-  `provider.listChangeRequests` at `apps/server/src/git/GitManager.ts:2385`, `:2420`);
-  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull
-  requests every minute); current-branch lookup in each remote status refresh
-  `apps/server/src/git/GitManager.ts:1829`, `:1733` (`lookupStatusPr`), cached `:297` (60 s with
-  an open pull request), `:298` (5 minutes otherwise, closed and merged included, `:1678`),
-  `:1746` (a turn's refresh clears the "no pull request" result), refreshed after each run by
+  (`git.branchPullRequest` for each unsettled thread, reaching `provider.listChangeRequests` at
+  `apps/server/src/git/GitManager.ts:2385`, `:2420`);
+  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull requests
+  every minute); current-branch lookup in each remote status refresh
+  `apps/server/src/git/GitManager.ts:1829`, `:1733` (`lookupStatusPr`), cached `:297` (60 s with an
+  open pull request), `:298` (5 minutes otherwise, closed and merged included, `:1678`), `:1746` (a
+  turn's refresh clears the "no pull request" result), refreshed after each run by
   `apps/server/src/orchestration-v2/RunFinalizationService.ts:196` through
   `apps/server/src/vcs/VcsStatusBroadcaster.ts:843`, `:856`; forge discovery
   `apps/server/src/ws.ts:3002`, `apps/server/src/sourceControl/SourceControlDiscovery.ts:140`
-  (uncached: the 10 s cache at `:86` covers only the login-shell `PATH` re-read; the probes run
-  on every request), `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:370`:
-  `gh auth status`
-  (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and
-  `GET api.github.com/user` with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`
-  (`:215`, `:264`, `:277`), `glab auth status`
+  (uncached: the 10 s cache at `:86` covers only the login-shell `PATH` re-read; the probes run on
+  every request), `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:370`: `gh auth
+  status` (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `GET
+  api.github.com/user` with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN` (`:215`,
+  `:264`, `:277`), `glab auth status`
   (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`), `az --version`
   and `az account show`
-  (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:50`,
-  `:51`), the Forgejo CLI's probes and Bitbucket's `probeAuth`
-  (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`);
-  triggered on mobile for the selected thread
-  (`apps/mobile/src/state/use-selected-thread-git-state.ts:27`), the Add project screen
-  (`apps/mobile/src/features/projects/AddProjectScreen.tsx:623`) and the source control settings
-  screens (`apps/mobile/src/features/settings/SettingsSourceControlDetailRouteScreens.tsx:93`,
-  `apps/mobile/src/features/settings/components/SourceControlProvidersSection.tsx:116`), and on
-  web by hovering or opening Source control settings
+  (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:50`, `:51`),
+  the Forgejo CLI's probes, Bitbucket's `probeAuth`
+  (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`), TanStack
+  Source's `src auth status` and `GET /user` to `source.tanstack.com` with a saved token or
+  `SRC_TOKEN`
+  (`packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts:74`,
+  `:79`, `:164`;
+  `packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts:103`), Cursor
+  Origin's `origin auth status --json` and, when signed in, `/v1/origin/namespaces` on
+  `api.cursor.com`
+  (`packages/source-control-cursor-origin/src/server/OriginSourceControlProvider.ts:28`,
+  `packages/source-control-cursor-origin/src/server/OriginCli.ts:512`), and GitCafe's `cafe auth
+  status --json` with a saved token or `CAFE_TOKEN`
+  (`packages/source-control-gitcafe/src/server/GitCafeSourceControlProvider.ts:73`,
+  `packages/source-control-gitcafe/src/server/GitCafeCredentials.ts:99`); triggered on mobile for
+  the selected thread (`apps/mobile/src/state/use-selected-thread-git-state.ts:27`), the Add project
+  screen (`apps/mobile/src/features/projects/AddProjectScreen.tsx:623`) and the source control
+  settings screens
+  (`apps/mobile/src/features/settings/SettingsSourceControlDetailRouteScreens.tsx:93`,
+  `apps/mobile/src/features/settings/components/SourceControlProvidersSection.tsx:116`), and on web
+  by hovering or opening Source control settings
   (`apps/web/src/components/settings/useSettingsSectionPrefetch.ts:26`,
-  `apps/web/src/components/settings/SourceControlSettings.tsx:469`), the command
-  palette (`apps/web/src/components/CommandPalette.tsx:797`) and the Git actions row of a
-  thread's details panel, which mounts the publish dialog's discovery query whether or not the
-  dialog is open (`apps/web/src/components/GitActionsControl.tsx:459`, `:1984`; visible by
-  default, `apps/web/src/components/chat/threadDetailsItems.ts:11`); thread settlement sweep
+  `apps/web/src/components/settings/SourceControlSettings.tsx:469`), the command palette
+  (`apps/web/src/components/CommandPalette.tsx:797`) and the Git actions row of a thread's details
+  panel, which mounts the publish dialog's discovery query whether or not the dialog is open
+  (`apps/web/src/components/GitActionsControl.tsx:459`, `:1984`; visible by default,
+  `apps/web/src/components/chat/threadDetailsItems.ts:11`); thread settlement sweep
   `apps/server/src/orchestration-v2/ThreadSettlementService.ts:966` (every minute, started at
   `apps/server/src/server.ts:684`, no client check), reading the forge at
   `ThreadSettlementService.ts:609`, `:633`, `:661`, `:676`; on by default through
   `sidebarAutoSettleOnMerge` and `sidebarAutoSettleAfterDays`
   (`packages/contracts/src/settings.ts:1568`, `:1527`), branches without a pull request paced by
   `apps/server/src/orchestration-v2/noPullRequestRechecks.ts:1`, `:4`;
-  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and
-  closed pull requests).
+  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and closed
+  pull requests).
 - **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket,
   Azure DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or
   whose credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`,
-  `GITHUB_TOKEN` and the `gh` login
-  (`packages/source-control-github/src/server/GitHubCredentials.ts:139`), and GitLab works
-  entirely through an existing `glab` login, probing every host it has one for
-  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`);
+  `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` and the `gh` login
+  (`packages/source-control-github/src/server/GitHubCredentials.ts:139`, `:141`); GitLab goes
+  through `glab`'s login or `GITLAB_TOKEN`/`GITLAB_ACCESS_TOKEN`/`OAUTH_TOKEN`, probing every host
+  it has one for (`packages/source-control-gitlab/src/server/GitLabCli.ts:503`,
+  `packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`); TanStack
+  Source, Cursor Origin and GitCafe use `SRC_TOKEN`, `CAFE_TOKEN` and the `src`, `origin` and
+  `cafe` logins;
   each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
   clones.
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
@@ -808,39 +825,39 @@ its destination; entries don't repeat that.
   auto-pull project's remote is fetched and pulled at startup and on each fetch interval, whether or
   not a client has it open; while the server holds credentials for a project's forge, it looks up
   the pull request for each unsettled thread's branch at startup and every minute while a client is
-  in the foreground, and re-reads linked pull requests every minute; each remote status refresh (on
-  opening a project, on each fetch interval, and after each agent turn on a thread's branch) also
-  asks the forge for the current branch's pull request, so turning automatic fetch off still leaves
-  the lookup on opening and after turns. Caches cut the real rate: a branch with no open pull
-  request is asked at most every 5 minutes in the background, and again after each agent turn on
-  that branch (closed and merged results count as no open pull request); linked pull requests idle
-  for 30 minutes are read every 5, and merged ones or ones closed over a day ago not at all. The
-  thread settlement sweep reads the forge every minute with no client connected, for threads it may
-  settle (on by default through the auto-settle settings), checking branches that had no pull
-  request at most 4 per sweep, each at least 30 minutes apart. With a worktree cleanup rule on (off
-  by default), the hourly storage cleanup contacts each project's remote for worktrees not already
-  due for removal and, for the on-merge rule, asks the forge for the branch's pull request. Forge
-  discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI) and, with a
-  saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on every
-  request with no server-side cache: whenever the mobile app opens a thread, the Add project
-  screen or its source control settings, and on web when the user hovers or opens Source control
-  settings or the command palette's remote browser, and whenever a thread's details panel shows
-  its Git actions row (on by default), with the publish dialog open or not. On web, hovering a
-  pull request or issue link in rendered Markdown fetches it from the forge for a preview card
+  in the foreground, and re-reads linked pull requests of unsettled threads every minute, with or
+  without a client (`apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970`); each remote
+  status refresh (on opening a project, on each fetch interval, and after each agent turn on a
+  thread's branch) also asks the forge for the current branch's pull request, so turning automatic
+  fetch off still leaves the lookup on opening and after turns. Caches cut the real rate: a branch
+  with no open pull request is asked at most every 5 minutes in the background, and again after each
+  agent turn on that branch (closed and merged results count as no open pull request); linked pull
+  requests idle for 30 minutes are read every 5, and merged ones or ones closed over a day ago not
+  at all. The thread settlement sweep reads the forge every minute with no client connected, for
+  threads it may settle (on by default through the auto-settle settings), checking branches that had
+  no pull request at most 4 per sweep, each at least 30 minutes apart. With a worktree cleanup rule
+  on (off by default), the hourly storage cleanup contacts each project's remote for worktrees not
+  already due for removal and, for the on-merge rule, asks the forge for the branch's pull request.
+  Forge discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI, `src`,
+  `origin`, `cafe`), TanStack Source's and Cursor Origin's API checks, and, with a saved token, the
+  app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on every request with no
+  server-side cache: whenever the mobile app opens a thread, the Add project screen or its source
+  control settings, and on web when the user hovers or opens Source control settings or the command
+  palette's remote browser, and whenever a thread's details panel shows its Git actions row (on by
+  default), with the publish dialog open or not. On web, hovering a pull request or issue link in
+  rendered Markdown fetches it from the forge for a preview card
   (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
-  `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread
-  details panel showing a thread with linked issues reads each issue from its tracker with the
-  user's credentials, at most once per 30 seconds per issue on the server; a link is made by the
-  user or by an agent's `link_issue` tool
-  (`apps/web/src/components/sidebar/SidebarThreadRow.tsx:1283`,
+  `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
+  panel showing a thread with linked issues reads each issue from its tracker with the user's
+  credentials, at most once per 30 seconds per issue on the server; a link is made by the user or by
+  an agent's `link_issue` tool (`apps/web/src/components/sidebar/SidebarThreadRow.tsx:1283`,
   `apps/web/src/components/chat/ThreadDetailsIssueRows.tsx:45`, `apps/web/src/state/issues.ts:46`,
   `apps/server/src/ws.ts:2093`, `apps/server/src/issue/IssueService.ts:66`, `:640`,
   `apps/server/src/mcp/toolkits/issues/tools.ts:351`). Creating a worktree for a thread or a pull
-  request in a repository with submodules runs `git submodule init` and
-  `git submodule update --init --recursive` by default, cloning every submodule from the URLs its
-  `.gitmodules` names with the user's git credentials
-  (`apps/server/src/vcs/GitVcsDriverCore.ts:6896`, `:6943`, `:6997`, from
+  request in a repository with submodules runs `git submodule init` and `git submodule update --init
+  --recursive` by default, cloning every submodule from the URLs its `.gitmodules` names with the
+  user's git credentials (`apps/server/src/vcs/GitVcsDriverCore.ts:6896`, `:6943`, `:6997`, from
   `apps/server/src/git/GitManager.ts:1094`, `:4243`; default `recursive` at
   `packages/contracts/src/t3ProjectFile.ts:161`).
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
@@ -851,8 +868,10 @@ its destination; entries don't repeat that.
   (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`).
 - **Category:** user-requested service.
 - **Risk:** low: besides what the user asks for, the server talks to forges in the background
-  with credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, `gh` and
-  `glab` logins), including a settlement sweep every minute with no client connected.
+  with credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the
+  enterprise and GitLab tokens, `SRC_TOKEN`, `CAFE_TOKEN`, and the `gh`, `glab`, `src`, `origin`
+  and `cafe` logins), including a settlement sweep and linked pull request re-reads every minute
+  with no client connected.
 - **Recommendation:** keep.
 
 #### C8. Speech
