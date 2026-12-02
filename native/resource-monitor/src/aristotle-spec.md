@@ -54,8 +54,9 @@ Ours:
 - **Property 1 as a chain** rather than as "the pid of a row whose parent is tracked": the local
   form also holds for a cycle of rows with no root, so on its own it wouldn't rule out a set that
   supports itself.
-- **Failures of the runtime environment** are out of scope for property 4: allocation failure,
-  capacity overflow, and failing to seed the random keys of `HashMap` and `HashSet`. None depends
-  on the input. The queue only gets roots, and rows pushed once per visited `(pid, start)` pair of
-  their parent pid, so its size is finite, though with duplicated pids it can grow with the square
-  of the input.
+- **Running out of resources** is out of scope for property 4: allocation failure, capacity
+  overflow, and failing to seed the random keys of `HashMap` and `HashSet`. They depend on the
+  machine and the input's size, not its values. The queue only gets roots, and rows pushed at most
+  once per visited `(pid, start)` pair of their parent pid, so its size is finite. With one row per
+  pid it grows with the input, but with duplicated pids it can grow with its square, so a few MB of
+  such rows can need more memory than the machine has.
