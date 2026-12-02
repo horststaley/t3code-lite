@@ -1,9 +1,6 @@
 name: Thread Transfer Report
 
-on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+on: workflow_dispatch # Fork: started by hand only; see fork-ci.yml.
 
 permissions:
   contents: read

@@ -7,11 +7,7 @@ name: PR Limits
 # PR_LIMITS_ENFORCE is "true". Until then every run logs what it would do. A
 # sweep reads the variable once when it starts; to stop one, cancel the run.
 
-on:
-  pull_request_target:
-    types: [opened, reopened]
-  schedule:
-    - cron: "23 5 * * *"
+on: # Fork: started by hand only; see fork-ci.yml.
   workflow_dispatch:
     inputs:
       dry_run:
