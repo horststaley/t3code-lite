@@ -254,7 +254,7 @@ export const triageCommand = Command.make("triage", {
           ? null
           : yield* resolveCommandPath(selected.command);
       const command = onPath === null ? selected.command : NodePath.resolve(onPath);
-      // Codex has no variable for its analytics; the other agents read theirs from the environment.
+      // Codex has no variable for its analytics; Claude Code's opt-outs are already in the environment.
       const analyticsOff =
         selected.id === "codex"
           ? codexAnalyticsOffArgs([], yield* codexHomeConfigSetsAnalytics(process.env.CODEX_HOME))
