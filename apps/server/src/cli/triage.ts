@@ -255,9 +255,13 @@ export const triageCommand = Command.make("triage", {
           : yield* resolveCommandPath(selected.command);
       const command = onPath === null ? selected.command : NodePath.resolve(onPath);
       // Codex has no variable for its analytics; Claude Code's opt-outs are in the environment.
+      const codexHome = yield* Config.String("CODEX_HOME").pipe(Config.option);
       const analyticsOff =
         selected.id === "codex"
-          ? codexAnalyticsOffArgs([], yield* codexHomeConfigSetsAnalytics(process.env.CODEX_HOME))
+          ? codexAnalyticsOffArgs(
+              [],
+              yield* codexHomeConfigSetsAnalytics(Option.getOrUndefined(codexHome)),
+            )
           : [];
       const spawnSpec = yield* resolveSpawnCommand(command, [
         ...analyticsOff,
