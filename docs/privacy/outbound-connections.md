@@ -55,7 +55,9 @@ With no setting changed and no account signed in:
   in the background too, send the same telemetry, glab's naming the project.
 - **Where the GitHub CLI (`gh`) is installed**, login or not: the server runs `gh config get` at
   start, which per gh's current source records a usage event sampled at 1% of invocations, sent
-  to `cafe.github.com` with a persistent device ID (not for GitHub Enterprise users;
+  to `cafe.github.com` with a persistent device ID; with a login whose token expires, `gh auth
+  status` (discovery) and `gh auth token` (the driver's credential) also record an unsampled event
+  whenever they renew it (not for GitHub Enterprise users;
   [C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
@@ -157,7 +159,8 @@ a client opens a thread or the source control views ([C7](#c7-source-control-and
 that discovery also runs `az` and `glab` wherever those CLIs are installed, and they report their
 own usage telemetry to Microsoft and GitLab, login or not, on every command the app runs (for
 glab, naming the project on each background pull request lookup), and check for updates (`az`
-always, `glab` only with a login); `gh` sends a sampled usage event at server start (C7);
+always, `glab` only with a login); `gh` sends a sampled usage event at server start, and an
+unsampled one when it renews an expiring login (C7);
 provider status checks run in the background on whatever sign-in each installed CLI holds
 ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
@@ -429,7 +432,7 @@ its destination; entries don't repeat that.
 
 - **Component:** server and provider packages.
 - **Code:** npm lookup `packages/provider-core/src/server/maintenanceResolver.ts:1506`, gated at
-  `:1610`, called from `:1544` on each status check (cached an hour when found, a minute when not,
+  `:1610`, through `resolveLatestProviderVersion` (`:1543`) on each status check (cached an hour when found, a minute when not,
   `packages/provider-core/src/server/ProviderLatestVersions.ts:12`, `:13`); for a CLI installed
   through a package manager, the resolver runs that package manager in the user's environment
   (`packages/provider-core/src/server/maintenanceResolver.ts:416`): `brew info --json=v2`
@@ -947,7 +950,12 @@ its destination; entries don't repeat that.
   including the background lookups and the settlement sweep with no client connected, sends the same
   usage telemetry, naming the project for glab (and, for a `glab api` call, the endpoint template
   and HTTP method). `gh`'s update check needs a terminal, and its `auth` commands record no
-  telemetry, per cli/cli's source; but wherever `gh` is installed the GitHub driver runs `gh config
+  command event, per cli/cli's source; but with a login whose token expires, `gh auth status`
+  (discovery, `packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and
+  `gh auth token` (the driver's credential,
+  `packages/source-control-github/src/server/GitHubCredentials.ts:168`) record an
+  `auth_token_refresh` event, unsampled, whenever they renew it (the command, outcome, lock and
+  storage type, and timings, with the same device ID); and wherever `gh` is installed the GitHub driver runs `gh config
   get http_unix_socket` when the server builds its source control services at start, login or not
   (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
   `packages/source-control-github/src/server/driver.ts:28`), and per cli/cli's current source (read,
@@ -974,7 +982,7 @@ its destination; entries don't repeat that.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch. By the CLIs themselves, on the discovery
   probes and on every `az` or `glab` command the drivers run: gh's sampled usage event at server
-  start; the Azure CLI's usage telemetry (hashed MAC address and machine ID, device and
+  start and its unsampled token-renewal event; the Azure CLI's usage telemetry (hashed MAC address and machine ID, device and
   installation IDs, OS and distro, and when signed in a hashed account name and the subscription
   ID) and its version lookup; glab's usage event (command, glab version, platform, architecture,
   coding agent, and the project path: the server's working directory for the probes, since every
@@ -998,7 +1006,8 @@ its destination; entries don't repeat that.
   drivers' commands make the Azure, GitLab and GitHub CLIs report to Microsoft, GitLab and GitHub
   for anyone with them installed (device identifiers, and the Azure account and subscription when
   signed in; for glab, the GitLab account when signed in, the coding agent and the project, on
-  every background lookup for a GitLab project; gh's sampled event once per start), though the
+  every background lookup for a GitLab project; gh's sampled event once per start and its
+  token-renewal events), though the
   user never asked for it.
 - **Recommendation:** keep; under GEN-1, start the `az` probes only for a project whose remote is
   Azure DevOps and the `glab` probes only for a GitLab remote, and run every `az`, `glab` and `gh`
@@ -1166,14 +1175,17 @@ its destination; entries don't repeat that.
   they download.
 - **Trigger:** the user installs or updates a provider through T3, or presses Enter on the
   command the Welcome page types in; no provider updates on its own.
-- **Data sent:** plain GETs; a Homebrew update also posts Homebrew's own analytics, as U3's lookup
-  does.
+- **Data sent:** plain GETs; a Homebrew update (`brew upgrade`, or `brew upgrade --cask`,
+  `packages/provider-core/src/server/maintenanceResolver.ts:1153`) also posts Homebrew's
+  analytics, per its current source (read, not run): the `upgrade` command event and an install
+  event naming the provider's formula or cask and its tap, with the OS name and version, CPU
+  architecture, Homebrew version, default prefix and CI and developer flags; no identifier.
 - **User's control:** installing through T3, or installing the CLI another way;
   `HOMEBREW_NO_ANALYTICS` for Homebrew's analytics.
 - **Category:** user-requested service.
 - **Risk:** low: the Welcome page's install scripts are piped to a shell with no checksum,
   though only after the user presses Enter; the other installs are plain downloads, plus
-  Homebrew's anonymous analytics for a Homebrew update.
+  Homebrew's anonymous install analytics naming the provider package for a Homebrew update.
 - **Recommendation:** keep; under GEN-1, run `brew upgrade` with `HOMEBREW_NO_ANALYTICS=1`.
 
 #### C15. 1Password secret lookups
