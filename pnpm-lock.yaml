@@ -590,7 +590,7 @@ importers:
     dependencies:
       '@clerk/expo':
         specifier: 4.17.6
-        version: 4.17.6(cf1a39caf7f249451c54204fb98d7586)
+        version: 4.17.6(1ebb5ecaf2a8e49c940d5cfc54fb3434)
       '@clerk/expo-native-components':
         specifier: 0.4.8
         version: 0.4.8(patch_hash=b84e4b6258acf451bedb190b874c05d6a52ac9ce7865eb0f2a90ca667fe9cf1d)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(bufferutil@4.1.0)(supports-color@8.1.1)(utf-8-validate@6.0.6))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0)(supports-color@8.1.1)(utf-8-validate@6.0.6))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -14372,7 +14372,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@clerk/expo@4.17.6(cf1a39caf7f249451c54204fb98d7586)':
+  '@clerk/expo@4.17.6(1ebb5ecaf2a8e49c940d5cfc54fb3434)':
     dependencies:
       '@clerk/clerk-js': 6.47.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@clerk/react': 6.19.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
