@@ -835,9 +835,10 @@ its destination; entries don't repeat that.
   (`packages/contracts/src/settings.ts:1490`). Storage cleanup's hourly sweep
   `apps/server/src/storageCleanup.ts:2349`, `:1810` (`git ls-remote`), `:1831` (fetch), `:1870`,
   `:1893` (`branchPullRequest` for the on-merge rule); its worktree rules default off
-  (`packages/contracts/src/settings.ts:1396`). Automatic pull request lookups:
-  `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start), `:617`
-  (every minute while a client is in the foreground,
+  (`packages/contracts/src/settings.ts:1399`–`:1405`; gate
+  `apps/server/src/storageCleanup.ts:128`).
+  Automatic pull request lookups: `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612`
+  (backfill at start), `:617` (every minute while a client is in the foreground,
   `apps/server/src/background/BackgroundPolicy.ts:114`), `ThreadPullRequestService.ts:337`
   (`git.branchPullRequest` for each unsettled thread, reaching `provider.listChangeRequests` at
   `apps/server/src/git/GitManager.ts:2385`, `:2420`);
@@ -860,10 +861,8 @@ its destination; entries don't repeat that.
   the Forgejo CLI's probes, Bitbucket's `probeAuth`
   (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`), TanStack
   Source's `src auth status` and `GET /api/v1/user` to `source.tanstack.com` (only with
-  `T3CODE_FEATURE_FLAGS=tanstack_source`, off by default,
-  `packages/shared/src/FeatureFlags.ts:17`, `apps/server/src/sourceControl/builtInDrivers.ts:32`)
-  with a saved token or
-  `SRC_TOKEN`
+  `T3CODE_FEATURE_FLAGS=tanstack_source`, off by default, `packages/shared/src/FeatureFlags.ts:17`,
+  `apps/server/src/sourceControl/builtInDrivers.ts:32`) with a saved token or `SRC_TOKEN`
   (`packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts:74`,
   `:79`, `:169`;
   `packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts:103`), Cursor
