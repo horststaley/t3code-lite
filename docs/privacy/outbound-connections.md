@@ -49,8 +49,8 @@ With no setting changed and no account signed in:
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
-  ([C2](#c2-clerk-loaded-at-startup)), and the mobile app sends performance metrics and crash
-  reports ([T6](#t6-mobile-performance-metrics-and-crash-reports)).
+  ([C2](#c2-clerk-loaded-at-startup)). The mobile app's performance metrics and crash reports
+  need only the relay URL ([T6](#t6-mobile-performance-metrics-and-crash-reports)).
 - **In builds that also carry the tracing tokens** (upstream's release builds inject them;
   `.env.example` has none): T3 Connect operations are traced to the relay operator's trace
   collector ([T4](#t4-t3-connect-relay-tracing)), and the mobile app sends connection traces
@@ -993,7 +993,10 @@ its destination; entries don't repeat that.
   app" dialog's links (`apps/web/src/components/mcp/mcpApps.ts:57`, `:69`).
 - **Destination:** the webhook URL an outside MCP client registers; public addresses only
   unless the environment variable allows others; `poke.com` and `claude.ai`, which receive the
-  environment's MCP URL in the link the user opens from the "Use in another app" dialog.
+  environment's MCP URL in the link the user opens from the "Use in another app" dialog; the
+  dialog's other buttons (`chatgpt.com/plugins`, `x.ai/bot`, `muse.ai`, `app.instinct.com`,
+  `apps/web/src/components/mcp/mcpApps.ts:82`, `:97`, `:124`, `:136`) open plain pages that carry
+  nothing, with the MCP URL copied to the clipboard instead.
 - **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
   is sent until one does; the user opens a Poke or Claude link from the "Use in another app"
   dialog.
@@ -1100,9 +1103,12 @@ its destination; entries don't repeat that.
   links; the pairing credential stays in the fragment but upstream-served script reads it and
   pairs), the prompt text, repository, provider and model (prompt links), or the version and
   platform (the boot-failure issue link), or, for ChatGPT sign-in started from the hosted app,
-  the machine, project, checkout, environment and instance IDs in the return address's query,
-  with the one-time OAuth callback in its fragment, which the hosted app's script reads and hands
-  to the environment.
+  the return address: on `/settings` returns the machine, project, checkout, environment and
+  instance IDs in its query (a `/welcome` return keeps only `#agents:<environment ID>`,
+  `packages/shared/src/providerAuthReturnUrl.ts:20`); on the desktop app's redirect only, the
+  one-time OAuth callback in its fragment, which the hosted app's script reads and hands to the
+  environment; the server's callback page consumes the code itself and sends the return address
+  alone (`apps/server/src/provider/CodexChatGptAuth.ts:527`).
 - **User's control:** sharing and following links. The hosted app URL is set in these places:
   `VITE_HOSTED_APP_URL` at build time, for web and desktop; `T3CODE_HOSTED_APP_URL` at run time
   for the server (`apps/server/src/cloud/publicConfig.ts:113`, `:124`), which governs the CLI's
@@ -1114,15 +1120,19 @@ its destination; entries don't repeat that.
   thread links and the `formatThreadLink` fallback always use; the literal in the ChatGPT
   sign-in return check (`packages/shared/src/providerAuthReturnUrl.ts:10`); the nightly approval
   default `NIGHTLY_HOSTED_APP_URL` (`apps/server/src/cloud/publicConfig.ts:118`); and the mobile
-  app-link domain `HOSTED_APP_HOST` (`apps/mobile/app.config.ts:122`).
+  app-link domain `HOSTED_APP_HOST` (`apps/mobile/app.config.ts:122`). The mobile composer also
+  recognises pasted `https://app.t3.codes/threads/` links by a literal (recognition only, no
+  request:
+  `apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ComposerEditorModule.kt:14`,
+  `apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorModule.swift:9`).
 - **Category:** other.
 - **Risk:** meaningful for a fork: a fork's pairing credentials are handled by code upstream
   serves, and prompt text and environment URLs land in upstream's request logs.
 - **Recommendation:** remove under GEN-1: point the hosted app URL in every place above
   (`VITE_HOSTED_APP_URL`, `T3CODE_HOSTED_APP_URL`, `DEFAULT_HOSTED_APP_URL`, the literal in
-  `providerAuthReturnUrl.ts`, `NIGHTLY_HOSTED_APP_URL` and `HOSTED_APP_HOST`), and with them the
-  thread, pairing, prompt and sign-in return links, at the fork's own hosted app, or pair without
-  a hosted page.
+  `providerAuthReturnUrl.ts`, `NIGHTLY_HOSTED_APP_URL`, `HOSTED_APP_HOST` and the mobile composer's
+  thread-link literals), and with them the thread, pairing, prompt and sign-in return links, at the
+  fork's own hosted app, or pair without a hosted page.
 
 #### O2. Favicons and remote images
 
