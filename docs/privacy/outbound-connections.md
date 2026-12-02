@@ -21,10 +21,9 @@ With no setting changed and no account signed in:
   run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
   the model picker, and at once after a provider update or a provider refresh the user starts
   ([U2](#u2-model-manifest)).
-- **Provider version checks** look up each installed, enabled provider CLI's latest version on
-  npm and the vendors' release endpoints, or through the package manager that installed it
-  (Homebrew's lookup also sends Homebrew's own anonymous analytics event), and Antigravity's or a
-  managed Codex install's release when its settings are open, installed or not
+- **Provider version checks** look up each installed, enabled provider CLI's latest version on npm
+  and the vendors' release endpoints, or through the package manager that installed it, and
+  Antigravity's or a managed Codex install's release when its settings are open, installed or not
   ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
@@ -39,27 +38,12 @@ With no setting changed and no account signed in:
   request lookups for open projects and threads and the forge discovery probes clients run when
   a thread opens ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user
   starred upstream's repository ([O6](#o6-github-star-check)).
-- **Where the Azure CLI (`az`) is installed**, with no Azure login or Azure DevOps remote needed:
-  each forge discovery run starts `az --version`, and the Azure CLI then looks up its latest
-  version from Microsoft (`azcliprod.blob.core.windows.net` in its current source; older releases
-  asked GitHub or PyPI) and records the call in its own usage telemetry, on by default (vendor
-  behaviour read in its source, not observed; [C7](#c7-source-control-and-issue-trackers)).
-- **Where the GitLab CLI (`glab`) is installed**, with no GitLab login or remote needed: each
-  forge discovery run starts `glab --version` and `glab auth status`, and per glab's current
-  source `auth status` posts a usage event (command, glab version, platform, coding agent, and the
-  project path when the server's working directory is a GitLab checkout) to gitlab.com or that
-  GitLab host, with the login's token when there is one, and, when it succeeds (the user has a
-  `glab` login), checks gitlab.com for a newer release at most once a day, both on by default
-  (vendor behaviour read in its source, not observed; [C7](#c7-source-control-and-issue-trackers)).
-  The `az` and `glab` commands the app runs for an Azure DevOps or GitLab project's pull requests,
-  in the background too, send the same telemetry, glab's naming the project.
-- **Where the GitHub CLI (`gh`) is installed**, login or not: the server runs `gh config get` at
-  start, which per gh's current source records a usage event sampled at 1% of invocations, sent to
-  `cafe.github.com` with a persistent device ID; with a login whose token expires, `gh auth status`
-  (discovery) and `gh auth token` (the driver's credential), and `gh auth git-credential` when gh is
-  git's credential helper and the app's git commands reach a private HTTPS GitHub remote, also
-  record an unsampled event whenever they try to renew it, successfully or not (not for GitHub
-  Enterprise users; [C7](#c7-source-control-and-issue-trackers)).
+- **The forge CLIs installed on the machine are started by the server**, login or not: each
+  forge discovery run starts `gh`, `glab`, `az` and the other forge CLIs' version and sign-in
+  commands, the GitHub driver runs `gh config get` at server start, and the GitLab and Azure DevOps
+  drivers run `glab` and `az` for a project's pull requests, in the background too
+  ([C7](#c7-source-control-and-issue-trackers)). What those CLIs send by themselves is outside this
+  audit (see Limits).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -101,13 +85,12 @@ With no setting changed and no account signed in:
   reports.
 - [T7](#t7-clerk-sdk-telemetry) Clerk SDK telemetry (development Clerk instances only).
 
-Removing T1–T7 does not touch reporting that dependencies carry themselves. Two cases were
-confirmed in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
-([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for
-a Cursor provider (see Limits). ML Kit's usage logging during Android voice input
-([C8](#c8-speech)) and the other provider CLIs', SDKs' and forge CLIs' own telemetry (see Limits)
-were not audited, beyond what the Azure, GitLab and GitHub CLIs send on the commands C7 runs and
-Homebrew's analytics on U3's version lookups and C14's updates.
+Removing T1–T7 does not touch reporting that dependencies carry themselves. Two cases were confirmed
+in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
+([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for a
+Cursor provider (see Limits). ML Kit's usage logging during Android voice input ([C8](#c8-speech))
+and the own traffic of the provider CLIs, SDKs, forge CLIs and package managers the server starts
+(see Limits) were not audited.
 
 ### User-requested (keep)
 
@@ -159,13 +142,9 @@ credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app a
 the user starred upstream's repository ([O6](#o6-github-star-check)), and the server looks up each
 open project's and each thread's pull request in the background and probes each forge's sign-in when
 a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
-that discovery also runs `az` and `glab` wherever those CLIs are installed, and they report their
-own usage telemetry to Microsoft and GitLab, login or not, on every command the app runs (for glab,
-naming the project on each background pull request lookup), and check for updates (`az` always,
-`glab` only with a login); `gh` sends a sampled usage event at server start, and an unsampled one
-whenever it tries to renew an expiring login, including as git's credential helper on the app's git
-commands (C7); provider status checks run in the background on whatever sign-in each installed CLI
-holds ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
+that discovery and the drivers also start whichever forge CLIs are installed (C7); provider status
+checks run in the background on whatever sign-in each installed CLI holds
+([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
 No exploitable security vulnerability turned up.
@@ -465,12 +444,8 @@ its destination; entries don't repeat that.
   Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud Run
   manifest, hourly, with no installed check).
 - **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above;
-  the registries the user's package managers are configured for; and, from those package managers
-  themselves (their current sources, read, not run): Homebrew refreshes its index from
-  `formulae.brew.sh` when stale and posts a `command_run` analytics event to `analytics.brew.sh`;
-  mise reads version lists from `mise-versions.jdx.dev`, falling back to the tool's own source
-  (GitHub's API, with the user's GitHub token if one is set, for GitHub-backed tools; the npm
-  registry for npm-backed ones); Chocolatey queries its configured feed.
+  for the package managers, whatever registries and services they use by themselves, which is
+  outside this audit (see Limits).
 - **Trigger:** provider status refresh for each provider that is enabled and installed; on by
   default. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
   in managed mode (settings or the Welcome page; managed mode is not the default), makes the server
@@ -478,14 +453,11 @@ its destination; entries don't repeat that.
   (`apps/web/src/components/settings/ProviderSetupSection.tsx:116`,
   `apps/web/src/components/settings/CodexSetupSection.tsx:291`), unless provider update checks are
   off.
-- **Data sent:** the package or channel name; Homebrew's analytics event adds the command
-  (`info`), its option names and CI and developer flags, with no identifier.
-- **User's control:** the provider update checks setting; Homebrew's `HOMEBREW_NO_ANALYTICS` or
-  `brew analytics off`; mise's `use_versions_host` setting.
+- **Data sent:** the package or channel name.
+- **User's control:** the provider update checks setting.
 - **Category:** update check.
-- **Risk:** low: version lookups that name only the package or channel, plus Homebrew's anonymous
-  analytics event on each lookup for a Homebrew-installed CLI.
-- **Recommendation:** keep; under GEN-1, run the `brew` probe with `HOMEBREW_NO_ANALYTICS=1`.
+- **Risk:** low: version lookups that name only the package or channel.
+- **Recommendation:** keep.
 
 #### U4. `t3` CLI release lookups and `t3 update`
 
@@ -956,54 +928,25 @@ its destination; entries don't repeat that.
   Git actions row (on by default), with the publish dialog open or not. Azure DevOps is always
   registered (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source
   is flagged, `apps/server/src/sourceControl/builtInDrivers.ts:26`), so wherever `az` is installed
-  each discovery run starts `az --version`, Azure login or Azure DevOps remote or not; per the Azure
-  CLI's current source (its `dev` branch, read, not run), `--version` fetches its latest version
-  from `azcliprod.blob.core.windows.net` with no cache (older releases asked GitHub or PyPI, so the
-  host depends on the installed release) and records the call in its usage telemetry, on by default
-  (`AZURE_CORE_COLLECT_TELEMETRY` turns that off); the concurrent `az account show` feeds it too.
-  GitLab is registered the same way, so wherever `glab` is installed each run starts `glab
+  each discovery run starts `az --version` and `az account show`, Azure login or Azure DevOps remote
+  or not; GitLab is registered the same way, so wherever `glab` is installed each run starts `glab
   --version` and `glab auth status`, then `auth status --all` or `--hostname` when signed out
-  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:146`, `:150`, `:153`);
-  per glab's current source (gitlab-org/cli `main`, read, not run; telemetry arrived in mid-2025, so
-  it depends on the installed release), every command but a few machine-invoked ones posts a
-  `gitlab_cli_command_used` event to `usage_data/track_event` on gitlab.com or the project's GitLab
-  host, on by default (`GLAB_SEND_TELEMETRY` or the `telemetry` config key turns it off); it goes
-  out signed out too, without credentials (glab's `internal/api/client.go` falls back to an
-  unauthenticated client), unless the host keeps its token in a keyring that lacks it, and with a
-  login it carries that login's token; and every command that succeeds, except `--version` and a few
-  others, checks gitlab.com's `gitlab-org/cli` releases at most once every 24 hours, with or without
-  a terminal (`GLAB_CHECK_UPDATE` or `check_update` turns it off), so a `glab` login to a
-  self-managed instance alone still reaches gitlab.com. The app sets none of these opt-outs on the
-  probes, nor on the `glab` and `az` commands the GitLab and Azure DevOps drivers run for a
-  project's pull requests (`packages/source-control-gitlab/src/server/GitLabCli.ts:559`,
-  `packages/source-control-azure-devops/src/server/AzureDevOpsCli.ts:572`), so each of those,
-  including the background lookups and the settlement sweep with no client connected, sends the same
-  usage telemetry, naming the project for glab (and, for a `glab api` call, the endpoint template
-  and HTTP method). `gh`'s update check needs a terminal, and its `auth` commands record no command
-  event, per cli/cli's source; but with a login whose token expires, `gh auth status` (discovery,
-  `packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `gh auth
-  token` (the driver's credential,
-  `packages/source-control-github/src/server/GitHubCredentials.ts:168`) record an
-  `auth_token_refresh` event, unsampled, whenever they try to renew it, successfully or not (the
-  command, outcome, lock and storage type, storage error, whether gh's config or state directory
-  variables are set, and timings, with the same device ID). With gh as git's credential helper (set
-  by `gh auth setup-git`, offered by `gh auth login`), the app's pushes to an HTTPS GitHub remote,
-  and its `git fetch`, pull and `ls-remote` against a private one (git asks its helper only when the
-  server wants credentials), including the 30-second background fetch, start `gh auth
-  git-credential`, which records the same event when it tries a renewal; the fetch's environment
-  leaves git's credential helper and gh's telemetry alone
-  (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). And wherever `gh` is installed the
-  GitHub driver runs `gh config get http_unix_socket` when the server builds its source control
-  services at start, login or not
-  (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
-  `packages/source-control-github/src/server/driver.ts:28`), and per cli/cli's current source (read,
-  not run) that records a usage event, on by default and sampled at 1% of invocations, posted to
-  `cafe.github.com` with a persistent device ID, gh version, invoking agent, CI flags and the
-  command and flag names (not for GitHub Enterprise users; `GH_TELEMETRY`, `DO_NOT_TRACK` or `gh
-  config set telemetry disabled` turns it off). Whether `gh --version`, the Forgejo CLI, a
-  non-Forgejo `gt` such as Graphite's, `origin`, `cafe` and `src` make calls of their own was not
-  audited. On web, hovering a pull request or issue link in rendered Markdown fetches it from the
-  forge for a preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
+  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:146`, `:150`, `:153`).
+  The GitLab and Azure DevOps drivers run `glab` and `az` for a project's pull requests
+  (`packages/source-control-gitlab/src/server/GitLabCli.ts:559`,
+  `packages/source-control-azure-devops/src/server/AzureDevOpsCli.ts:572`), including the background
+  lookups and the settlement sweep with no client connected. Wherever `gh` is installed, the GitHub
+  driver runs `gh config get http_unix_socket` when the server builds its source control services at
+  start, login or not (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
+  `packages/source-control-github/src/server/driver.ts:28`), `gh auth status` on discovery
+  (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `gh auth
+  token` for its credential (`packages/source-control-github/src/server/GitHubCredentials.ts:168`).
+  The app's git commands use the user's own git credential helper, which may be `gh auth
+  git-credential`, whenever the remote asks for credentials; the background fetch's environment
+  changes only prompts (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). What these CLIs
+  send by themselves is outside this audit (see Limits). On web, hovering a pull request or issue
+  link in rendered Markdown fetches it from the forge for a preview card
+  (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
   `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
   panel showing a thread with linked issues reads each issue from its tracker with the user's
@@ -1018,43 +961,22 @@ its destination; entries don't repeat that.
   `apps/server/src/git/GitManager.ts:1094`, `:4243`; default `recursive` at
   `packages/contracts/src/t3ProjectFile.ts:161`).
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
-  user's git credentials for the remote on each fetch that needs them. By the CLIs themselves, on
-  the discovery probes, on every `az` or `glab` command the drivers run and, with gh as git's
-  credential helper, on the app's authenticated git commands: gh's sampled usage event at server
-  start and its unsampled token-renewal event; the Azure CLI's usage telemetry (hashed MAC address
-  and machine ID, device and installation IDs, OS and distro, and when signed in a hashed account
-  name and the subscription ID) and its version lookup; glab's usage event (command, glab version,
-  platform, architecture, coding agent, and the project path: the server's working directory for the
-  probes, since every probe runs there,
-  `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:376`, and the project itself for
-  the drivers' commands), sent with the `glab` login's token when there is one, so it is tied to the
-  GitLab account, and flagged for the instance to forward to its Snowplow analytics; and glab's
-  release lookup.
+  user's git credentials for the remote on each fetch that needs them.
 - **User's control:** signing in, watching, acting; the background activity profile or the
   automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
   auto-settle settings; the workflows setting and workflow files; the worktree submodules setting
   or `t3.json`
-  (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`); for the CLIs' own
-  reporting, only their settings (`AZURE_CORE_COLLECT_TELEMETRY`, `GLAB_SEND_TELEMETRY`,
-  `GLAB_CHECK_UPDATE`, `GH_TELEMETRY`) or uninstalling them.
+  (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`); uninstalling a forge CLI
+  stops the app starting it.
 - **Category:** user-requested service.
 - **Risk:** low: besides what the user asks for, the server talks to forges in the background with
   credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the enterprise and
   GitLab tokens, `CAFE_TOKEN`, `SRC_TOKEN` when TanStack Source's flag is on, and the `gh`, `glab`,
   `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
-  request re-reads every minute with no client connected; and the discovery probes and the
-  drivers' commands make the Azure, GitLab and GitHub CLIs report to Microsoft, GitLab and GitHub
-  for anyone with them installed (device identifiers, and the Azure account and subscription when
-  signed in; for glab, the GitLab account when signed in, the coding agent and the project, on
-  every background lookup for a GitLab project; gh's sampled event once per start and its
-  token-renewal events), though the
-  user never asked for it.
-- **Recommendation:** keep; under GEN-1, start the `az` probes only for a project whose remote is
-  Azure DevOps and the `glab` probes only for a GitLab remote, and run every `az`, `glab` and `gh`
-  command the app starts with `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0`,
-  `GLAB_CHECK_UPDATE=0` and `GH_TELEMETRY=0`, and set `GH_TELEMETRY=0` on the app's `git` commands
-  too, since a gh credential helper inherits git's environment (and check that `az version` doesn't
-  do the same lookup before swapping it in).
+  request re-reads every minute with no client connected; and it starts whichever forge CLIs are
+  installed on every discovery run, whether or not a project uses that forge.
+- **Recommendation:** keep; under GEN-1, start the `az` and `glab` probes only for a project whose
+  remote is Azure DevOps or GitLab.
 
 #### C8. Speech
 
@@ -1225,18 +1147,13 @@ its destination; entries don't repeat that.
   they download.
 - **Trigger:** the user installs or updates a provider through T3, or presses Enter on the
   command the Welcome page types in; no provider updates on its own.
-- **Data sent:** plain GETs; a Homebrew update (`brew upgrade`, or `brew upgrade --cask`,
-  `packages/provider-core/src/server/maintenanceResolver.ts:1153`) also posts Homebrew's
-  analytics, per its current source (read, not run): the `upgrade` command event and an install
-  event naming the provider's formula or cask and its tap, with the OS name and version, CPU
-  architecture, Homebrew version, default prefix and CI and developer flags; no identifier.
-- **User's control:** installing through T3, or installing the CLI another way;
-  `HOMEBREW_NO_ANALYTICS` for Homebrew's analytics.
+- **Data sent:** plain GETs; what the package managers and updaters send by themselves is outside
+  this audit (see Limits).
+- **User's control:** installing through T3, or installing the CLI another way.
 - **Category:** user-requested service.
 - **Risk:** low: the Welcome page's install scripts are piped to a shell with no checksum,
-  though only after the user presses Enter; the other installs are plain downloads, plus
-  Homebrew's anonymous install analytics naming the provider package for a Homebrew update.
-- **Recommendation:** keep; under GEN-1, run `brew upgrade` with `HOMEBREW_NO_ANALYTICS=1`.
+  though only after the user presses Enter; the other installs are plain downloads.
+- **Recommendation:** keep.
 
 #### C15. 1Password secret lookups
 
@@ -1618,6 +1535,10 @@ its destination; entries don't repeat that.
 
 ## Method
 
+- **Scope:** the list covers connections made by t3code-lite's own code and the dependencies it
+  ships, and is not exhaustive (see Limits). For third-party CLIs the server starts (provider CLIs,
+  forge CLIs, package managers), it records which ones and when; their own traffic is outside its
+  scope.
 - **Base:** `71f2b6a06f036abc794cb0bc51529a3f382a80c1`, read with `git grep` (no ripgrep here).
   Nothing was built, installed or run.
 - **Hosts:** every `http(s)://host` literal in `apps/server`, `apps/web/src`, `apps/desktop`,
@@ -1652,11 +1573,9 @@ its destination; entries don't repeat that.
   not audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase,
   `expo-observe`, `electron-updater`) is described from their source or documentation, not
   observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
-  send their own telemetry under their own settings, as can the forge CLIs C7 runs (for
-  example, the Azure, GitLab and GitHub CLIs' usage telemetry and update checks on the commands
-  C7 runs, as C7 says), and the package managers U3 and C14 run (Homebrew's analytics, as U3
-  says); beyond those, that is
-  outside this audit. One is known:
+  send their own telemetry under their own settings, as can the forge CLIs C7 runs and the package
+  managers U3 and C14 run; for those third-party CLIs the doc records which ones the app starts and
+  when, and what they send by themselves is outside this audit. One bundled SDK is known:
   the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
   with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
   `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and `cloudflare-dns.com` for a
