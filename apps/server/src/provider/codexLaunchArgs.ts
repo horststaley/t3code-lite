@@ -34,12 +34,15 @@ export const codexConfigSetsAnalytics = (configToml: string) => {
   return false;
 };
 
+// A top-level key starts the -c value; anything later in it is nested in another key.
+const ANALYTICS_OVERRIDE = /^(?:--config=|-c=)?analytics(?:\.enabled)?\s*=/u;
+
 /** Turns Codex's analytics off unless the user set them, in config.toml or in launch args. */
 export const codexAnalyticsOffArgs = (
   args: ReadonlyArray<string>,
   configSetsAnalytics: boolean,
 ): ReadonlyArray<string> =>
-  configSetsAnalytics || args.some((arg) => /(?:^|[\s={,])analytics(?:\.enabled)?\s*=/u.test(arg))
+  configSetsAnalytics || args.some((arg) => ANALYTICS_OVERRIDE.test(arg))
     ? []
     : CODEX_ANALYTICS_OFF;
 

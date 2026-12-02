@@ -21,7 +21,7 @@ A [managed policy](./managed-policy.md) that sets `limits.telemetry` still loads
 
 ## Tools t3-lite runs
 
-Some command-line tools and agent providers the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If you set one of these variables yourself, your value is kept:
+Some command-line tools and agent providers the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If one of these variables is already set in the server's environment, its value is kept. The desktop app reads only a fixed set of variables from your login shell, so a value you export in your shell profile reaches its terminals but not the server:
 
 | Variable                          | Tool                                                            | What it stops                                     |
 | --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------- |
@@ -32,7 +32,7 @@ Some command-line tools and agent providers the server runs send their own usage
 | `DISABLE_TELEMETRY=1`             | Claude Code (`claude`)                                          | Usage telemetry sent to Anthropic                 |
 | `DISABLE_ERROR_REPORTING=1`       | Claude Code (`claude`)                                          | Error reports sent to Anthropic                   |
 
-`DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**. Setting it in your shell profile doesn't work for the desktop app, which reads only a fixed set of variables from your login shell. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
+`DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions and in a `claude` you start in its terminals, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**, and for the terminals, `export DISABLE_TELEMETRY=` in your shell profile. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
 
 Codex has no variable for this. The server starts it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless the `config.toml` in your Codex home (`CODEX_HOME`, or `~/.codex`) or the provider's launch arguments set `analytics` at the top level themselves. A value in a profile, a project's `.codex/config.toml` or `/etc/codex/config.toml` is overridden.
 

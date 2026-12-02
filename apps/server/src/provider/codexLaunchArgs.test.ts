@@ -61,11 +61,21 @@ describe("codexAppServerArgs", () => {
     ]);
     NodeAssert.deepStrictEqual(codexAnalyticsOffArgs([], false), ["-c", "analytics.enabled=false"]);
     NodeAssert.deepStrictEqual(codexAnalyticsOffArgs(["-c", "analytics.enabled=true"], false), []);
-    // Codex reads analytics only at the top level, so a profile's value doesn't count.
     NodeAssert.deepStrictEqual(
-      codexAnalyticsOffArgs(["-c", "profiles.work.analytics.enabled=true"], false),
-      ["-c", "analytics.enabled=false"],
+      codexAnalyticsOffArgs(["--config=analytics.enabled=true"], false),
+      [],
     );
+    // Codex reads analytics only at the top level, so a nested key doesn't count.
+    for (const nested of [
+      "profiles.work.analytics.enabled=true",
+      'mcp_servers.docs.env={analytics="1"}',
+      "profiles.work={analytics={enabled=true}}",
+    ]) {
+      NodeAssert.deepStrictEqual(codexAnalyticsOffArgs(["-c", nested], false), [
+        "-c",
+        "analytics.enabled=false",
+      ]);
+    }
   });
 
   it.each([
