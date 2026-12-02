@@ -1445,7 +1445,8 @@ its destination; entries don't repeat that.
   `apps/server/scripts/fetch-expo-schema.ts` fetch schemas); developer installs from source
   (`ensure:electron` downloads Electron, `esbuild` and `sharp` install scripts, and the
   `react-native-enriched-markdown` tarball's postinstall, allowed at `pnpm-workspace.yaml:26`,
-  which on every workspace install downloads the tree-sitter runtime and 19 grammar packages
-  from `github.com` and `registry.npmjs.org` and the prebuilt RaTeX iOS framework from
-  `github.com`, the runtime and RaTeX against pinned SHA-256s, and compiles them into the mobile
+  which when pnpm first builds it (a fresh install, or after its pins change) downloads the
+  tree-sitter runtime from `github.com`, 19 grammars in 18 packages from `registry.npmjs.org`,
+  and RaTeX's prebuilt iOS framework and source archive (Swift sources, fonts) from `github.com`,
+  the runtime and both RaTeX archives against pinned SHA-256s, and compiles them into the mobile
   app; read, not run); `evals/`.
