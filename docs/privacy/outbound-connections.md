@@ -982,7 +982,7 @@ its destination; entries don't repeat that.
 
 #### C16. MCP event webhooks
 
-- **Component:** server.
+- **Component:** server, web.
 - **Code:** `apps/server/src/mcp/McpHttpServer.ts:1859` (only an outside client signed in through
   MCP OAuth may subscribe), `:1872`, `:1911` (`McpServer.layerEventWebhooks`);
   `apps/server/src/mcp/McpWebhookTransport.ts:98` (refuses non-public addresses at subscribe),
@@ -991,15 +991,18 @@ its destination; entries don't repeat that.
   `apps/server/src/milestones/MilestoneEvents.ts:52` and
   `packages/contracts/src/milestones.ts:32`, `:59`, `:113`, `:130`, `:142`; the "Use in another
   app" dialog's links (`apps/web/src/components/mcp/mcpApps.ts:57`, `:69`).
-- **Destination:** the webhook URL an outside MCP client registers; public addresses only
-  unless the environment variable allows others; `poke.com` and `claude.ai`, which receive the
-  environment's MCP URL in the link the user opens from the "Use in another app" dialog; the
-  dialog's other buttons (`chatgpt.com/plugins`, `x.ai/bot`, `muse.ai`, `app.instinct.com`,
-  `apps/web/src/components/mcp/mcpApps.ts:82`, `:97`, `:124`, `:136`) open plain pages that carry
-  nothing, with the MCP URL copied to the clipboard instead.
+- **Destination:** the webhook URL an outside MCP client registers; public addresses only unless the
+  environment variable allows others; `poke.com` and `claude.ai`, which receive the environment's
+  MCP URL in the link the user opens from the "Use in another app" dialog, and xAI's Grok Bot app,
+  which receives it in the prompt text of a `grokbot://` app link
+  (`apps/web/src/components/mcp/mcpApps.ts:98`, opened at
+  `apps/web/src/components/mcp/UseInAnotherAppDialog.tsx:712`, `:714`, falling back to `x.ai/bot`);
+  the dialog's other buttons (`chatgpt.com/plugins`, `muse.ai`, `app.instinct.com`, `mcpApps.ts:82`,
+  `:124`, `:136`) open plain pages that carry nothing, with the MCP URL copied to the clipboard
+  instead.
 - **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
-  is sent until one does; the user opens a Poke or Claude link from the "Use in another app"
-  dialog.
+  is sent until one does; the user opens the Poke, Claude or Grok Bot link from the "Use in
+  another app" dialog.
 - **Data sent:** POSTs with project, thread and run IDs, an actor label (a guest's name for
   guest requests, `apps/server/src/milestones/OrchestrationMilestones.ts:102`), outcomes,
   approval and question kinds, guest share IDs, pull request keys with a free-text summary
@@ -1261,7 +1264,8 @@ its destination; entries don't repeat that.
   sandbox CSP with no network limits (`apps/server/src/http.ts:79`, `:142`) in
   `apps/web/src/components/files/BrowserDocumentFrame.tsx:270`,
   `apps/web/src/components/chat/HtmlRenderDialog.tsx` and
-  `apps/mobile/src/features/threads/HtmlRenderWebView.tsx:97`.
+  `apps/mobile/src/features/threads/HtmlRenderWebView.tsx:97`, and the mobile HTML file preview
+  `apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx:62`.
 - **Destination:** any host the page references (CDNs and the like).
 - **Trigger:** an agent calls `html_preview` or `html_render`, or the user opens an HTML file;
   on by default.
