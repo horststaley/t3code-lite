@@ -37,6 +37,11 @@ With no setting changed and no account signed in:
   request lookups for open projects and threads and the forge discovery probes clients run when
   a thread opens ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user
   starred upstream's repository ([O6](#o6-github-star-check)).
+- **Where the Azure CLI (`az`) is installed**, with no Azure login or Azure DevOps remote needed:
+  each forge discovery run starts `az --version`, and the Azure CLI then looks up its latest
+  version from Microsoft (`azcliprod.blob.core.windows.net` in its current source; older releases
+  asked GitHub or PyPI) and records the call in its own usage telemetry, on by default (vendor
+  behaviour read in its source, not observed; [C7](#c7-source-control-and-issue-trackers)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -80,8 +85,8 @@ Removing T1–T7 does not touch reporting that dependencies carry themselves. Tw
 confirmed in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
 ([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for
 a Cursor provider (see Limits). ML Kit's usage logging during Android voice input
-([C8](#c8-speech)) and the other provider CLIs' and SDKs' own telemetry (see Limits) were
-not audited.
+([C8](#c8-speech)) and the other provider CLIs', SDKs' and forge CLIs' own telemetry (see Limits;
+the Azure CLI's runs on C7's discovery probe) were not audited.
 
 ### User-requested (keep)
 
@@ -133,6 +138,8 @@ credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app a
 the user starred upstream's repository ([O6](#o6-github-star-check)), and the server looks up each
 open project's and each thread's pull request in the background and probes each forge's sign-in when
 a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
+that discovery also runs `az --version` wherever the Azure CLI is installed, which looks up the
+CLI's latest version from Microsoft and feeds its usage telemetry, Azure login or not (C7);
 provider status checks run in the background on whatever sign-in each installed CLI holds
 ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
 dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
@@ -864,15 +871,24 @@ its destination; entries don't repeat that.
   no pull request at most 4 per sweep, each at least 30 minutes apart. With a worktree cleanup rule
   on (off by default), the hourly storage cleanup contacts each project's remote for worktrees not
   already due for removal and, for the on-merge rule, asks the forge for the branch's pull request.
-  Forge discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI, `origin`,
-  `cafe`, and `src` when TanStack Source's flag is on), Cursor Origin's API check and, with the
+  Forge discovery runs each installed forge CLI's version and auth status (`gh`, `glab`, `az`, the
+  Forgejo CLI, `origin`, `cafe`, and `src` when TanStack Source's flag is on; only a CLI on the
+  `PATH` is started, `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's
+  API check and, with the
   flag, TanStack Source's, and, with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`,
   `GET api.github.com/user`, on every request with no server-side cache: whenever the mobile app
   opens a thread, the Add project screen or its source control settings, and on web when the user
   hovers or opens Source control settings or the command palette's remote browser, and whenever a
   thread's details panel shows its Git actions row (on by default), with the publish dialog open or
-  not. On web, hovering a pull request or issue link in rendered Markdown fetches it from the forge
-  for a preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
+  not. Azure DevOps is always registered (`apps/server/src/sourceControl/builtInDrivers.ts:26`), so
+  wherever `az` is installed each discovery run starts `az --version`, Azure login or Azure DevOps
+  remote or not; per the Azure CLI's current source (its `dev` branch, read, not run), `--version`
+  fetches its latest version from `azcliprod.blob.core.windows.net` with no cache (older releases
+  asked GitHub or PyPI, so the host depends on the installed release) and records the call in its
+  usage telemetry, on by default (`AZURE_CORE_COLLECT_TELEMETRY` turns that off). Whether the other
+  forge CLIs' version and auth commands make update checks of their own was not audited. On web,
+  hovering a pull request or issue link in rendered Markdown fetches it from the forge for a
+  preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
   `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
   panel showing a thread with linked issues reads each issue from its tracker with the user's
@@ -897,8 +913,11 @@ its destination; entries don't repeat that.
   credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the enterprise and
   GitLab tokens, `CAFE_TOKEN`, `SRC_TOKEN` when TanStack Source's flag is on, and the `gh`, `glab`,
   `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
-  request re-reads every minute with no client connected.
-- **Recommendation:** keep.
+  request re-reads every minute with no client connected; and the `az --version` probe reaches
+  Microsoft for anyone with the Azure CLI installed, revealing only the version request and the IP
+  address, though the user never asked for it.
+- **Recommendation:** keep; under GEN-1, start the `az` probes only for a project whose remote is
+  Azure DevOps (and check that `az version` doesn't do the same lookup before swapping it in).
 
 #### C8. Speech
 
@@ -1475,7 +1494,8 @@ its destination; entries don't repeat that.
   `expo-observe`, `electron-updater`) is described from their source or documentation, not
   observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
   send their own telemetry under their own settings, as can the forge CLIs C7 runs (for
-  example, the Azure CLI's usage telemetry is on by default per its documentation); that is
+  example, the Azure CLI's usage telemetry is on by default per its documentation, and its
+  `--version` looks up the latest release, as C7 says); that is
   outside this audit. One is known:
   the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
   with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
