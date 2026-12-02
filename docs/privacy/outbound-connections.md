@@ -62,7 +62,8 @@ With no setting changed and no account signed in:
 Connections the user asked for: model providers they configured
 ([C4](#c4-model-providers)), source control and issue trackers they signed in to
 ([C7](#c7-source-control-and-issue-trackers)), T3 Connect when they link it
-([C1](#c1-t3-connect)), push notifications they turned on ([C3](#c3-push-notifications)),
+([C1](#c1-t3-connect)), agent activity publishing, on by default when they link
+([C3](#c3-agent-activity-publishing-and-push-notifications)),
 OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
 webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
 downloads and lookups behind features they use (C5 to C12, C14, C15, C17). Two update checks are
@@ -93,8 +94,9 @@ and the provider CLI version checks ([U3](#u3-provider-version-checks)).
    [U7](#u7-ssh-host-runtime-download)).
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs
-in ([C2](#c2-clerk-loaded-at-startup)); with push turned on, project and thread titles and agent
-status pass through the relay to Apple or Google ([C3](#c3-push-notifications)); Google learns
+in ([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
+project and thread titles and agent status go to the relay, and on to Apple or Google for
+registered phones ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns
 the hostnames of links in chat ([O5](#o5-google-favicon-service)); the clients load favicons
 and Markdown images straight from third-party sites ([O2](#o2-favicons-and-remote-images));
 whenever the server holds GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh`
@@ -479,7 +481,10 @@ its destination; entries don't repeat that.
   (`clerk.t3.codes`), Cloudflare (managed tunnel via `cloudflared`, `*.argotunnel.com`, and
   Cloudflare's DNS-over-HTTPS at `1.1.1.1`), `github.com` release downloads of
   `cloudflare/cloudflared` when no suitable `cloudflared` is installed, the hosted app
-  (`app.t3.codes` or `nightly.app.t3.codes`).
+  (`app.t3.codes` or `nightly.app.t3.codes`); `t3.chat`, when the user links a T3 Chat account
+  to raise the tunnel cap (relay endpoints `packages/contracts/src/relay.ts:1139`, `:1144`,
+  `:1149`, started from `apps/web/src/components/clerk/useT3ChatLink.ts:37`; subscription link
+  `apps/web/src/components/cloud/TunnelUsage.tsx:16`).
 - **Trigger:** only after the user signs in to T3 Connect and links an environment; the
   reachability check runs every 5 minutes while a managed tunnel is configured.
 - **Data sent:** account sign-in with Clerk; environment ID, signing keys, link and tunnel
@@ -519,11 +524,15 @@ its destination; entries don't repeat that.
 - **Recommendation:** remove under GEN-1: load Clerk only when the user starts a T3 Connect
   sign-in.
 
-#### C3. Push notifications
+#### C3. Agent activity publishing and push notifications
 
 - **Component:** server, mobile, relay.
-- **Code:** `apps/server/src/relay/AgentAwarenessRelay.ts` (publishes when
-  `PUBLISH_AGENT_ACTIVITY_SECRET` is `"true"`, `apps/server/src/cloud/config.ts:43`); payload
+- **Code:** `apps/server/src/relay/AgentAwarenessRelay.ts:508` (reads the preference), `:563`
+  (posts; publishes when `PUBLISH_AGENT_ACTIVITY_SECRET` is `"true"`,
+  `apps/server/src/cloud/config.ts:43`); on by default when linking from the web
+  (`apps/web/src/components/cloud/ConnectOnboardingDialog.tsx:117`, toggle `:381`, applied
+  `:222`) and always when linking from the mobile app
+  (`apps/mobile/src/features/cloud/linkEnvironment.ts:241`); payload
   `packages/contracts/src/relay.ts:119`; mobile registration
   `apps/mobile/src/features/agent-awareness/remoteRegistration.ts:324`,
   `apps/mobile/src/features/agent-awareness/registrationPayload.ts:11`; Android
@@ -531,16 +540,20 @@ its destination; entries don't repeat that.
   a Google services file only when the build provides one, `apps/mobile/app.config.ts:310`).
 - **Destination:** the relay, which delivers through Apple Push Notification service and
   Firebase Cloud Messaging.
-- **Trigger:** the user links an environment to T3 Connect, turns on agent activity publishing,
-  and allows notifications on a phone. In builds with a Google services file, Firebase's
+- **Trigger:** the user links an environment to T3 Connect; publishing is the linking default,
+  and from then on the server posts each active thread's state to the relay whether or not a
+  phone has registered. Notification permission on a phone governs only whether the relay
+  delivers on to Apple or Google. In builds with a Google services file, Firebase's
   auto-init may register an FCM token with Google at app start (Firebase SDK behaviour, not
   observed here).
 - **Data sent:** device ID, label, platform and OS version, app version, push tokens and
   preferences; for each active thread, project and thread titles, phase, headline and detail,
   model name and a deep link.
-- **User's control:** the publishing setting, notification permission and preferences.
+- **User's control:** the Publish agent activity toggle; notification permission and
+  preferences on the phone.
 - **Category:** user-requested service.
-- **Risk:** low: titles and status pass through the relay and Apple or Google.
+- **Risk:** low: titles and status go to the relay by default once linked, and on through Apple
+  or Google for registered phones; it stays behind a Connect sign-in.
 - **Recommendation:** keep.
 
 #### C4. Model providers
@@ -679,9 +692,11 @@ its destination; entries don't repeat that.
 
 - **Component:** server, `packages/shared`.
 - **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`; address-bar search templates
-  `packages/shared/src/preview.ts:102`.
+  `packages/shared/src/preview.ts:102`; `t3 browser setup` (`apps/server/src/cli/browser.ts:106`)
+  runs `apt-get update` and `apt-get install` (`:218`, `:225`, `:235`).
 - **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
-  picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL).
+  picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
+  package mirrors, when the user runs `t3 browser setup`.
 - **Trigger:** the first preview that needs a headless browser when none is installed; a search
   typed in the preview browser's address bar.
 - **Data sent:** a plain GET; the search text to the chosen engine.
@@ -870,11 +885,18 @@ its destination; entries don't repeat that.
   (`apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts:4986`,
   `packages/provider-core/src/server/mcpToolPresentation.ts:52`) and Codex app logos and page
   favicons (`apps/server/src/provider/CodexToolPresentation.ts:114`, `:159`); mobile tool icons
-  `apps/mobile/src/features/threads/thread-work-log.tsx:1700`, `:1713`.
+  `apps/mobile/src/features/threads/thread-work-log.tsx:1700`, `:1713`; PR and issue author
+  avatars `apps/web/src/components/pullRequest/pullRequestPresentation.tsx:487`,
+  `apps/mobile/src/features/pull-requests/PullRequestPresentation.tsx:59`, with URLs from the
+  forge and tracker APIs (for example
+  `packages/source-control-bitbucket/src/server/bitbucketPullRequestJson.ts:191`,
+  `packages/issue-tracker-jira/src/server/JiraIssueTracker.ts:105`).
 - **Destination:** sites the agent visited (`<origin>/favicon.ico`), `github.githubassets.com`,
-  hosts of images in Markdown (agent output, PR and issue bodies), and any logo or favicon URL
-  the provider names for its tools and connectors.
-- **Trigger:** rendering tool activity or Markdown that names them.
+  hosts of images in Markdown (agent output, PR and issue bodies), any logo or favicon URL the
+  provider names for its tools and connectors, and the avatar hosts the forge or tracker names
+  (such as `avatars.githubusercontent.com`, or Gravatar for some Jira and GitLab accounts).
+- **Trigger:** rendering tool activity or Markdown that names them; rendering a PR or issue list
+  or view.
 - **Data sent:** GETs from the client, with its IP address and referrer policy.
 - **User's control:** none.
 - **Category:** other.
@@ -1056,7 +1078,7 @@ its destination; entries don't repeat that.
   and what `expo-observe` collects.
   The translation libraries (`gt-*`) load committed catalogs through `loadTranslations` with no
   project ID or API key (`apps/web/src/i18n/initializeI18n.ts`,
-  `apps/mobile/src/i18n/I18nProvider.tsx:12`).
+  `apps/mobile/src/i18n/I18nProvider.tsx:12`, `apps/desktop/src/i18n/messages.ts:36`).
 
 ### Limits
 
@@ -1073,7 +1095,10 @@ its destination; entries don't repeat that.
   reaches the Statsig code, was not traced.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
   remain. Resources that a rendered page names (O7) or an MCP app declares (O8) depend on the
-  page or the MCP server, so the searches above can't list their hosts.
+  page or the MCP server, so the searches above can't list their hosts. Local-network and
+  link-local probes were left out: for example the background service connects to the cloud
+  metadata address `169.254.169.254:80` once per process, sending nothing
+  (`apps/server/src/environment/DirectEndpoints.ts:149`, `:183`).
 - **Left out:** the vendored references under `.repos/` (no shipped build imports them, per
   `AGENTS.md`); the marketing site `apps/marketing`; the services under `infra/`, beyond what
   the app sends them (C1, C3, T6); CI workflows, which a separate ticket replaces, except where
