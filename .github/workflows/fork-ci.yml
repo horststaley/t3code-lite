@@ -196,18 +196,23 @@ jobs:
         run: vp run --filter @t3tools/desktop ensure:electron
 
       - name: Build desktop pipeline
+        id: build
         run: vp run build:desktop
 
+      # Each check below runs once the build passed, even when an earlier one failed.
       - name: Verify preload bundle output
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node apps/desktop/scripts/verify-preload-bundle.mjs
 
       - name: Build CLI single-executable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           node apps/server/scripts/cli.ts build-exe
           apps/server/dist-exe/t3 --version
 
       - name: Open the seeded thread in the built desktop app
         id: desktop_launch
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 4
         run: |
           electron=$(node -p "require('./apps/desktop/node_modules/electron')")
@@ -225,20 +230,23 @@ jobs:
 
       - name: Resolve Playwright version
         id: playwright_version
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Chromium
         id: chromium_cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
 
       - name: Install Chromium for the built web client boot check
-        if: steps.chromium_cache.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.chromium_cache.outputs.cache-hit != 'true' }}
         run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
 
       - name: Install missing Chromium system dependencies
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           test -n "$browser"
@@ -247,6 +255,7 @@ jobs:
           fi
 
       - name: Boot the built web client
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 3
         run: node apps/web/scripts/verify-built-boot.ts
 
