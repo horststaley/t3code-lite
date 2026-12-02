@@ -21,7 +21,7 @@ A [managed policy](./managed-policy.md) that sets `limits.telemetry` still loads
 
 ## Tools t3-lite runs
 
-Some command-line tools the server runs send their own usage data. The server turns that off for every command it starts:
+Some command-line tools the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If you set one of these variables yourself, your value is kept:
 
 | Variable                          | Tool                                                            | What it stops                                     |
 | --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------- |

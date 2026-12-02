@@ -1,7 +1,8 @@
 /**
  * Each CLI's own switch for the usage data it sends by itself. The server sets them in its
- * environment at start, so every command it runs inherits them, Git included: gh can be Git's
- * credential helper.
+ * environment at start, so every command it runs inherits them, Git included (gh can be Git's
+ * credential helper), and so do its integrated terminals and agent shells. A value the user set
+ * themselves is kept.
  */
 const CLI_TELEMETRY_OPT_OUTS = {
   // Azure CLI: usage data to Microsoft.
@@ -15,5 +16,7 @@ const CLI_TELEMETRY_OPT_OUTS = {
 } as const;
 
 export function applyCliTelemetryOptOuts(env: NodeJS.ProcessEnv): void {
-  Object.assign(env, CLI_TELEMETRY_OPT_OUTS);
+  for (const [name, value] of Object.entries(CLI_TELEMETRY_OPT_OUTS)) {
+    if (env[name] === undefined) env[name] = value;
+  }
 }
