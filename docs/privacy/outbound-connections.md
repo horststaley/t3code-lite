@@ -183,24 +183,25 @@ its destination; entries don't repeat that.
   `serverArch`, a WSL distro family, `t3CodeVersion`, `telemetryChannel`, `clientType`,
   `serverMode`, a UUID and a timestamp (`AnalyticsService.ts:242`). The events:
 
-  | Event | Code | When | Properties |
-  | --- | --- | --- | --- |
-  | `server.boot.heartbeat` | `apps/server/src/serverRuntimeStartup.ts:174` | each server start (`:623`) | thread and project counts |
-  | `install.owner_observed` | `AnalyticsService.ts:400`, from `serverRuntimeStartup.ts:178` and `apps/server/src/ws.ts:4034` | once per owner per process | `ownerSource` (`connect` or `device`), `ownerId` (a SHA-256 hash, see T2), `observedBy` |
-  | `client.thread.started` | `ws.ts:2356` | a client starts a thread | client props (below), workspace strategy |
-  | `client.turn.requested` | `ws.ts:1524`, `ws.ts:2364` | each message the user sends | client props |
-  | `feature.used` | `ws.ts:1528`, `ws.ts:4049`, `apps/server/src/guest/GuestShareService.ts:390`, `:487` | each tracked command or RPC (`apps/server/src/telemetry/FeatureUsage.ts:20`, `:56`) | feature name, an enum variant (such as the editor or git action), client surface |
-  | `provider.turn.completed` | `apps/server/src/telemetry/ProviderUsageAnalytics.ts:417` | each provider turn | driver, catalog model slug (`custom:<driver>` for unknown models), token counts, status, duration (`:174`) |
-  | `provider.request.completed` | `ProviderUsageAnalytics.ts:425` | each run settles | the same, summed per request |
-  | `mcp.tool.invoked` | `apps/server/src/mcp/McpHttpServer.ts:1240` | each failed MCP tool call, and each handoff tool call | tool name, caller and target provider and model, outcome, depth, duration, handoff settings (`apps/server/src/telemetry/ProviderDimensions.ts:240`) |
-  | `mcp.delegated_task.finished` | `apps/server/src/telemetry/DelegatedTaskAnalytics.ts:62` | a delegated task finishes | status, caller and target provider and model, duration |
-  | `chatgpt.auth.*`, `chatgpt.transfer.*` | `apps/server/src/provider/CodexChatGptAuth.ts:125`, `:148` | ChatGPT sign-in through T3 | flow, outcome, duration, failure stage, account counts |
-  | `agent.feedback` | see T3 | | |
+  | Event                                  | Code                                                                                           | When                                                                                | Properties                                                                                                                                          |
+  | -------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `server.boot.heartbeat`                | `apps/server/src/serverRuntimeStartup.ts:174`                                                  | each server start (`:623`)                                                          | thread and project counts                                                                                                                           |
+  | `install.owner_observed`               | `AnalyticsService.ts:400`, from `serverRuntimeStartup.ts:178` and `apps/server/src/ws.ts:4034` | once per owner per process                                                          | `ownerSource` (`connect` or `device`), `ownerId` (a SHA-256 hash, see T2), `observedBy`                                                             |
+  | `client.thread.started`                | `ws.ts:2356`                                                                                   | a client starts a thread                                                            | client props (below), workspace strategy                                                                                                            |
+  | `client.turn.requested`                | `ws.ts:1524`, `ws.ts:2364`                                                                     | each message the user sends                                                         | client props                                                                                                                                        |
+  | `feature.used`                         | `ws.ts:1528`, `ws.ts:4049`, `apps/server/src/guest/GuestShareService.ts:390`, `:487`           | each tracked command or RPC (`apps/server/src/telemetry/FeatureUsage.ts:20`, `:56`) | feature name, an enum variant (such as the editor or git action), client surface                                                                    |
+  | `provider.turn.completed`              | `apps/server/src/telemetry/ProviderUsageAnalytics.ts:417`                                      | each provider turn                                                                  | driver, catalog model slug (`custom:<driver>` for unknown models), token counts, status, duration (`:174`)                                          |
+  | `provider.request.completed`           | `ProviderUsageAnalytics.ts:425`                                                                | each run settles                                                                    | the same, summed per request                                                                                                                        |
+  | `mcp.tool.invoked`                     | `apps/server/src/mcp/McpHttpServer.ts:1240`                                                    | each failed MCP tool call, and each handoff tool call                               | tool name, caller and target provider and model, outcome, depth, duration, handoff settings (`apps/server/src/telemetry/ProviderDimensions.ts:240`) |
+  | `mcp.delegated_task.finished`          | `apps/server/src/telemetry/DelegatedTaskAnalytics.ts:62`                                       | a delegated task finishes                                                           | status, caller and target provider and model, duration                                                                                              |
+  | `chatgpt.auth.*`, `chatgpt.transfer.*` | `apps/server/src/provider/CodexChatGptAuth.ts:125`, `:148`                                     | ChatGPT sign-in through T3                                                          | flow, outcome, duration, failure stage, account counts                                                                                              |
+  | `agent.feedback`                       | see T3                                                                                         |                                                                                     |                                                                                                                                                     |
 
   Client props come from the WebSocket URL (`ws.ts:860`): surface, app version, OS, device
   type, browser name, web deployment, connection method, and on mobile the OS major version and
   device model. The code keeps prompts, paths and free text out of these events by design
   (`docs/internals/08_product-analytics.md`); this audit found none in the properties above.
+
 - **User's control:** environment variables `T3CODE_TELEMETRY_ENABLED`, `DO_NOT_TRACK`,
   `T3CODE_TELEMETRY_HOST`, `T3CODE_TELEMETRY_KEY`; a managed policy. No switch in Settings.
 - **Category:** telemetry.
