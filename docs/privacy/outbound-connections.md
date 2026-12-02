@@ -24,11 +24,11 @@ With no setting changed and no account signed in:
 - **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
   and asks the forge for its current branch's pull request with whatever forge credentials it
   holds ([C7](#c7-source-control-and-issue-trackers)).
-- **Where the environment already holds GitHub credentials** (`GH_TOKEN`, `GITHUB_TOKEN` or a
-  `gh` login), with no sign-in in the app: the background pull request lookups for open projects
-  and threads and the forge discovery probes the mobile app runs on opening a thread
-  ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user starred
-  upstream's repository ([O6](#o6-github-star-check)).
+- **Where the environment already holds forge credentials** (for example `GH_TOKEN`,
+  `GITHUB_TOKEN`, or a `gh` or `glab` login), with no sign-in in the app: the background pull
+  request lookups for open projects and threads and the forge discovery probes clients run when
+  a thread opens ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user
+  starred upstream's repository ([O6](#o6-github-star-check)).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -73,9 +73,10 @@ Connections the user asked for: model providers they configured
 ([C3](#c3-agent-activity-publishing-and-push-notifications)),
 OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
 webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
-downloads and lookups behind features they use (C5 to C12, C14, C15, C17). Two update checks are
-kept too: the desktop app's, against the fork's own releases ([U1](#u1-desktop-auto-update)),
-and the provider CLI version checks ([U3](#u3-provider-version-checks)).
+downloads and lookups behind features they use (C5 to C12, C14, C15, C17, C18). Two update
+checks are kept too: the desktop app's, against the fork's own releases
+([U1](#u1-desktop-auto-update)), and the provider CLI version checks
+([U3](#u3-provider-version-checks)).
 
 ### Meaningful risks
 
@@ -397,7 +398,11 @@ its destination; entries don't repeat that.
   reached through `apps/server/src/ws.ts:2874`, `:2876` from
   `apps/web/src/components/ServerUpdateAction.tsx:148`,
   `apps/web/src/components/sidebar/useUpdateEverything.ts:213` and
-  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:156`; `t3 service
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:156`, and from the
+  outdated-host update (`packages/client-runtime/src/connection/outdatedHostUpdate.ts:82`, offered
+  at `apps/web/src/components/ServerUpdateAction.tsx:430` from
+  `apps/web/src/components/settings/SavedEnvironmentRows.tsx:403` and at
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:220`); `t3 service
   install` at `apps/server/src/cloud/bootService.ts:1320`.
 - **Destination:** `registry.npmjs.org` (package `t3`, upstream's) and `api.github.com` /
   `github.com` releases of `pingdotgg/t3code`.
@@ -587,10 +592,15 @@ its destination; entries don't repeat that.
 - **Trigger:** using a provider; for each installed, enabled provider, the status check starts
   its CLI or SDK (for Claude, `apps/server/src/provider/Drivers/ClaudeDriver.ts:297` and
   `apps/server/src/provider/ClaudeProvider.ts:479`) and refreshes its model list every 5 minutes
-  by default (`packages/contracts/src/settings.ts:1146`); usage limits are read with the
-  provider's saved sign-in only when the user allows usage access for that instance
-  (`packages/contracts/src/providerInstance.ts:85`,
-  `packages/provider-core/src/server/usageLimits.ts:146`); title generation sends the first
+  by default (`packages/contracts/src/settings.ts:1146`); for Claude and OpenCode, where T3
+  reads the provider's own sign-in files, usage limits are read only when the user allows usage
+  access for that instance (`packages/contracts/src/providerInstance.ts:85`,
+  `packages/provider-core/src/server/usageLimits.ts:146`,
+  `apps/server/src/provider/Drivers/ClaudeDriver.ts:388`,
+  `packages/provider-opencode/src/server/driver.ts:567`), while Codex's quota is read through its
+  CLI on each status check (`apps/server/src/provider/CodexProvider.ts:796`, `:972`) and
+  Cursor's with the user's API key (`packages/provider-cursor/src/server/usageLimits.ts:65`),
+  both by default; title generation sends the first
   message to the selected text generation model.
 - **Data sent:** prompts, conversation and file content the agent reads, and the user's
   credentials for that provider.
@@ -663,7 +673,8 @@ its destination; entries don't repeat that.
   (`packages/contracts/src/settings.ts:1396`). Automatic pull request lookups:
   `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612` (backfill at start),
   `:617` (every minute while a client is in the foreground,
-  `apps/server/src/background/BackgroundPolicy.ts:114`), `:337` (`git.branchPullRequest` for each
+  `apps/server/src/background/BackgroundPolicy.ts:114`), `ThreadPullRequestService.ts:337`
+  (`git.branchPullRequest` for each
   unsettled thread, reaching
   `provider.listChangeRequests` at `apps/server/src/git/GitManager.ts:2385`, `:2420`);
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull
@@ -674,7 +685,8 @@ its destination; entries don't repeat that.
   `apps/server/src/orchestration-v2/RunFinalizationService.ts:196` through
   `apps/server/src/vcs/VcsStatusBroadcaster.ts:843`, `:856`; forge discovery
   `apps/server/src/ws.ts:3002`, `apps/server/src/sourceControl/SourceControlDiscovery.ts:140`
-  (cached 10 s, `:86`), `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:370`:
+  (uncached: the 10 s cache at `:86` covers only the login-shell `PATH` re-read; the probes run
+  on every request), `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:370`:
   `gh auth status`
   (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and
   `GET api.github.com/user` with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`
@@ -685,13 +697,21 @@ its destination; entries don't repeat that.
   `:51`), the Forgejo CLI's probes and Bitbucket's `probeAuth`
   (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`);
   triggered on mobile for the selected thread
-  (`apps/mobile/src/state/use-selected-thread-git-state.ts:27`) and on web by Source control
-  settings (`apps/web/src/components/settings/useSettingsSectionPrefetch.ts:26`), the command
-  palette (`apps/web/src/components/CommandPalette.tsx:797`) and the publish dialog
-  (`apps/web/src/components/GitActionsControl.tsx:459`); thread settlement sweep
+  (`apps/mobile/src/state/use-selected-thread-git-state.ts:27`), the Add project screen
+  (`apps/mobile/src/features/projects/AddProjectScreen.tsx:623`) and the source control settings
+  screens (`apps/mobile/src/features/settings/SettingsSourceControlDetailRouteScreens.tsx:93`,
+  `apps/mobile/src/features/settings/components/SourceControlProvidersSection.tsx:116`), and on
+  web by hovering or opening Source control settings
+  (`apps/web/src/components/settings/useSettingsSectionPrefetch.ts:26`,
+  `apps/web/src/components/settings/SourceControlSettings.tsx:469`), the command
+  palette (`apps/web/src/components/CommandPalette.tsx:797`) and the Git actions row of a
+  thread's details panel, which mounts the publish dialog's discovery query whether or not the
+  dialog is open (`apps/web/src/components/GitActionsControl.tsx:459`, `:1984`; visible by
+  default, `apps/web/src/components/chat/threadDetailsItems.ts:11`); thread settlement sweep
   `apps/server/src/orchestration-v2/ThreadSettlementService.ts:966` (every minute, started at
-  `apps/server/src/server.ts:684`, no client check), reading the forge at `:609`, `:633`, `:661`,
-  `:676`; on by default through `sidebarAutoSettleOnMerge` and `sidebarAutoSettleAfterDays`
+  `apps/server/src/server.ts:684`, no client check), reading the forge at
+  `ThreadSettlementService.ts:609`, `:633`, `:661`, `:676`; on by default through
+  `sidebarAutoSettleOnMerge` and `sidebarAutoSettleAfterDays`
   (`packages/contracts/src/settings.ts:1568`, `:1527`), branches without a pull request paced by
   `apps/server/src/orchestration-v2/noPullRequestRechecks.ts:1`, `:4`;
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and
@@ -700,7 +720,9 @@ its destination; entries don't repeat that.
   Azure DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or
   whose credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`,
   `GITHUB_TOKEN` and the `gh` login
-  (`packages/source-control-github/src/server/GitHubCredentials.ts:139`);
+  (`packages/source-control-github/src/server/GitHubCredentials.ts:139`), and GitLab works
+  entirely through an existing `glab` login, probing every host it has one for
+  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`);
   each open project's git remote.
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
   events; `git fetch` of the current branch's upstream every 30 seconds while a client has the
@@ -721,9 +743,11 @@ its destination; entries don't repeat that.
   by default), the hourly storage cleanup contacts each project's remote for worktrees not already
   due for removal and, for the on-merge rule, asks the forge for the branch's pull request. Forge
   discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI) and, with a
-  saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, whenever the
-  mobile app opens a thread, and on web when Source control settings, the command palette's remote
-  browser or the publish dialog opens.
+  saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on every
+  request with no server-side cache: whenever the mobile app opens a thread, the Add project
+  screen or its source control settings, and on web when the user hovers or opens Source control
+  settings or the command palette's remote browser, and whenever a thread's details panel shows
+  its Git actions row (on by default), with the publish dialog open or not.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
@@ -943,6 +967,24 @@ its destination; entries don't repeat that.
 - **Risk:** low: webhook payloads pass through, and may be held by, the relay operator.
 - **Recommendation:** keep.
 
+#### C18. Codex feedback upload
+
+- **Component:** server, web, mobile, `packages/client-runtime`.
+- **Code:** `/feedback` parsed at `packages/client-runtime/src/state/threadFeedback.ts:25` (toast
+  at `:39`); sent from `apps/web/src/components/chat/useComposerSend.ts:906`, `:920` and
+  `apps/mobile/src/state/use-thread-composer-state.ts:796`, `:809`; handled at
+  `apps/server/src/ws.ts:2772`, `:2803`; `feedback/upload` with `classification: "bug"` and
+  `includeLogs: true` at `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:9721`.
+- **Destination:** OpenAI, through the Codex CLI and its sign-in.
+- **Trigger:** the user types `/feedback [reason]` in a Codex thread; there is no confirmation
+  step.
+- **Data sent:** the reason text, the Codex thread and Codex's logs; what Codex puts in the
+  upload is its behaviour and was not observed.
+- **User's control:** not typing `/feedback`.
+- **Category:** user-requested service (crash or error reporting).
+- **Risk:** low: the upload includes the thread and logs without a preview.
+- **Recommendation:** keep.
+
 #### O1. Hosted web app links
 
 - **Component:** server, web, mobile, desktop.
@@ -950,11 +992,16 @@ its destination; entries don't repeat that.
   `apps/desktop/src/app/DesktopStartupRecovery.ts:23`, `apps/web/src/branding.ts:33`, `:35`,
   `apps/web/src/legalLinks.ts:1`; mobile legal pages
   `apps/mobile/src/features/settings/lib/legal-document-url.ts:1`, rendered in a `WebView` at
-  `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx:100`.
+  `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx:100`;
+  mobile associated domains and verified app links for `clerk.t3.codes` and `app.t3.codes`
+  (`apps/mobile/app.config.ts:268`, `:324`; hosts at `:86`, `:122`).
 - **Destination:** `app.t3.codes` thread links, `t3.codes` pages (download, mobile app,
   privacy policy and other legal pages) and upstream's GitHub releases page, opened in the
-  user's browser; the mobile app loads its legal pages from `t3.codes` inside the app.
-- **Trigger:** the user follows a link or opens a legal page.
+  user's browser; the mobile app loads its legal pages from `t3.codes` inside the app; at
+  install, iOS and Android verify the app's link domains against those hosts through Apple's
+  and Google's services (documented platform behaviour, not observed here).
+- **Trigger:** the user follows a link or opens a legal page; app install for the link
+  verification.
 - **Data sent:** none until followed; then a page load from upstream's site.
 - **User's control:** following links.
 - **Category:** other.
