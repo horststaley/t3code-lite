@@ -360,12 +360,12 @@ its destination; entries don't repeat that.
 #### U2. Model manifest
 
 - **Component:** server.
-- **Code:** `apps/server/src/provider/ModelManifest.ts:28` (URL), `:239` (refresh), `:254`
-  (setting gate), `:257` (fetch); refreshed by
-  `apps/server/src/provider/Drivers/CodexDriver.ts:277`,
+- **Code:** `apps/server/src/provider/ModelManifest.ts:28` (URL), `:239` (refresh), `:254` (setting
+  gate), `:257` (fetch); refreshed by `apps/server/src/provider/Drivers/CodexDriver.ts:277`,
   `apps/server/src/provider/Drivers/ClaudeDriver.ts:297`,
   `apps/server/src/provider/Drivers/AntigravityDriver.ts:681` and
-  `apps/server/src/provider/ProviderRegistry.ts:965`, `:1430`, `:1457`; compatibility policy
+  `apps/server/src/provider/ProviderRegistry.ts:697` (the hourly refresh on every provider snapshot
+  sync and at boot, called at `:726`, `:1138`), `:965`, `:1430`, `:1457`; compatibility policy
   `apps/server/src/provider/providerCompatibility.ts`.
 - **Destination:** `raw.githubusercontent.com`, the file
   `apps/server/src/provider/model-manifest.json` on upstream's (`pingdotgg/t3code`) `main`.
