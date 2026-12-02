@@ -22,7 +22,8 @@ With no setting changed and no account signed in:
   the model picker, and at once after a provider update or a provider refresh the user starts
   ([U2](#u2-model-manifest)).
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on
-  npm and the vendors' release endpoints ([U3](#u3-provider-version-checks)).
+  npm and the vendors' release endpoints, and Antigravity's or a managed Codex install's release
+  when its settings are open, installed or not ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
   process then sends is the vendor's, except where T3 reads the catalog or limits itself: Cursor's
@@ -401,13 +402,21 @@ its destination; entries don't repeat that.
   `apps/server/src/provider/Drivers/ClaudeMaintenance.ts:21` (`downloads.claude.ai`),
   `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google Cloud Run manifest
   service and `storage.googleapis.com`), `packages/provider-fx/src/server/maintenance.ts:19`
-  (`releases.fx.sh`), `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`);
-  for a T3-managed Codex install, the
-  release's checksum list from `github.com/openai/codex/releases`
-  (`apps/server/src/provider/CodexInstallation.ts:40`, `:336`).
+  (`releases.fx.sh`), `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`).
+  Install-state subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
+  `apps/server/src/ws.ts:2872`) runs `checkForUpdate`: for a T3-managed Codex install,
+  `apps/server/src/provider/CodexInstallation.ts:355`, `:328` (npm's latest and the release's
+  checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`);
+  for Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud
+  Run manifest, hourly, with no installed check).
 - **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above.
 - **Trigger:** provider status refresh for each provider that is enabled and installed; on by
-  default.
+  default. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
+  in managed mode (settings or the Welcome page; managed mode is not the default), makes the server
+  look up the release at most hourly, installed or not
+  (`apps/web/src/components/settings/ProviderSetupSection.tsx:116`,
+  `apps/web/src/components/settings/CodexSetupSection.tsx:291`), unless provider update checks are
+  off.
 - **Data sent:** the package or channel name; nothing about the user.
 - **User's control:** the provider update checks setting.
 - **Category:** update check.
@@ -775,10 +784,13 @@ its destination; entries don't repeat that.
   (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:50`, `:51`),
   the Forgejo CLI's probes, Bitbucket's `probeAuth`
   (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`), TanStack
-  Source's `src auth status` and `GET /user` to `source.tanstack.com` with a saved token or
+  Source's `src auth status` and `GET /api/v1/user` to `source.tanstack.com` (only with
+  `T3CODE_FEATURE_FLAGS=tanstack_source`, off by default,
+  `packages/shared/src/FeatureFlags.ts:17`, `apps/server/src/sourceControl/builtInDrivers.ts:32`)
+  with a saved token or
   `SRC_TOKEN`
   (`packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts:74`,
-  `:79`, `:164`;
+  `:79`, `:169`;
   `packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts:103`), Cursor
   Origin's `origin auth status --json` and, when signed in, `/v1/origin/namespaces` on
   `api.cursor.com`
@@ -815,8 +827,14 @@ its destination; entries don't repeat that.
   through `glab`'s login or `GITLAB_TOKEN`/`GITLAB_ACCESS_TOKEN`/`OAUTH_TOKEN`, probing every host
   it has one for (`packages/source-control-gitlab/src/server/GitLabCli.ts:503`,
   `packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`); TanStack
-  Source, Cursor Origin and GitCafe use `SRC_TOKEN`, `CAFE_TOKEN` and the `src`, `origin` and
-  `cafe` logins;
+  Source (when its flag is on), Cursor Origin and GitCafe use `SRC_TOKEN`, `CAFE_TOKEN` and the
+  `src`, `origin` and `cafe` logins; Forgejo or Gitea and Azure DevOps work only through `fj`,
+  `gt` and `az` logins made outside the app
+  (`packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:153`,
+  `packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:51`); the
+  GitHub app sign-in exists only with the `github_app_client_id` feature flag and names upstream's
+  "T3 Code for GitHub" app
+  (`packages/source-control-github/src/server/GitHubAppSignIn.ts:105`);
   each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
   clones.
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
@@ -838,15 +856,15 @@ its destination; entries don't repeat that.
   no pull request at most 4 per sweep, each at least 30 minutes apart. With a worktree cleanup rule
   on (off by default), the hourly storage cleanup contacts each project's remote for worktrees not
   already due for removal and, for the on-merge rule, asks the forge for the branch's pull request.
-  Forge discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI, `src`,
-  `origin`, `cafe`), TanStack Source's and Cursor Origin's API checks, and, with a saved token, the
-  app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on every request with no
-  server-side cache: whenever the mobile app opens a thread, the Add project screen or its source
-  control settings, and on web when the user hovers or opens Source control settings or the command
-  palette's remote browser, and whenever a thread's details panel shows its Git actions row (on by
-  default), with the publish dialog open or not. On web, hovering a pull request or issue link in
-  rendered Markdown fetches it from the forge for a preview card
-  (`apps/web/src/components/ChatMarkdown.tsx:1576`,
+  Forge discovery runs each forge CLI's auth status (`gh`, `glab`, `az`, the Forgejo CLI, `origin`,
+  `cafe`, and `src` when TanStack Source's flag is on), Cursor Origin's API check and, with the
+  flag, TanStack Source's, and, with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`,
+  `GET api.github.com/user`, on every request with no server-side cache: whenever the mobile app
+  opens a thread, the Add project screen or its source control settings, and on web when the user
+  hovers or opens Source control settings or the command palette's remote browser, and whenever a
+  thread's details panel shows its Git actions row (on by default), with the publish dialog open or
+  not. On web, hovering a pull request or issue link in rendered Markdown fetches it from the forge
+  for a preview card (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
   `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
   panel showing a thread with linked issues reads each issue from its tracker with the user's
@@ -867,11 +885,11 @@ its destination; entries don't repeat that.
   auto-settle settings; the worktree submodules setting or `t3.json`
   (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`).
 - **Category:** user-requested service.
-- **Risk:** low: besides what the user asks for, the server talks to forges in the background
-  with credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the
-  enterprise and GitLab tokens, `SRC_TOKEN`, `CAFE_TOKEN`, and the `gh`, `glab`, `src`, `origin`
-  and `cafe` logins), including a settlement sweep and linked pull request re-reads every minute
-  with no client connected.
+- **Risk:** low: besides what the user asks for, the server talks to forges in the background with
+  credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the enterprise and
+  GitLab tokens, `CAFE_TOKEN`, `SRC_TOKEN` when TanStack Source's flag is on, and the `gh`, `glab`,
+  `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
+  request re-reads every minute with no client connected.
 - **Recommendation:** keep.
 
 #### C8. Speech
@@ -1045,7 +1063,10 @@ its destination; entries don't repeat that.
 - **Component:** `packages/secret-provider-onepassword`.
 - **Code:** `packages/secret-provider-onepassword/src/server/driver.ts:13` (runs the `op` CLI).
 - **Destination:** 1Password, through the user's `op` CLI and its sign-in.
-- **Trigger:** a setting or MCP server secret that references a 1Password item.
+- **Trigger:** a setting or MCP server secret that references a 1Password item; the clients offer
+  secret references only with `T3CODE_FEATURE_FLAGS=secret_providers`, off by default
+  (`packages/shared/src/FeatureFlags.ts:16`), though the server resolves a reference already in
+  settings either way.
 - **Data sent:** the item reference; 1Password returns the secret.
 - **User's control:** using 1Password references.
 - **Category:** user-requested service.
@@ -1422,7 +1443,8 @@ its destination; entries don't repeat that.
   Segment, Amplitude, Mixpanel, Bugsnag, Datadog, Statsig and LaunchDarkly. The dependency
   patches under `patches/` were not searched in the first pass; a reviewer found the Cursor SDK
   item in Limits there.
-- **Defaults:** settings defaults in `packages/contracts/src/settings.ts`, environment variables,
+- **Defaults:** settings defaults in `packages/contracts/src/settings.ts`, environment variables
+  (including the `T3CODE_FEATURE_FLAGS` feature flags, `packages/shared/src/FeatureFlags.ts`),
   managed policy, build-time values in the Vite configs and `.env.example`, and the release
   workflow that injects them.
 - **Dependencies:** runtime dependencies of the server, web, desktop, mobile and shared packages
