@@ -7,6 +7,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{
     MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind,
 };
+use tracked_pids::select_tracked_pids;
+
+mod tracked_pids;
 
 const PROTOCOL_VERSION: u32 = 3;
 const MIN_SAMPLE_INTERVAL_MS: u64 = 250;
@@ -923,46 +926,6 @@ fn matches_external_identity(
     expected_start_time_ms.is_none_or(|expected| {
         actual_start_time_ms == expected - (expected % PROCESS_START_TIME_PRECISION_MS)
     })
-}
-
-fn select_tracked_pids(rows: &[(u32, u32, u64)], roots: &HashSet<u32>) -> HashSet<u32> {
-    let mut children_by_parent = HashMap::<u32, Vec<(u32, u64)>>::new();
-    let mut start_time_by_pid = HashMap::<u32, u64>::new();
-    for (pid, ppid, start_time_ms) in rows {
-        children_by_parent
-            .entry(*ppid)
-            .or_default()
-            .push((*pid, *start_time_ms));
-        start_time_by_pid.insert(*pid, *start_time_ms);
-    }
-
-    let mut tracked = HashSet::new();
-    let mut visited_identities = HashSet::new();
-    let mut queue = roots
-        .iter()
-        .filter_map(|pid| {
-            start_time_by_pid
-                .get(pid)
-                .map(|start_time_ms| (*pid, *start_time_ms))
-        })
-        .collect::<VecDeque<_>>();
-
-    while let Some((pid, start_time_ms)) = queue.pop_front() {
-        if !visited_identities.insert((pid, start_time_ms)) {
-            continue;
-        }
-        tracked.insert(pid);
-        if let Some(children) = children_by_parent.get(&pid) {
-            queue.extend(
-                children
-                    .iter()
-                    .copied()
-                    .filter(|(_, child_start_time_ms)| *child_start_time_ms >= start_time_ms),
-            );
-        }
-    }
-
-    tracked
 }
 
 fn truncate_utf8(mut value: String, max_bytes: usize) -> String {
