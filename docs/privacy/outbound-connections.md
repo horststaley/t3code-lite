@@ -61,7 +61,8 @@ Connections the user asked for: model providers they configured
 ([C4](#c4-model-providers)), source control and issue trackers they signed in to
 ([C7](#c7-source-control-and-issue-trackers)), T3 Connect when they link it
 ([C1](#c1-t3-connect)), push notifications they turned on ([C3](#c3-push-notifications)),
-OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), and the
+OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
+webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
 downloads and lookups behind features they use (C5 to C12, C14, C15). Two update checks are
 kept too: the desktop app's, against the fork's own releases ([U1](#u1-desktop-auto-update)),
 and the provider CLI version checks ([U3](#u3-provider-version-checks)).
@@ -374,7 +375,8 @@ its destination; entries don't repeat that.
   (`t3 update`); `apps/server/src/cloud/pinnedRuntime.ts:153` (the pinned runtime the
   background service and server self-update install); server self-update
   `apps/server/src/cloud/selfUpdate.ts:148` (release base URL: a managed mirror or
-  `T3CODE_RELEASE_BASE_URL`, else upstream's, `packages/shared/src/cliRelease.ts:45`), `:217`,
+  `T3CODE_RELEASE_BASE_URL`, else upstream's, `packages/shared/src/cliRelease.ts:45`),
+  `apps/server/src/cloud/selfUpdate.ts:217` (download),
   reached through `apps/server/src/ws.ts:2874`, `:2876` from
   `apps/web/src/components/ServerUpdateAction.tsx:148`,
   `apps/web/src/components/sidebar/useUpdateEverything.ts:213` and
@@ -414,17 +416,25 @@ its destination; entries don't repeat that.
 - **Component:** mobile, through `expo-updates`.
 - **Code:** `apps/mobile/app.config.ts:255` (`url: https://u.expo.dev/d763fcb8-…`, upstream's
   EAS project, `checkAutomatically: "ON_LOAD"`); project ID again at `:514`, owner `pingdotgg`
-  at `:518`.
+  at `:518`. The app's own update code: `apps/mobile/src/features/updates/app-updates.ts:499`
+  (`installAppUpdateChecks`, called at `apps/mobile/src/App.tsx:219`), `:481` (recheck after
+  15 minutes away), `:228` (`checkForUpdateAsync`), `:241` (`fetchUpdateAsync`), `:294`,
+  `:375` (`reloadAsync`), `:431` (install prompt after 30 minutes in the foreground); manual
+  check in `apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx:74`.
 - **Destination:** `u.expo.dev` (Expo's update service), upstream's project.
-- **Trigger:** every app launch; on unless the build set `T3CODE_MOBILE_UPDATES_ENABLED=0`.
+- **Trigger:** every launch, each return to the foreground after 15 minutes or more away, and
+  the About screen's check; on unless the build set `T3CODE_MOBILE_UPDATES_ENABLED=0`. The app
+  downloads an update and restarts into it during the session: at the next backgrounding, after
+  a prompt once it has waited 30 minutes in the foreground, or at once from the About screen.
 - **Data sent:** runtime version, platform, channel, the current update's ID and a per-install
   client ID, in Expo's update protocol headers (from `expo-updates`' protocol, not observed
   here).
 - **User's control:** none in the app.
 - **Category:** update check.
 - **Risk:** meaningful for a fork: a fork's build that keeps this config asks upstream's EAS
-  project for JavaScript updates, and would run one whose runtime version matches.
-- **Recommendation:** remove under GEN-1, or point it at the fork's own EAS project.
+  project for JavaScript updates, and would download and run one whose runtime version matches.
+- **Recommendation:** remove under GEN-1, or point it at the fork's own EAS project; either way
+  `app-updates.ts` as well as the config.
 
 #### U7. SSH host runtime download
 
@@ -559,7 +569,7 @@ its destination; entries don't repeat that.
   each instance's usage access.
 - **Category:** user-requested service.
 - **Risk:** none beyond the user's choice of provider. Each provider CLI's own telemetry is
-  outside this audit.
+  outside this audit; the bundled Cursor SDK's analytics are noted under Limits.
 - **Recommendation:** keep.
 
 #### C5. Usage-limit sources and usage pricing
@@ -614,7 +624,9 @@ its destination; entries don't repeat that.
   `apps/server/src/vcs/VcsAutomaticFetchInterval.ts:21`, default
   `packages/contracts/src/settings.ts:1145` (30 s) and
   `packages/shared/src/backgroundActivitySettings.ts:26`, `:37`, `:48` (15 s, 30 s, off by
-  profile).
+  profile). Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`),
+  `:224` (pull), `:581` (at startup and on each fetch interval); default off
+  (`packages/contracts/src/settings.ts:1490`).
 - **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket,
   Azure DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or
   whose credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`,
@@ -623,11 +635,13 @@ its destination; entries don't repeat that.
   each open project's git remote.
 - **Trigger:** the user's repository, pull request and issue actions; watched pull requests
   poll for events; `git fetch` of the current branch's upstream every 30 seconds while a client
-  has the project open, on by default.
+  has the project open, on by default; with auto-pull on (off by default, globally or per
+  project), each auto-pull project's remote is fetched and pulled at startup and on each fetch
+  interval, whether or not a client has it open.
 - **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
   user's git credentials for the remote on each fetch.
 - **User's control:** signing in, watching, acting; the background activity profile or the
-  automatic git fetch interval.
+  automatic git fetch interval; the auto-pull settings.
 - **Category:** user-requested service.
 - **Risk:** none.
 - **Recommendation:** keep.
@@ -763,6 +777,27 @@ its destination; entries don't repeat that.
 - **Risk:** none.
 - **Recommendation:** keep.
 
+#### C16. MCP event webhooks
+
+- **Component:** server.
+- **Code:** `apps/server/src/mcp/McpHttpServer.ts:1859` (only an outside client signed in through
+  MCP OAuth may subscribe), `:1872`, `:1911` (`McpServer.layerEventWebhooks`);
+  `apps/server/src/mcp/McpWebhookTransport.ts:102` (refuses non-public addresses), `:13`
+  (`T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS` admits private or plain `http:` hosts); events in
+  `apps/server/src/milestones/MilestoneEvents.ts:52` and
+  `packages/contracts/src/milestones.ts:32`, `:59`.
+- **Destination:** the webhook URL an outside MCP client registers; public addresses only
+  unless the environment variable allows others.
+- **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
+  is sent until one does.
+- **Data sent:** POSTs with project, thread and run IDs, an actor label, outcomes, approval and
+  question kinds, guest share IDs, pull request keys with a free-text summary (`pr.watch_wake`),
+  and workflow names and run titles.
+- **User's control:** authorizing or revoking outside MCP clients.
+- **Category:** user-requested service.
+- **Risk:** low: thread and workflow titles and PR summaries go to the client's endpoint.
+- **Recommendation:** keep.
+
 #### O1. Hosted web app links
 
 - **Component:** server, web, mobile, desktop.
@@ -788,9 +823,15 @@ its destination; entries don't repeat that.
   `apps/mobile/src/features/threads/ThreadMarkdownImage.tsx:54`;
   `apps/web/src/components/ChatMarkdown.tsx:1674` (Markdown images in web);
   `apps/web/src/components/chat/TimelineToolActivityIcon.tsx:91` (tool favicons, sent with
-  `referrerPolicy="no-referrer"` at `:207`).
+  `referrerPolicy="no-referrer"` at `:207`), `:105` (provider-supplied logos); provider logos
+  from Claude MCP connectors' `icon_url`
+  (`apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts:4986`,
+  `packages/provider-core/src/server/mcpToolPresentation.ts:52`) and Codex app logos and page
+  favicons (`apps/server/src/provider/CodexToolPresentation.ts:114`, `:159`); mobile tool icons
+  `apps/mobile/src/features/threads/thread-work-log.tsx:1700`, `:1713`.
 - **Destination:** sites the agent visited (`<origin>/favicon.ico`), `github.githubassets.com`,
-  and hosts of images in Markdown (agent output, PR and issue bodies).
+  hosts of images in Markdown (agent output, PR and issue bodies), and any logo or favicon URL
+  the provider names for its tools and connectors.
 - **Trigger:** rendering tool activity or Markdown that names them.
 - **Data sent:** GETs from the client, with its IP address and referrer policy.
 - **User's control:** none.
@@ -847,7 +888,10 @@ its destination; entries don't repeat that.
 - **Data sent:** the link's hostname, from the client.
 - **User's control:** none.
 - **Category:** other.
-- **Risk:** low: Google learns which sites the user's chats link to, and when.
+- **Risk:** low: Google learns which sites the user's chats link to, and when. Provider-supplied
+  logos (O2) can point at the same service (a recorded Claude connector logo does,
+  `apps/server/src/orchestration-v2/testkit/fixtures/claude_mcp_tool_presentation/output.ts:42`),
+  so removing `faviconUrlForOrigin` does not stop every request to it.
 - **Recommendation:** remove under GEN-1: use `<origin>/favicon.ico` as O2 does, or no icon.
 
 #### O6. GitHub star check
@@ -859,8 +903,10 @@ its destination; entries don't repeat that.
   user's account (`packages/source-control-github/src/server/driver.ts:71`) and stars on the
   user's say-so (`:88`).
 - **Destination:** `api.github.com` (`/user/starred/pingdotgg/t3code`).
-- **Trigger:** automatic, once per session after the sixth sent prompt, while the environment
-  is signed in to GitHub, until the user dismisses it.
+- **Trigger:** automatic, once per session after the sixth sent prompt, while the server has
+  GitHub credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login, as in C7; the
+  code notes the account may not be the user's on a shared server,
+  `apps/web/src/components/GitHubStarPrompt.tsx:114`), until the user dismisses it.
 - **Data sent:** the user's GitHub credentials and the question whether they starred upstream's
   repository.
 - **User's control:** dismissing the prompt.
@@ -932,7 +978,9 @@ its destination; entries don't repeat that.
   server, packages and clients, read to find calls whose host comes from configuration.
 - **Telemetry:** every user of `AnalyticsService`, every `record(` call, the OTLP and relay
   tracing layers, and the keywords PostHog, Sentry, Axiom, OTLP, OpenTelemetry, Firebase,
-  Segment, Amplitude, Mixpanel, Bugsnag, Datadog, Statsig and LaunchDarkly.
+  Segment, Amplitude, Mixpanel, Bugsnag, Datadog, Statsig and LaunchDarkly. The dependency
+  patches under `patches/` were not searched in the first pass; a reviewer found the Cursor SDK
+  item in Limits there.
 - **Defaults:** settings defaults in `packages/contracts/src/settings.ts`, environment variables,
   managed policy, build-time values in the Vite configs and `.env.example`, and the release
   workflow that injects them.
@@ -952,7 +1000,13 @@ its destination; entries don't repeat that.
   not audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase,
   `expo-observe`, `electron-updater`) is described from their source or documentation, not
   observed. The provider CLIs and SDKs the app runs (Codex, Claude Code, Cursor and the rest)
-  send their own telemetry under their own settings; that is outside this audit.
+  send their own telemetry under their own settings; that is outside this audit. One is known:
+  the bundled `@cursor/sdk@1.5.3` carries an analytics client (`aiserver.v1.AnalyticsService`
+  with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's client (`statsigapi.net`,
+  `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`), as
+  `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor provider with
+  the user's API key (C4); what its analytics send, and whether the entry point T3 loads
+  reaches the Statsig code, was not traced.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
   remain. Resources that a rendered page names (O7) depend on the page, so the searches above
   can't list their hosts.
