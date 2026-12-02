@@ -139,14 +139,13 @@ checks are kept too: the desktop app's, against the fork's own releases
    ([O3](#o3-triage-playbook-and-issue-filing)). Pairing links open upstream's hosted app, whose
    code reads the environment's pairing credential from the link and pairs with it, and prompt
    links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)).
-3. **Update paths point at upstream's releases.** `t3 update`, `t3 service install`, server
+3. **Update paths point at upstream's releases.** `t3 update`, `t3 up`, `t3 service install`, server
    updates started from a client, the release lookups in Settings and the mobile app, the mobile
-   app's over-the-air updates, the runtime the desktop app installs on an SSH host, and the `t3`
-   npm launcher and install scripts all resolve upstream's builds, so following them would
-   replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
-   [U4](#u4-t3-cli-release-lookups-and-t3-update),
-   [U5](#u5-mobile-environment-update-check), [U6](#u6-mobile-over-the-air-updates),
-   [U7](#u7-ssh-host-runtime-download)).
+   app's over-the-air updates, the runtime the desktop app installs on an SSH host, and the `t3` npm
+   launcher and install scripts all resolve upstream's builds, so following them would replace the
+   fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
+   [U4](#u4-t3-cli-release-lookups-and-t3-update), [U5](#u5-mobile-environment-update-check),
+   [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)).
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
 ([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
@@ -480,15 +479,14 @@ its destination; entries don't repeat that.
 #### U4. `t3` CLI release lookups and `t3 update`
 
 - **Component:** server and CLI.
-- **Code:** `apps/server/src/cloud/npmRelease.ts:66` (and `npm view t3@<spec>` at `:90`),
-  queried by the update track dialog through
-  `packages/client-runtime/src/state/server.ts:1706` (refreshed every 5 minutes while open);
-  `apps/server/src/cli/update.ts:121` and `packages/shared/src/cliRelease.ts:6`, `:135`
-  (`t3 update`); `apps/server/src/cloud/pinnedRuntime.ts:153` (the pinned runtime the
-  background service and server self-update install); server self-update
-  `apps/server/src/cloud/selfUpdate.ts:148` (release base URL: a managed mirror or
-  `T3CODE_RELEASE_BASE_URL`, else upstream's, `packages/shared/src/cliRelease.ts:45`),
-  `apps/server/src/cloud/selfUpdate.ts:217` (download),
+- **Code:** `apps/server/src/cloud/npmRelease.ts:66` (and `npm view t3@<spec>` at `:90`), queried by
+  the update track dialog through `packages/client-runtime/src/state/server.ts:1706` (refreshed
+  every 5 minutes while open); `apps/server/src/cli/update.ts:121` and
+  `packages/shared/src/cliRelease.ts:6`, `:135` (`t3 update`);
+  `apps/server/src/cloud/pinnedRuntime.ts:153` (the pinned runtime the background service and server
+  self-update install); server self-update `apps/server/src/cloud/selfUpdate.ts:148` (release base
+  URL: a managed mirror or `T3CODE_RELEASE_BASE_URL`, else upstream's,
+  `packages/shared/src/cliRelease.ts:45`), `apps/server/src/cloud/selfUpdate.ts:217` (download),
   reached through `apps/server/src/ws.ts:2874`, `:2876` from
   `apps/web/src/components/ServerUpdateAction.tsx:148`,
   `apps/web/src/components/sidebar/useUpdateEverything.ts:213` and
@@ -497,11 +495,16 @@ its destination; entries don't repeat that.
   at `apps/web/src/components/ServerUpdateAction.tsx:430` from
   `apps/web/src/components/settings/SavedEnvironmentRows.tsx:403` and at
   `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:220`); `t3 service
-  install` at `apps/server/src/cloud/bootService.ts:1320`.
+  install` at `apps/server/src/cloud/bootService.ts:1320`, also reached from `t3 up` and `t3
+  connect` (`apps/server/src/cli/up.ts:396`, `:495`) and the deprecated `t3 service update`
+  (`apps/server/src/cli/service.ts:281`) through `reconcileService`
+  (`apps/server/src/cli/service.ts:111`, `:145`).
 - **Destination:** `registry.npmjs.org` (package `t3`, upstream's) and `api.github.com` /
   `github.com` releases of `pingdotgg/t3code`.
-- **Trigger:** opening the update track dialog; running `t3 update`; a client's Update server
-  or Update everything action; `t3 service install`. Not in the background.
+- **Trigger:** opening the update track dialog; running `t3 update`; a client's Update server or
+  Update everything action; `t3 service install`, `t3 up` or `t3 connect`, which download the
+  runtime only when this version's isn't already pinned
+  (`apps/server/src/cloud/pinnedRuntime.ts:525`). Not in the background.
 - **Data sent:** the version or channel. `t3 update` sends a GitHub token to `api.github.com`
   when the user passes one, and otherwise `GH_TOKEN` or `GITHUB_TOKEN` from the environment if
   set (`apps/server/src/cli/update.ts:85`).
@@ -924,7 +927,7 @@ its destination; entries don't repeat that.
   `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the `PATH` is started,
   `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's API check and, with
   the flag, TanStack Source's, with a Bitbucket token saved or in `T3CODE_BITBUCKET_*`, `GET /user`
-  on Bitbucket's API (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:1057`), and,
+  on Bitbucket's API (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:1056`), and,
   with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on
   every request with no server-side cache: whenever the mobile app opens a thread, the Add project
   screen or its source control settings, and on web when the user hovers or opens Source control
