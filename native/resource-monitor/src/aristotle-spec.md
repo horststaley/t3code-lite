@@ -49,8 +49,8 @@ Ours:
 - **Duplicated pids.** One snapshot shouldn't hold a pid twice: rows come from sysinfo's process
   map, keyed by pid, or from one Toolhelp snapshot. The properties still hold for any rows, so a
   reused pid can't pull in an unrelated process even then. For a parent pid with several rows, the
-  start time that counts is that of each of its rows the walk reached, and for a root, its last
-  row's, which `discover` also uses for an external process's identity.
+  start time that counts is that of each of its reached rows. A root's own row, where its chain
+  starts, is its last row, which `discover` also uses for an external process's identity.
 - **Property 1 as a chain** rather than as "the pid of a row whose parent is tracked": the local
   form also holds for a cycle of rows with no root, so on its own it wouldn't rule out a set that
   supports itself.
