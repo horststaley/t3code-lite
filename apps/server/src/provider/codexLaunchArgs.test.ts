@@ -92,6 +92,11 @@ describe("codexAppServerArgs", () => {
     ['a = """ends with a quote""""\nanalytics.enabled = true\n', true],
     ['a = "\\"\\"\\"" # """\nanalytics.enabled = true\n', true],
     ['a = """one line"""\n[analytics]\n', true],
+    ['mcp_servers = {\n  analytics = { command = "npx" },\n}\n', false],
+    ["x = [\n  {\n    analytics = 1\n  },\n]\n", false],
+    ['x = [\n  "]",\n  [1, 2],\n]\nanalytics.enabled = true\n', true],
+    ['x = { a = "{" }\nanalytics.enabled = true\n', true],
+    ["[[servers]]\nname = 1\n[analytics]\n", true],
   ])("reads whether config.toml %j sets analytics", (configToml, expected) => {
     NodeAssert.equal(codexConfigSetsAnalytics(configToml), expected);
   });

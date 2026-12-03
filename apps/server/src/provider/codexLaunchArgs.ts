@@ -21,9 +21,17 @@ const CODEX_ANALYTICS_OFF = ["-c", "analytics.enabled=false"];
 
 type MultilineQuote = '"""' | "'''";
 
-/** The multi-line string still open at the end of a TOML line, if any. */
-const openMultilineStringAfter = (line: string, open: MultilineQuote | undefined) => {
-  let quote = open;
+/** What a TOML line leaves open: a multi-line string, and inline tables or arrays. */
+interface TomlLineState {
+  readonly quote: MultilineQuote | undefined;
+  readonly depth: number;
+}
+
+const TOML_TOP_LEVEL: TomlLineState = { quote: undefined, depth: 0 };
+
+// TOML 1.1, which Codex parses, lets inline tables span lines too.
+const tomlStateAfter = (line: string, state: TomlLineState): TomlLineState => {
+  let { quote, depth } = state;
   let index = 0;
   while (index < line.length) {
     const char = line[index];
@@ -41,6 +49,12 @@ const openMultilineStringAfter = (line: string, open: MultilineQuote | undefined
       }
     } else if (char === "#") {
       break;
+    } else if (char === "{" || char === "[") {
+      depth++;
+      index++;
+    } else if (char === "}" || char === "]") {
+      depth = Math.max(0, depth - 1);
+      index++;
     } else if (line.startsWith('"""', index) || line.startsWith("'''", index)) {
       quote = line.slice(index, index + 3) as MultilineQuote;
       index += 3;
@@ -54,15 +68,15 @@ const openMultilineStringAfter = (line: string, open: MultilineQuote | undefined
       index++;
     }
   }
-  return quote;
+  return { quote, depth };
 };
 
 /** Whether a Codex config.toml sets `analytics` at its top level, the only place Codex reads it. */
 export const codexConfigSetsAnalytics = (configToml: string) => {
   let inTable = false;
-  let openString: MultilineQuote | undefined;
+  let state = TOML_TOP_LEVEL;
   for (const line of configToml.split("\n")) {
-    if (openString === undefined) {
+    if (state.quote === undefined && state.depth === 0) {
       const header = /^\s*\[\s*([^\]]*?)\s*\]/u.exec(line);
       if (header) {
         if (header[1] === "analytics") return true;
@@ -71,7 +85,7 @@ export const codexConfigSetsAnalytics = (configToml: string) => {
         return true;
       }
     }
-    openString = openMultilineStringAfter(line, openString);
+    state = tomlStateAfter(line, state);
   }
   return false;
 };
