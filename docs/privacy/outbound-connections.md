@@ -98,7 +98,7 @@ and in the Android pairing QR scanner (see Limits), and what the other provider 
 the forge CLIs and package managers the server starts, send by themselves (see Limits) were not
 audited.
 
-Where a tool has a switch, #2 turns its reporting off. At start the server sets
+Where a tool it checked has a switch, #2 turns its reporting off. At start the server sets
 `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0`, `GH_TELEMETRY=0`,
 `HOMEBREW_NO_ANALYTICS=1`, `SRC_NO_TELEMETRY=1`, and Claude Code's `DISABLE_TELEMETRY=1` and
 `DISABLE_ERROR_REPORTING=1`, each only when it is unset, so every command it starts, its terminals
@@ -107,8 +107,9 @@ commands always get `SRC_NO_TELEMETRY=1`). It starts Codex, for provider session
 and `t3 triage --agent codex`, with `-c analytics.enabled=false`, unless the user's Codex
 `config.toml` or launch arguments set `analytics` (`apps/server/src/provider/codexLaunchArgs.ts`).
 `cloudflared`, the Cursor SDK, Kiro, Antigravity, and the fx, Muse and ACP registry agents have no
-switch the server can set; `docs/user/telemetry.md` lists them with what the user can do. A
-follow-up ticket covers the forge CLIs that have no switch here.
+switch the server can set; `docs/user/telemetry.md` lists them with what the user can do. The
+other forge CLIs (`gt`, `fj`, `origin`, `cafe`) weren't checked for one; a follow-up ticket covers
+them.
 
 ### User-requested (keep)
 
