@@ -5,6 +5,7 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -568,6 +569,30 @@ describe("ProcessRunner.layer", () => {
         expect(result.stdout.trim()).toBe(process.cwd());
         expect(error._tag).toBe("ProcessStdinError");
       }).pipe(Effect.provide(layerLaunched.pipe(Layer.provide(NodeServices.layer)))),
+  );
+
+  // Forge CLIs such as origin and cafe pass their own env and still need the server's telemetry opt-outs.
+  it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
+    "gives a command that sets its own env the server's environment too",
+    () =>
+      Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("T3_TEST_SERVER_VALUE", "server")),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      ).pipe(
+        Effect.andThen(
+          Effect.gen(function* () {
+            const runner = yield* ProcessRunner.ProcessRunner;
+            const result = yield* runner.run({
+              command: "sh",
+              args: ["-c", 'printf "%s %s" "$T3_TEST_SERVER_VALUE" "$T3_TEST_COMMAND_VALUE"'],
+              env: { T3_TEST_COMMAND_VALUE: "command" },
+            });
+
+            expect(result.stdout).toBe("server command");
+          }).pipe(Effect.provide(layerLaunched.pipe(Layer.provide(NodeServices.layer)))),
+        ),
+        Effect.scoped,
+      ),
   );
 
   it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(

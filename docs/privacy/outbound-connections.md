@@ -108,9 +108,11 @@ commands always get `SRC_NO_TELEMETRY=1`). It starts Codex, for provider session
 and `t3 triage --agent codex`, with `-c analytics.enabled=false`, unless the user's Codex
 `config.toml` or launch arguments set `analytics` (`apps/server/src/provider/codexLaunchArgs.ts`).
 `cloudflared`, the Cursor SDK, Kiro, Antigravity, and the fx, Muse and ACP registry agents have no
-switch the server can set; `docs/user/telemetry.md` lists them with what the user can do. The
-other forge CLIs (`gt`, `fj`, `origin`, `cafe`) weren't checked for one; a follow-up ticket covers
-them.
+switch the server can set; `docs/user/telemetry.md` lists them with what the user can do. Of the
+other forge CLIs, Cursor's `origin` gets `ORIGIN_NO_TELEMETRY=1` and Graphite's `gt`, which forge
+discovery starts when it's the `gt` on the PATH, gets `GRAPHITE_DISABLE_TELEMETRY=1`, set the same
+way. `fj` and the Gitea CLI's `gt` send no usage data, and `cafe` sends it only when the user sets
+`CAFE_TELEMETRY=1`; `docs/user/telemetry.md` names the release each was checked at.
 
 ### User-requested (keep)
 

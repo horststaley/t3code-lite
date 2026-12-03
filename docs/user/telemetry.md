@@ -32,6 +32,19 @@ Some command-line tools and agent providers the server runs send their own usage
 | `DISABLE_TELEMETRY=1`             | Claude Code (`claude`)                                          | Usage telemetry sent to Anthropic                 |
 | `DISABLE_ERROR_REPORTING=1`       | Claude Code (`claude`)                                          | Error reports sent to Anthropic                   |
 | `SRC_NO_TELEMETRY=1`              | TanStack Source CLI (`src`)                                     | The CLI's own telemetry                           |
+| `ORIGIN_NO_TELEMETRY=1`           | Cursor Origin CLI (`origin`)                                    | Usage events sent to Cursor                       |
+| `GRAPHITE_DISABLE_TELEMETRY=1`    | Graphite CLI (`gt`)                                             | Command traces sent to Graphite                   |
+| None needed                       | Forgejo CLI (`fj`)                                              | Nothing: it sends no usage data                   |
+| None needed                       | Gitea CLI (`gt`)                                                | Nothing: it sends no usage data                   |
+| None needed                       | GitCafe CLI (`cafe`)                                            | Nothing, unless you set `CAFE_TELEMETRY=1`        |
+
+The forge CLIs were checked at these releases:
+
+- [Forgejo CLI v0.7.0](https://codeberg.org/forgejo-contrib/forgejo-cli/src/tag/v0.7.0) has no telemetry. It contacts Codeberg only for `fj version --check`.
+- [Gitea CLI v2.1.0](https://gitea.com/gitea/cli/src/tag/v2.1.0) has no telemetry. Unasked, it contacts only your own servers and, to check for a new release, gitea.com.
+- GitCafe CLI 0.14.0 (`@gitcafe/cli` on npm) reports its own traces to your GitCafe host only if you set `CAFE_TELEMETRY=1`, and `DO_NOT_TRACK=1` overrides that; its changelog says so from 0.9.0.
+- Cursor Origin CLI 2026.11.30-17-55-23-60289cd, the stable release, records which commands you run and how they end, without their arguments, and sends them to Cursor when Cursor has turned usage telemetry on for your account. `origin config get-telemetry` shows whether it's on. Cursor's docs don't describe this; the CLI's own `config set-telemetry` and `config get-telemetry` commands do, and `ORIGIN_NO_TELEMETRY=1` also stops it sending the name of each command with its requests.
+- Graphite publishes neither the source of its CLI nor any documentation of its telemetry. The server starts Graphite's `gt` only when it's the `gt` on your PATH, to tell it apart from the Gitea CLI. `GRAPHITE_DISABLE_TELEMETRY` is read by Graphite CLI 1.8.7, and in 1.7.20, the last release published as readable JavaScript, it stops the trace sent to Graphite for each command, which carries your Git email, the command line, the repository's name and its path on disk. What 1.8.7 sends with it unset couldn't be read.
 
 TanStack Source is in private beta and doesn't publish what the `src` CLI's telemetry contains. The two `src auth` commands its integration runs always get `SRC_NO_TELEMETRY=1`, even if you set another value.
 
