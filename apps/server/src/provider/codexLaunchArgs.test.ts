@@ -86,6 +86,12 @@ describe("codexAppServerArgs", () => {
     ['[mcp_servers.docs.env]\nanalytics = "1"\n', false],
     ['model = "gpt-6.1-sol"\n# analytics.enabled = true\n', false],
     ['[otel]\nmetrics_exporter = "none"\n', false],
+    ['model_instructions = """\nanalytics.enabled = true\n"""\n', false],
+    ["model_instructions = '''\n[analytics]\n'''\n", false],
+    ['a = """x\\"""\nanalytics = 1\n"""\n', false],
+    ['a = """ends with a quote""""\nanalytics.enabled = true\n', true],
+    ['a = "\\"\\"\\"" # """\nanalytics.enabled = true\n', true],
+    ['a = """one line"""\n[analytics]\n', true],
   ])("reads whether config.toml %j sets analytics", (configToml, expected) => {
     NodeAssert.equal(codexConfigSetsAnalytics(configToml), expected);
   });

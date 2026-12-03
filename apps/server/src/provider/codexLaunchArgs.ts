@@ -19,17 +19,59 @@ export const codexUsesStrictConfig = (launchArgs?: string) =>
 // Codex's own switch for the OpenAI analytics it sends by itself (Statsig metrics and events).
 const CODEX_ANALYTICS_OFF = ["-c", "analytics.enabled=false"];
 
+type MultilineQuote = '"""' | "'''";
+
+/** The multi-line string still open at the end of a TOML line, if any. */
+const openMultilineStringAfter = (line: string, open: MultilineQuote | undefined) => {
+  let quote = open;
+  let index = 0;
+  while (index < line.length) {
+    const char = line[index];
+    if (quote !== undefined) {
+      if (quote === '"""' && char === "\\") {
+        index += 2;
+      } else if (char === quote[0]) {
+        let run = 1;
+        while (line[index + run] === char) run++;
+        // A delimiter may follow up to two quotes that belong to the string.
+        if (run >= 3) quote = undefined;
+        index += Math.min(run, 5);
+      } else {
+        index++;
+      }
+    } else if (char === "#") {
+      break;
+    } else if (line.startsWith('"""', index) || line.startsWith("'''", index)) {
+      quote = line.slice(index, index + 3) as MultilineQuote;
+      index += 3;
+    } else if (char === '"' || char === "'") {
+      index++;
+      while (index < line.length && line[index] !== char) {
+        index += char === '"' && line[index] === "\\" ? 2 : 1;
+      }
+      index++;
+    } else {
+      index++;
+    }
+  }
+  return quote;
+};
+
 /** Whether a Codex config.toml sets `analytics` at its top level, the only place Codex reads it. */
 export const codexConfigSetsAnalytics = (configToml: string) => {
   let inTable = false;
+  let openString: MultilineQuote | undefined;
   for (const line of configToml.split("\n")) {
-    const header = /^\s*\[\s*([^\]]*?)\s*\]/u.exec(line);
-    if (header) {
-      if (header[1] === "analytics") return true;
-      inTable = true;
-    } else if (!inTable && /^\s*analytics(?:\.enabled)?\s*=/u.test(line)) {
-      return true;
+    if (openString === undefined) {
+      const header = /^\s*\[\s*([^\]]*?)\s*\]/u.exec(line);
+      if (header) {
+        if (header[1] === "analytics") return true;
+        inTable = true;
+      } else if (!inTable && /^\s*analytics(?:\.enabled)?\s*=/u.test(line)) {
+        return true;
+      }
     }
+    openString = openMultilineStringAfter(line, openString);
   }
   return false;
 };
