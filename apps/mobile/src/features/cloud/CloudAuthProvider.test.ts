@@ -11,6 +11,13 @@ import { setAgentAwarenessRelayTokenProvider } from "../agent-awareness/remoteRe
 import { requestConnectOnboarding } from "./connectOnboarding";
 import { restoreCloudComposerDrafts } from "../../state/use-composer-drafts";
 
+const secureStore = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("expo-secure-store", () => ({
+  getItem: (key: string) => secureStore.get(key) ?? null,
+  setItem: (key: string, value: string) => secureStore.set(key, value),
+}));
+
 vi.mock("@clerk/expo", () => ({
   ClerkProvider: vi.fn(),
   useAuth: vi.fn(),
@@ -107,6 +114,16 @@ describe("cloudAccountService", () => {
     expect(vi.mocked(restoreCloudComposerDrafts)).toHaveBeenCalledWith("account-1");
     // Clerk already had this account on its first emission, so this is not a fresh sign-in.
     expect(vi.mocked(requestConnectOnboarding)).not.toHaveBeenCalled();
+  });
+
+  it("loads Clerk at the next launch only while an account is signed in", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+
+    emit("account-1");
+    await vi.waitFor(() => expect(secureStore.get("t3code.connect.started")).toBe("1"));
+    emit(null);
+    expect(secureStore.get("t3code.connect.started")).toBe("0");
   });
 
   it("retries an activation whose draft restore failed on the next emission", async () => {

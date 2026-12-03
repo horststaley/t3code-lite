@@ -5,6 +5,9 @@ import {
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Schema from "effect/Schema";
 
+import { isHostedStaticApp } from "../hostedPairing";
+import { isT3ConnectStarted } from "./connectStart";
+
 export class CloudPublicConfigMissingError extends Schema.TaggedError<CloudPublicConfigMissingError>()(
   "CloudPublicConfigMissingError",
   {
@@ -38,7 +41,13 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
   };
 }
 
+/** T3 Connect is in use on this device, so Clerk is loaded. */
 export function hasCloudPublicConfig(): boolean {
+  return hasCloudBuildConfig() && (isT3ConnectStarted() || isHostedStaticApp());
+}
+
+/** This build carries T3 Connect's config and this origin can use it. */
+export function hasCloudBuildConfig(): boolean {
   const config = resolveCloudPublicConfig();
   if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
     return false;

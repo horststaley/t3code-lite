@@ -5,12 +5,29 @@ import * as Effect from "effect/Effect";
 
 import { expandHomeVariable } from "./pathExpansion.ts";
 
+/**
+ * Each provider CLI's documented switch for its own update check, since T3 Code offers provider
+ * updates itself. A value in the inherited or configured environment wins.
+ */
+export const PROVIDER_UPDATE_CHECK_OPT_OUTS = {
+  // Claude Code: background updates. `claude update` still works.
+  DISABLE_AUTOUPDATER: "1",
+  OPENCODE_DISABLE_AUTOUPDATE: "true",
+  // Pi: the latest-version request to pi.dev.
+  PI_SKIP_VERSION_CHECK: "1",
+  // Kiro CLI: background updates (documented for Windows).
+  KIRO_NO_AUTO_UPDATE: "1",
+} as const;
+
 export const mergeProviderInstanceEnvironment = Effect.fn(function* (
   environment: ProviderInstanceEnvironment | undefined,
   baseEnv: NodeJS.ProcessEnv = process.env,
 ) {
   // Commands the agent runs inherit this env; the AppImage mount's libraries would shadow the system's.
-  const hostEnv = stripAppImageRuntimeEnv(baseEnv);
+  const hostEnv: NodeJS.ProcessEnv = {
+    ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
+    ...stripAppImageRuntimeEnv(baseEnv),
+  };
   if (!environment || environment.length === 0) {
     return hostEnv;
   }

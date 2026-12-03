@@ -25,6 +25,7 @@ import {
 } from "../agent-awareness/remoteRegistration";
 import { removeCloudEnvironments } from "./cloud-drafts";
 import { clearConnectOnboardingRequest, requestConnectOnboarding } from "./connectOnboarding";
+import { rememberT3ConnectSignIn } from "./connectStart";
 import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
 type ClerkInstance = ReturnType<typeof getClerkInstance>;
@@ -81,8 +82,13 @@ const cleanUpCloudAccount = async (
   }
 };
 
+// Deactivation runs on sign-out and when Clerk's API confirms no account, and before an account
+// switch, which activates the next account.
 export const cloudAccountService = createCloudAccountService<ClerkInstance>({
-  deactivate: deactivateCloudRelayAccount,
+  deactivate: () => {
+    rememberT3ConnectSignIn(false);
+    deactivateCloudRelayAccount();
+  },
   // Detaching is not a sign-out: the user is usually still signed in, so keep
   // lock-screen activities and the persisted registration for the next attach.
   detach: () => {
@@ -101,6 +107,7 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
     await restoreCloudComposerDrafts(accountId);
   },
   activate: ({ source, accountId, isAccountTransition }) => {
+    rememberT3ConnectSignIn(true);
     activateCloudRelayAccount(accountId, clerkTokenReader(source));
     // Issued after cleanup so the sheet never lists the previous account's environments.
     if (isAccountTransition) requestConnectOnboarding(accountId);

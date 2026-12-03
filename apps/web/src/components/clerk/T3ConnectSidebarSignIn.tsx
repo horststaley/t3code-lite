@@ -1,17 +1,35 @@
 import { UserButton, useAuth } from "@clerk/react";
 import { T, useMessages } from "gt-react";
 import { LogInIcon, RotateCwIcon } from "lucide-react";
+import { useEffect } from "react";
 
-import { hasCloudPublicConfig } from "../../cloud/publicConfig";
+import { startT3Connect, takePendingT3ConnectSignIn } from "../../cloud/connectStart";
+import { hasCloudBuildConfig, hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerkLoadFailure";
 import { T3_CONNECT_ACCOUNT_PAGES } from "./T3ConnectAccountPages";
 import { useT3ConnectAuthPrompt } from "./useT3ConnectAuthPrompt";
 
 export function T3ConnectSidebarSignIn() {
-  if (!hasCloudPublicConfig()) return null;
+  if (hasCloudPublicConfig()) return <ConfiguredT3ConnectSidebarSignIn />;
+  // Clerk isn't loaded until the user asks for it here.
+  if (hasCloudBuildConfig()) return <SignInButton onClick={startT3Connect} />;
+  return null;
+}
 
-  return <ConfiguredT3ConnectSidebarSignIn />;
+function SignInButton({ onClick }: { readonly onClick: () => void }) {
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton onClick={onClick}>
+          <LogInIcon />
+          <span>
+            <T>Sign in to T3 Connect</T>
+          </span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
 }
 
 export function T3ConnectSidebarAvatar() {
@@ -54,6 +72,10 @@ function ConfiguredT3ConnectSidebarSignIn() {
   const { isLoaded, isSignedIn } = useAuth();
   const loadFailed = useClerkLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the sign-in the user asked for before the reload that loaded Clerk
+  useEffect(() => {
+    if (isLoaded && !isSignedIn && takePendingT3ConnectSignIn()) openAuthPrompt();
+  }, [isLoaded, isSignedIn, openAuthPrompt]);
 
   if (loadFailed) {
     return (
@@ -71,16 +93,5 @@ function ConfiguredT3ConnectSidebarSignIn() {
   }
   if (!isLoaded || isSignedIn) return null;
 
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarMenuButton onClick={openAuthPrompt}>
-          <LogInIcon />
-          <span>
-            <T>Sign in to T3 Connect</T>
-          </span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  );
+  return <SignInButton onClick={openAuthPrompt} />;
 }
