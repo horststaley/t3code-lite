@@ -45,8 +45,9 @@ With no setting changed and no account signed in:
   drivers run `glab` and `az` for a project's pull requests, in the background too
   ([C7](#c7-source-control-and-issue-trackers)). Their own telemetry has been checked, and where
   they have a switch the server sets it ([Telemetry](#telemetry-removed-under-gen-4),
-  `docs/user/telemetry.md`); anything else they send by themselves is outside this audit (see
-  Limits).
+  `docs/user/telemetry.md`), and so have their update checks
+  ([U3](#u3-provider-version-checks)); anything else they send by themselves is outside this audit
+  (see Limits).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)). #7 removed over-the-air updates.
@@ -1033,8 +1034,9 @@ its destination; entries don't repeat that.
   turns off prompts and leaves git's credential helper in place
   (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). The forge CLIs' own telemetry has
   been checked, and the server turns off `gh`'s ([Telemetry](#telemetry-removed-under-gen-4),
-  `docs/user/telemetry.md`); anything else these CLIs send by themselves is outside this audit
-  (see Limits). On web, hovering a pull request or issue link in rendered
+  `docs/user/telemetry.md`), and their update checks under [U3](#u3-provider-version-checks);
+  anything else these CLIs send by themselves is outside this audit (see Limits). On web, hovering
+  a pull request or issue link in rendered
   Markdown fetches it from the forge for a preview card
   (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
@@ -1666,7 +1668,8 @@ its destination; entries don't repeat that.
   ships, and is not exhaustive (see Limits). For third-party CLIs the server starts (provider CLIs,
   forge CLIs, package managers), it records which ones and when; their own traffic is outside its
   scope, except the forge CLIs' telemetry, which was checked
-  ([Telemetry](#telemetry-removed-under-gen-4)).
+  ([Telemetry](#telemetry-removed-under-gen-4)), and their update checks
+  ([U3](#u3-provider-version-checks)).
 - **Base:** `71f2b6a06f036abc794cb0bc51529a3f382a80c1`, read with `git grep` (no ripgrep here).
   Nothing was built, installed or run.
 - **Hosts:** every `http(s)://host` literal in `apps/server`, `apps/web/src`, `apps/desktop`,
@@ -1709,8 +1712,9 @@ its destination; entries don't repeat that.
   (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
   can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
   doc records which ones the app starts and when. The forge CLIs' own telemetry was checked
-  ([Telemetry](#telemetry-removed-under-gen-4), `docs/user/telemetry.md`); anything else they send
-  by themselves, and what the provider CLIs, SDKs and package managers send, is outside this audit.
+  ([Telemetry](#telemetry-removed-under-gen-4), `docs/user/telemetry.md`), and so were their update
+  checks ([U3](#u3-provider-version-checks)); anything else they send by themselves, and what the
+  provider CLIs, SDKs and package managers send, is outside this audit.
   One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
   (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
   client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
