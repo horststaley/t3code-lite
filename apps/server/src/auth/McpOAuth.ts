@@ -18,7 +18,6 @@ import {
   parseMcpApprovalCode,
   type RuntimeMode,
 } from "@t3tools/contracts";
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -32,7 +31,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { HttpServerRequest } from "effect/http";
 
-import { hostedAppUrlConfig } from "../cloud/publicConfig.ts";
+import { configuredHostedAppUrlConfig } from "../cloud/publicConfig.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -621,15 +620,14 @@ export const layerMcpClientAuthenticator = Layer.effect(
     const environmentId = yield* environment.getEnvironmentId;
     // Only a hosted app this server names (T3CODE_HOSTED_APP_URL) opens thread links for outside
     // clients; upstream's app.t3.codes is never the default, so they get t3-thread:// links (GEN-1).
-    const configuredHostedAppUrl = yield* hostedAppUrlConfig.pipe(
+    const hostedAppUrl = yield* configuredHostedAppUrlConfig.pipe(
+      Effect.map(Option.getOrUndefined),
       Effect.catch((cause) =>
         Effect.logWarning("Outside MCP clients get t3-thread:// links", { cause }).pipe(
-          Effect.as(DEFAULT_HOSTED_APP_URL),
+          Effect.as(undefined),
         ),
       ),
     );
-    const hostedAppUrl =
-      configuredHostedAppUrl === DEFAULT_HOSTED_APP_URL ? undefined : configuredHostedAppUrl;
     return McpHttpServer.McpClientAuthenticator.of({
       authenticate: Effect.fn("McpHttpServer.McpClientAuthenticator.authenticate")(
         function (request) {

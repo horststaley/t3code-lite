@@ -578,8 +578,10 @@ its destination; entries don't repeat that.
   update track dialog's lookup (`apps/server/src/cloud/npmRelease.ts`, its RPC name kept for older
   clients) reads the fork's release list instead of npm; a GitHub release carries no database
   migration number, so a switch that crosses tracks stops at its "predates database checks"
-  notice until the fork's releases publish one. The fork has published no releases yet, so these
-  paths find none until it does.
+  notice until the fork's releases publish one. Like `t3 update`, it lists releases from GitHub,
+  not a `T3CODE_RELEASE_BASE_URL` mirror, and unlike it, sends no GitHub token, so it is subject to
+  GitHub's unauthenticated rate limit. The fork has published no releases yet, so these paths find
+  none until it does.
 
 #### U5. Mobile environment update check
 
@@ -623,6 +625,8 @@ its destination; entries don't repeat that.
 - **Recommendation:** remove under GEN-1, or point it at the fork's own EAS project; either way
   `app-updates.ts` as well as the config. Done by #7, removed: `updates` is `{ enabled: false }`
   with no URL, and `app-updates.ts`, its start in `App.tsx` and the About screen's check are gone.
+  The mobile **Settings → Diagnostics** screen went with them: it read startup crashes from
+  expo-updates' log, which only the enabled updater's error recovery writes, so it could show none.
   The EAS project ID and owner stay, as build and push configuration.
 
 #### U7. SSH host runtime download

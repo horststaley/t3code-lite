@@ -107,6 +107,15 @@ describe("resolveThreadReferenceCopyTarget", () => {
     });
   });
 
+  it("copies the title, not a hosted link, when the ids don't fit an in-app link", () => {
+    expect(
+      resolveThreadReferenceCopyTarget({
+        ...thread,
+        threadRef: { ...thread.threadRef, environmentId: EnvironmentId.make("env/1") },
+      })?.value,
+    ).toBe("Fix the login flow");
+  });
+
   it("links through the environment's own web app when there is one", () => {
     const target = resolveThreadReferenceCopyTarget({
       ...thread,

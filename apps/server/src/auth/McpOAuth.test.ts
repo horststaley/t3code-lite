@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -31,6 +32,7 @@ import * as ServerHttp from "../http.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
+import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpOAuth from "./McpOAuth.ts";
 import * as McpOAuthHttp from "./mcpOAuthHttp.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -970,3 +972,50 @@ it("matches loopback redirects on everything but the port, and https redirects e
   expect(matches("https://bot.example/cb", "https://bot.example/cb?x=1")).toBe(false);
   expect(matches("https://bot.example/cb", "https://evil.example/cb")).toBe(false);
 });
+
+it.effect("names a hosted app to outside MCP clients only when the server sets one", () =>
+  Effect.gen(function* () {
+    const request = HttpServerRequest.fromWeb(new Request("http://localhost/mcp"));
+    const hostedAppUrlFor = (env: Readonly<Record<string, string>>) =>
+      Effect.gen(function* () {
+        const authenticator = yield* McpHttpServer.McpClientAuthenticator;
+        const scope = yield* authenticator.authenticate(request);
+        return scope?.client?.hostedAppUrl;
+      }).pipe(
+        Effect.provide(
+          McpOAuth.layerMcpClientAuthenticator.pipe(
+            Layer.provide(
+              Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+                authenticateMcpClient: () =>
+                  Effect.succeed({
+                    sessionId: "session-1" as EnvironmentAuth.McpClientSession["sessionId"],
+                    label: "Outside agent",
+                    access: "full-access",
+                    peerLink: false,
+                  }),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(ServerEnvironment.ServerEnvironment)({
+                getEnvironmentId: Effect.succeed(
+                  "env-1" as Effect.Success<
+                    ServerEnvironment.ServerEnvironment["Service"]["getEnvironmentId"]
+                  >,
+                ),
+              }),
+            ),
+            Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+          ),
+        ),
+      );
+    // Unset, upstream's app.t3.codes is not the default: clients get t3-thread:// links.
+    expect(yield* hostedAppUrlFor({})).toBeUndefined();
+    // Named explicitly, even upstream's is the server's own choice.
+    expect(yield* hostedAppUrlFor({ T3CODE_HOSTED_APP_URL: "https://app.t3.codes" })).toBe(
+      "https://app.t3.codes",
+    );
+    expect(yield* hostedAppUrlFor({ T3CODE_HOSTED_APP_URL: "https://t3.example.test" })).toBe(
+      "https://t3.example.test",
+    );
+  }),
+);

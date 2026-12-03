@@ -187,17 +187,12 @@ export function hostedThreadLink(ref: ScopedThreadRef, origin: string): string {
  * The bare links T3 Code copies for `ref`: through any web app's origin, as each environment links
  * through its own, or in-app. Only a paste whose clipboard record names the thread reads them.
  */
-export function copiedThreadLinkPattern(ref: ScopedThreadRef): RegExp {
+function copiedThreadLinks(ref: ScopedThreadRef): string {
   const path = `/threads/${hostedSegment(ref.environmentId)}/${hostedSegment(ref.threadId)}`;
-  const links = [
+  return [
     String.raw`https?://[^\s/<>()[\]]+` + escapeRegExp(path),
     escapeRegExp(threadLinkHref(ref)),
-  ];
-  // As for a bare hosted link: not inside a longer URL or a Markdown link's destination.
-  return new RegExp(
-    String.raw`(?<![A-Za-z0-9%/?#=&@+(<-])(?:${links.join("|")})(?!\.*[\w%/?#-])`,
-    "g",
-  );
+  ].join("|");
 }
 
 const HOSTED_PATH = new RegExp(`^(${HOSTED_SEGMENT})/(${HOSTED_SEGMENT})$`);
@@ -493,16 +488,25 @@ function readParsedThreadDestination(destination: string, decoded: string) {
 export function replaceThreadLinks(
   markdown: string,
   replace: (link: ThreadLink, label: string | undefined) => string | undefined,
+  copied: ReadonlyArray<ScopedThreadRef> = [],
 ): string {
-  if (!hasThreadLinks(markdown)) return markdown;
+  if (copied.length === 0 && !hasThreadLinks(markdown)) return markdown;
   // A leading BOM is not content: Markdown blocks such as fences start after it.
   if (markdown.startsWith("\uFEFF"))
-    return `\uFEFF${replaceThreadLinks(markdown.slice(1), replace)}`;
+    return `\uFEFF${replaceThreadLinks(markdown.slice(1), replace, copied)}`;
   // Hermes' matchAll yields matches without `groups`; exec keeps them.
   const { source, links, skippedRanges } = parsedLinkSource(markdown);
   const basePattern = skippedRanges ? THREAD_LINK : THREAD_LINK_OUTSIDE_CODE;
+  const copiedLinks = copied.map((ref) => ({
+    ref,
+    pattern: new RegExp(`^(?:${copiedThreadLinks(ref)})$`),
+  }));
+  // Bare, as a hosted link is: not inside a longer URL or a Markdown link's destination.
+  const copiedPattern = copied.length
+    ? String.raw`|(?<![A-Za-z0-9%/?#=&@+(<-])(?<copied>${copied.map(copiedThreadLinks).join("|")})(?!\.*[\w%/?#-])`
+    : "";
   const pattern = new RegExp(
-    links.size ? String.raw`${basePattern.source}|\[` : basePattern.source,
+    basePattern.source + copiedPattern + (links.size ? String.raw`|\[` : ""),
     "gm",
   );
   let result = "";
@@ -534,7 +538,16 @@ export function replaceThreadLinks(
     if (parsed) ({ href, end: pattern.lastIndex } = parsed);
     else if (match.groups?.customHref)
       ({ href, end: pattern.lastIndex } = readDestination(markdown, match));
-    const link = href === undefined ? null : parseThreadLinkHref(href);
+    const copiedLink = match.groups?.copied;
+    const copiedRef =
+      copiedLink === undefined
+        ? undefined
+        : copiedLinks.find((candidate) => candidate.pattern.test(copiedLink))?.ref;
+    const link = copiedRef
+      ? { environmentId: copiedRef.environmentId, threadId: copiedRef.threadId, hosted: true }
+      : href === undefined
+        ? null
+        : parseThreadLinkHref(href);
     const flatLabel = match.groups?.label;
     const label =
       parsed?.label ??

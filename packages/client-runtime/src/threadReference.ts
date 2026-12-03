@@ -4,7 +4,11 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { hostedThreadLink, threadLinkHref } from "@t3tools/shared/threadLinks";
+import {
+  hostedThreadLink,
+  THREAD_LINK_PROTOCOL,
+  threadLinkHref,
+} from "@t3tools/shared/threadLinks";
 
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 import { mFallback, msg } from "gt-i18n";
@@ -25,8 +29,8 @@ export interface ThreadReferenceCopyTarget {
 
 /**
  * A link that opens the thread through the web app at `linkOrigin`, the environment's own; without
- * one, the in-app link, which only T3 Code opens. Either pastes back as a chip into any composer
- * whose agent reads that thread's machine.
+ * one, the in-app link, which only T3 Code opens, or the title where ids don't fit in one. The
+ * clipboard's record pastes it back as a chip into any composer whose agent reads that machine.
  */
 export function threadChipCopyTarget(
   threadRef: ScopedThreadRef,
@@ -35,10 +39,15 @@ export function threadChipCopyTarget(
   resolve: M = mFallback,
 ): ThreadReferenceCopyTarget {
   const record = threadContextRecord(threadRef, title);
+  const inAppLink = threadLinkHref(threadRef);
   return {
     kind: "thread",
     value:
-      linkOrigin === null ? threadLinkHref(threadRef) : hostedThreadLink(threadRef, linkOrigin),
+      linkOrigin !== null
+        ? hostedThreadLink(threadRef, linkOrigin)
+        : inAppLink.startsWith(`${THREAD_LINK_PROTOCOL}:`)
+          ? inAppLink
+          : record.title,
     description: record.title,
     fragment: { version: 1, source: { environmentId: threadRef.environmentId }, records: [record] },
     clipboardTarget: "thread",

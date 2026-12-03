@@ -732,6 +732,12 @@ describe("threadLinkContextReferences", () => {
     );
     expect(pasted.records).toEqual([copied]);
     expect(threadLinkContextReferences(own, [], () => "Here").text).toBe(own);
+    // Code and another link's label stay as written.
+    const literal = `\`${own}\` [see ${own}](https://example.test)\n\n\`\`\`\n${own}\n\`\`\``;
+    expect(threadLinkContextReferences(literal, [copied], () => undefined)).toEqual({
+      text: literal,
+      records: [],
+    });
   });
 
   it("keeps each pasted link pointed at its own machine when both imported threads share an ID", () => {
