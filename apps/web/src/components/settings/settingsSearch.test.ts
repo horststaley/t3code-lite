@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   EnvironmentId,
   makeProviderSettingsSchema,
@@ -58,6 +58,9 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 const env = vi.hoisted(() => ({ isElectron: false }));
+afterEach(() => {
+  env.isElectron = false;
+});
 vi.mock("~/env", async (original) => ({
   ...(await original<typeof import("~/env")>()),
   get isElectron() {
@@ -300,7 +303,6 @@ describe("searchSettings", () => {
       ).map((item) => item.id);
     expect(ids(false)).not.toContain("t3-connect");
     expect(ids(true)).toContain("t3-connect");
-    env.isElectron = false;
   });
 
   it("finds keybinding commands by label, command id, and default key", () => {

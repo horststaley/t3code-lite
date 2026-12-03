@@ -85,10 +85,9 @@ const cleanUpCloudAccount = async (
 // Deactivation runs on sign-out and when Clerk's API confirms no account, and before an account
 // switch, which activates the next account.
 export const cloudAccountService = createCloudAccountService<ClerkInstance>({
-  deactivate: () => {
-    rememberT3ConnectSignIn(false);
-    deactivateCloudRelayAccount();
-  },
+  deactivate: deactivateCloudRelayAccount,
+  // Not on an account switch: the next account is still signed in.
+  onSignedOut: () => rememberT3ConnectSignIn(false),
   // Detaching is not a sign-out: the user is usually still signed in, so keep
   // lock-screen activities and the persisted registration for the next attach.
   detach: () => {

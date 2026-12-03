@@ -126,6 +126,26 @@ describe("cloudAccountService", () => {
     expect(secureStore.get("t3code.connect.started")).toBe("0");
   });
 
+  it("keeps loading Clerk across an account switch, even one whose cleanup fails", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+
+    emit("account-1");
+    await vi.waitFor(() => expect(secureStore.get("t3code.connect.started")).toBe("1"));
+    emit("account-2");
+    expect(secureStore.get("t3code.connect.started")).toBe("1");
+    await vi.waitFor(() =>
+      expect(["Active", "Failed"]).toContain(cloudAccountService.getState()._tag),
+    );
+    // Here the old account's cleanup fails (its route removal is a stub), and still the flag holds.
+    expect(cloudAccountService.getState()._tag).toBe("Failed");
+    expect(secureStore.get("t3code.connect.started")).toBe("1");
+
+    // The service is shared across tests: leave it signed out.
+    emit(null);
+    expect(cloudAccountService.getState()._tag).toBe("SignedOut");
+  });
+
   it("retries an activation whose draft restore failed on the next emission", async () => {
     const { clerk, emit } = fakeClerk();
     using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };

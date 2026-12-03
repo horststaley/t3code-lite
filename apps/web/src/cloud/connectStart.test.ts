@@ -67,6 +67,18 @@ describe("T3 Connect start", () => {
     expect((await load()).isT3ConnectStarted()).toBe(false);
   });
 
+  it("keeps Clerk for the return from a sign-in opened after a sign-out on the same page", async () => {
+    stubWindow();
+    (await load()).startT3Connect();
+    await load();
+    const signedIn = await load();
+    signedIn.rememberT3ConnectSignIn(true);
+    signedIn.forgetT3ConnectSignIn();
+    // The configured Sign in button re-arms the start before Clerk's sign-in redirects away.
+    signedIn.rememberT3ConnectSignIn(true);
+    expect((await load()).isT3ConnectStarted()).toBe(true);
+  });
+
   it("drops the sign-in request when Clerk restores a session, so a later sign-out opens nothing", async () => {
     stubWindow();
     (await load()).startT3Connect();

@@ -60,10 +60,8 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
 // Deactivation runs on sign-out and when Clerk's API confirms no account, and before an account
 // switch, which activates the next account.
 const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
-  deactivate: () => {
-    rememberT3ConnectSignIn(false);
-    deactivateManagedRelayAuthentication();
-  },
+  deactivate: deactivateManagedRelayAuthentication,
+  onSignedOut: () => rememberT3ConnectSignIn(false),
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
   onSignOutTransition: forgetT3ConnectSignIn,

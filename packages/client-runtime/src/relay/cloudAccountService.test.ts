@@ -181,6 +181,27 @@ describe("createCloudAccountService", () => {
     expect(log).toEqual(["signOutTransition", "deactivate", "cleanUp:a:true"]);
   });
 
+  it("reports a signed-out state, but not an account switch, to onSignedOut", async () => {
+    const signedOut: string[] = [];
+    const service = createCloudAccountService<CloudAccountSource>({
+      deactivate: () => {},
+      detach: () => {},
+      cleanUp: async () => {},
+      activate: () => {},
+      onSignedOut: () => signedOut.push("signedOut"),
+    });
+    const { source, emit } = makeSource();
+    service.attach(source);
+
+    emit(null);
+    expect(signedOut).toEqual(["signedOut"]);
+    emit({ id: "a" });
+    emit({ id: "b" });
+    expect(signedOut).toEqual(["signedOut"]);
+    emit(null);
+    expect(signedOut).toEqual(["signedOut", "signedOut"]);
+  });
+
   it("never activates an account that signed out while it was activating", async () => {
     const { service, log, nextCleanUp, gate } = makeService();
     const { source, emit } = makeSource();
