@@ -47,6 +47,12 @@ const standaloneRuntime = Effect.gen(function* () {
   return Option.some({ executable, versionsDir, runtimeDir });
 });
 
+/** The fork's install script, run the way its README says. */
+const installScriptCommand = (windows: boolean) =>
+  windows
+    ? `irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`
+    : `curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | sh`;
+
 /** Installs this runtime as the `t3` command the way the install scripts do, replacing only our own launcher. */
 export const installCli = Effect.fn("cli.install.install")(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -57,11 +63,8 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   const runtime = yield* standaloneRuntime;
   const windows = platform === "win32";
   if (Option.isNone(runtime)) {
-    const script = windows
-      ? `irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`
-      : `curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | sh`;
     return yield* new CliInstallError({
-      reason: `Only the standalone t3 can install itself. Use \`${script}\`, or Settings in the desktop app.`,
+      reason: `Only the standalone t3 can install itself. Use \`${installScriptCommand(windows)}\`, or Settings in the desktop app.`,
     });
   }
   const { executable, versionsDir, runtimeDir } = runtime.value;
@@ -359,10 +362,7 @@ export const offerCliInstall = Effect.fn("cli.install.offer")(function* <E, R, E
   if (!(yield* input.foreground)) return true;
 
   // A runner's `t3 install` would fetch npm's `t3`, upstream's package; the fork's script installs it.
-  const installScript = windows
-    ? `irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`
-    : `curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | sh`;
-  const installHint = `Run \`${installScript}\` any time.`;
+  const installHint = `Run \`${installScriptCommand(windows)}\` any time.`;
   const saveDecline = fs.writeFileString(declinedFile, `${minor}\n`).pipe(Effect.ignore);
   const answer = yield* input.confirm.pipe(Effect.timeoutOption(PROMPT_TIMEOUT));
   if (Option.isNone(answer)) {

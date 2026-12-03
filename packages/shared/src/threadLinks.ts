@@ -328,11 +328,14 @@ const linkLabel = (label: string | undefined) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** An in-app link keeps ids as written, so a parenthesis would end a bare destination early. */
+const markdownDestination = (href: string) => (/[()]/.test(href) ? `<${href}>` : href);
+
 /** Without a label, an autolink: clients show the thread's current title. */
 export function formatThreadLink(ref: ThreadLink, label?: string): string {
   const cleaned = linkLabel(label);
   const href = threadLinkHref(ref);
-  const destination = /[()]/.test(href) ? `<${href}>` : href;
+  const destination = markdownDestination(href);
   return cleaned ? `[${cleaned}](${destination})` : `<${href}>`;
 }
 
@@ -358,9 +361,7 @@ export function formatHostedThreadLink(
   const href = copyableThreadLink(ref, origin);
   const cleaned = linkLabel(label);
   if (href === null) return cleaned ?? "";
-  // An in-app link keeps ids as written, so a parenthesis would end the destination early.
-  const destination = /[()]/.test(href) ? `<${href}>` : href;
-  return cleaned ? `[${cleaned}](${destination})` : href;
+  return cleaned ? `[${cleaned}](${markdownDestination(href)})` : href;
 }
 
 export function hasThreadLinks(
