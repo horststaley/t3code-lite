@@ -294,6 +294,8 @@ export const listen: Effect.Effect<
             nodeIntegration: false,
             sandbox: true,
             javascript: false,
+            // A static page: off macOS the checker would download dictionaries from Google.
+            spellcheck: false,
           },
         },
         { auxiliary: true },

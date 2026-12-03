@@ -3374,6 +3374,8 @@ it.layer(
       });
 
       expect(environment[variable]).toBe(path.resolve(expectedHome));
+      // The user's shell: a CLI started there keeps its own update check.
+      expect(environment.DISABLE_AUTOUPDATER).toBeUndefined();
     }).pipe(
       Effect.provide(
         ServerSettings.layerTest({

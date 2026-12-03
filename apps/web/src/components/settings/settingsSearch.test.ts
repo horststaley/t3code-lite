@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   EnvironmentId,
   makeProviderSettingsSchema,
@@ -56,6 +56,17 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
     to: "/settings/general",
   },
 ];
+
+const env = vi.hoisted(() => ({ isElectron: false }));
+afterEach(() => {
+  env.isElectron = false;
+});
+vi.mock("~/env", async (original) => ({
+  ...(await original<typeof import("~/env")>()),
+  get isElectron() {
+    return env.isElectron;
+  },
+}));
 
 describe("searchSettings", () => {
   it("matches titles, sections, and remembered setting details", () => {
@@ -273,6 +284,25 @@ describe("searchSettings", () => {
     // Hosted web reaches remote computers but has no primary one to set up.
     expect(ids(false)).not.toContain("welcome-page");
     expect(ids(true)).toContain("welcome-page");
+  });
+
+  it("finds T3 Connect in a build with its config before the user starts it", () => {
+    env.isElectron = true;
+    const ids = (hasCloudBuildConfig: boolean) =>
+      searchSettings(
+        "t3 connect",
+        filterAvailableSettingsSearchItems({
+          hasCloudPublicConfig: false,
+          hasCloudBuildConfig,
+          hasEnvironment: true,
+          hasProviderSettingsEnvironment: true,
+          canManageLocalBackend: true,
+          isWslSettingsRowVisible: false,
+          hasThreadAutoSettlement: false,
+        }),
+      ).map((item) => item.id);
+    expect(ids(false)).not.toContain("t3-connect");
+    expect(ids(true)).toContain("t3-connect");
   });
 
   it("finds keybinding commands by label, command id, and default key", () => {

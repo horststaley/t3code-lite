@@ -55,7 +55,7 @@ import {
   resolveServerSelfUpdateCapability,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { hasCloudBuildConfig, hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
@@ -78,6 +78,7 @@ import {
   ServerUpdateProgress,
 } from "../ServerUpdateAction";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
+import { useStartT3Connect } from "../clerk/useStartT3Connect";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 
 type SavedBackendListRowProps = {
@@ -918,7 +919,7 @@ export function CloudLinkRow({
   readonly connectDeviceApproval: ConnectDeviceApprovalControl | null;
 }) {
   const gt = useGT();
-  if (!hasCloudPublicConfig()) return null;
+  if (!hasCloudPublicConfig()) return hasCloudBuildConfig() ? <StartCloudLinkRow /> : null;
   if (!canReadRelay) {
     return (
       <SettingsRow
@@ -932,6 +933,24 @@ export function CloudLinkRow({
       environmentId={environmentId}
       canManageRelay={canManageRelay}
       connectDeviceApproval={connectDeviceApproval}
+    />
+  );
+}
+
+/** Clerk isn't loaded until the user signs in here or from the settings sidebar. */
+function StartCloudLinkRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const startT3Connect = useStartT3Connect();
+  return (
+    <SettingsRow
+      title={setting("t3-connect").title}
+      description={gt`Sign in to make this environment available to your other devices through T3 Connect.`}
+      control={
+        <Button size="sm" variant="outline" onClick={startT3Connect}>
+          <T>Sign in</T>
+        </Button>
+      }
     />
   );
 }

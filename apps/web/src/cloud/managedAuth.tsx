@@ -16,6 +16,7 @@ import { useEffect, type ReactNode } from "react";
 import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { forgetT3ConnectSignIn, rememberT3ConnectSignIn } from "./connectStart";
 import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
 export function deactivateManagedRelayAuthentication(): void {
@@ -56,12 +57,18 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
   if (removal._tag !== "Success") throw squashAtomCommandFailure(removal);
 }
 
+// Deactivation runs on sign-out and when Clerk's API confirms no account, and before an account
+// switch, which activates the next account.
 const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
   deactivate: deactivateManagedRelayAuthentication,
+  onSignedOut: () => rememberT3ConnectSignIn(false),
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
-  activate: ({ source, accountId }) =>
-    activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+  onSignOutTransition: forgetT3ConnectSignIn,
+  activate: ({ source, accountId }) => {
+    rememberT3ConnectSignIn(true);
+    activateManagedRelayAuthentication(accountId, clerkTokenReader(source));
+  },
 });
 
 export function ManagedRelayAuthProvider({ children }: { readonly children: ReactNode }) {

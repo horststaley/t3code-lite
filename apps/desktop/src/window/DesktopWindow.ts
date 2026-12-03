@@ -51,7 +51,6 @@ import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts"
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
-import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 
 const TITLEBAR_HEIGHT = 40;
 
@@ -66,6 +65,11 @@ class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyE
 // Match --workspace-topbar-height in apps/web/src/index.css; native macOS buttons stay 14 points at any zoom.
 const MACOS_WORKSPACE_TOPBAR_HEIGHT = 52;
 const MACOS_WINDOW_BUTTON_RADIUS = 7;
+
+// Off macOS, Chromium's checker downloads its dictionaries from Google's CDN; macOS uses its own.
+function spellcheckWithoutDownload(platform: NodeJS.Platform): boolean {
+  return platform === "darwin";
+}
 
 function parseMailtoAddress(rawUrl: string): Option.Option<string> {
   let url: URL;
@@ -509,6 +513,7 @@ export const make = Effect.gen(function* () {
         nodeIntegration: false,
         sandbox: true,
         webviewTag: true,
+        spellcheck: spellcheckWithoutDownload(environment.platform),
         // Guest fullscreen propagates to the embedder; both must opt out to keep it inside the webview.
         // The app's own fullscreen elements reach OS fullscreen through syncHtmlFullscreen.
         disableHtmlFullscreenWindowResize: true,
@@ -649,6 +654,7 @@ export const make = Effect.gen(function* () {
       webPreferences.nodeIntegrationInSubFrames = false;
       webPreferences.contextIsolation = true;
       webPreferences.disableHtmlFullscreenWindowResize = true;
+      webPreferences.spellcheck = spellcheckWithoutDownload(environment.platform);
       // Default mode keys zoom by host across the partition and resets it to app zoom on every
       // cross-document commit; isolated keeps each tab's zoom on its own frame across navigations.
       webPreferences.zoomMode = "isolated";
@@ -804,15 +810,8 @@ export const make = Effect.gen(function* () {
     window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) =>
       callback(permission !== "openExternal"),
     );
-    // macOS's native checker follows the system languages; elsewhere Chromium keeps en-US.
-    if (environment.platform !== "darwin") {
-      const session = window.webContents.session;
-      const spellCheckerLanguages = resolveSpellCheckerLanguages(
-        session.getSpellCheckerLanguages(),
-        yield* electronApp.preferredSystemLanguages,
-        session.availableSpellCheckerLanguages,
-      );
-      if (spellCheckerLanguages) session.setSpellCheckerLanguages(spellCheckerLanguages);
+    if (!spellcheckWithoutDownload(environment.platform)) {
+      window.webContents.session.setSpellCheckerEnabled(false);
     }
     window.webContents.on("will-navigate", (event, url) => {
       if (
@@ -1173,8 +1172,13 @@ export const make = Effect.gen(function* () {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        // The splash has no text to check, and opens before the main window turns the checker off.
+        spellcheck: false,
       },
     });
+    if (!spellcheckWithoutDownload(environment.platform)) {
+      splash.webContents.session.setSpellCheckerEnabled(false);
+    }
     if (yield* Ref.get(desktopState.quitting)) {
       yield* electronWindow.destroyAll;
       return;

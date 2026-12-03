@@ -23,9 +23,7 @@ const { fromPartition, sessions } = vi.hoisted(() => ({
       readonly setPermissionRequestHandler: ReturnType<typeof vi.fn>;
       readonly setPermissionCheckHandler: ReturnType<typeof vi.fn>;
       readonly setUserAgent: ReturnType<typeof vi.fn>;
-      readonly getSpellCheckerLanguages: ReturnType<typeof vi.fn<() => string[]>>;
-      readonly availableSpellCheckerLanguages: string[];
-      readonly setSpellCheckerLanguages: ReturnType<typeof vi.fn>;
+      readonly setSpellCheckerEnabled: ReturnType<typeof vi.fn>;
       readonly webRequest: { readonly onBeforeSendHeaders: ReturnType<typeof vi.fn> };
     }
   >(),
@@ -186,10 +184,7 @@ describe("BrowserSession", () => {
         setPermissionRequestHandler: vi.fn(),
         setPermissionCheckHandler: vi.fn(),
         setUserAgent: vi.fn(),
-        // Like Electron, a new session starts on the packaged en-US dictionary.
-        getSpellCheckerLanguages: vi.fn(() => ["en-US"]),
-        availableSpellCheckerLanguages: ["de-DE", "en-GB", "en-US", "fr-FR"],
-        setSpellCheckerLanguages: vi.fn(),
+        setSpellCheckerEnabled: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
       };
       sessions.set(partition, browserSession);
@@ -244,48 +239,42 @@ describe("BrowserSession", () => {
     }).pipe(Effect.provide(layer)),
   );
 
-  it.effect("spellchecks preview pages in the OS languages off macOS, like the app window", () =>
-    Effect.gen(function* () {
-      electronApp.preferredSystemLanguages = ["en-GB", "de-DE"];
-      const browserSessions = yield* BrowserSession.BrowserSession;
-      yield* browserSessions.getSession("scope-a");
-      yield* browserSessions.getSession("scope-b", false);
-      assert.strictEqual(sessions.size, 2);
-      for (const browserSession of sessions.values()) {
-        assert.deepStrictEqual(browserSession.setSpellCheckerLanguages.mock.calls, [
-          [["en-GB", "de-DE"]],
-        ]);
-      }
-    }).pipe(
-      Effect.provide(
-        BrowserSession.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              NodeServices.layer,
-              NodeCrypto.layer,
-              layerDialog,
-              ElectronApp.layer,
-              Layer.succeed(HostProcess.Platform, "linux"),
+  it.effect(
+    "turns off the dictionary-downloading spellchecker off macOS, like the app window",
+    () =>
+      Effect.gen(function* () {
+        const browserSessions = yield* BrowserSession.BrowserSession;
+        yield* browserSessions.getSession("scope-a");
+        yield* browserSessions.getSession("scope-b", false);
+        assert.strictEqual(sessions.size, 2);
+        for (const browserSession of sessions.values()) {
+          assert.deepStrictEqual(browserSession.setSpellCheckerEnabled.mock.calls, [[false]]);
+        }
+      }).pipe(
+        Effect.provide(
+          BrowserSession.layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                NodeServices.layer,
+                NodeCrypto.layer,
+                layerDialog,
+                ElectronApp.layer,
+                Layer.succeed(HostProcess.Platform, "linux"),
+              ),
             ),
           ),
         ),
       ),
-      Effect.ensuring(Effect.sync(() => (electronApp.preferredSystemLanguages = []))),
-    ),
   );
 
   it.effect("leaves preview spellcheck to macOS's own checker", () =>
     Effect.gen(function* () {
-      electronApp.preferredSystemLanguages = ["en-GB"];
       const browserSessions = yield* BrowserSession.BrowserSession;
       yield* browserSessions.getSession("scope-a");
       for (const browserSession of sessions.values()) {
-        assert.strictEqual(browserSession.setSpellCheckerLanguages.mock.calls.length, 0);
+        assert.strictEqual(browserSession.setSpellCheckerEnabled.mock.calls.length, 0);
       }
-    }).pipe(
-      Effect.provide(layerDarwin),
-      Effect.ensuring(Effect.sync(() => (electronApp.preferredSystemLanguages = []))),
-    ),
+    }).pipe(Effect.provide(layerDarwin)),
   );
 
   it.effect("presents preview sessions and their workers as Chrome, not Electron", () =>
@@ -311,9 +300,7 @@ describe("BrowserSession", () => {
           setPermissionRequestHandler: vi.fn(),
           setPermissionCheckHandler: vi.fn(),
           setUserAgent: vi.fn(),
-          getSpellCheckerLanguages: vi.fn(() => ["en-US"]),
-          availableSpellCheckerLanguages: ["en-US"],
-          setSpellCheckerLanguages: vi.fn(),
+          setSpellCheckerEnabled: vi.fn(),
           webRequest: { onBeforeSendHeaders: vi.fn() },
         };
         sessions.set(partition, browserSession);

@@ -27,7 +27,8 @@ import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { hasCloudPublicConfig } from "../cloud/publicConfig";
+import { hasCloudPublicConfig, startT3Connect } from "../cloud/connectStart";
+import { hasCloudBuildConfig } from "../cloud/publicConfig";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
 import {
   autoConnectReport,
@@ -282,7 +283,11 @@ function PairingForm({
             </Text>
           </View>
 
-          {hasCloudPublicConfig() ? <T3ConnectSection /> : null}
+          {hasCloudPublicConfig() ? (
+            <T3ConnectSection />
+          ) : hasCloudBuildConfig() ? (
+            <StartT3ConnectSection />
+          ) : null}
         </View>
       </ScrollView>
     </SettingsScreen>
@@ -379,6 +384,23 @@ function PairingScanCard(props: {
         </Text>
       </View>
     </Pressable>
+  );
+}
+
+// Clerk isn't loaded until the user asks for it here.
+function StartT3ConnectSection() {
+  const gt = useGT();
+  return (
+    <View collapsable={false} className="gap-2">
+      <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
+        <T>Or use the managed relay</T>
+      </Text>
+      <ListRow
+        label={gt`Sign in to ${{ product: "T3 Connect" }}`}
+        description={gt`Reach your machines from anywhere, no network setup.`}
+        onPress={startT3Connect}
+      />
+    </View>
   );
 }
 

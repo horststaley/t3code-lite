@@ -85,6 +85,8 @@ export interface CloudAccountHandlers<S extends CloudAccountSource> {
     readonly isAccountTransition: boolean;
   }) => void;
   readonly onSignOutTransition?: () => void;
+  /** No account is signed in: a sign-out, or Clerk confirming none. Not an account switch. */
+  readonly onSignedOut?: () => void;
   /** Releases credentials when the service stops observing a Clerk instance. */
   readonly detach: () => void;
 }
@@ -186,6 +188,7 @@ export function createCloudAccountService<S extends CloudAccountSource>(
       state = { _tag: "SignedOut" };
       if (step.isAccountTransition) handlers.onSignOutTransition?.();
       handlers.deactivate();
+      handlers.onSignedOut?.();
       enqueue("cloud account cleanup", () =>
         handlers.cleanUp({ source, accountId: step.previousAccountId, wasActive }),
       );

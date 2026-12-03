@@ -11,6 +11,13 @@ import { setAgentAwarenessRelayTokenProvider } from "../agent-awareness/remoteRe
 import { requestConnectOnboarding } from "./connectOnboarding";
 import { restoreCloudComposerDrafts } from "../../state/use-composer-drafts";
 
+const secureStore = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("expo-secure-store", () => ({
+  getItem: (key: string) => secureStore.get(key) ?? null,
+  setItem: (key: string, value: string) => secureStore.set(key, value),
+}));
+
 vi.mock("@clerk/expo", () => ({
   ClerkProvider: vi.fn(),
   useAuth: vi.fn(),
@@ -107,6 +114,36 @@ describe("cloudAccountService", () => {
     expect(vi.mocked(restoreCloudComposerDrafts)).toHaveBeenCalledWith("account-1");
     // Clerk already had this account on its first emission, so this is not a fresh sign-in.
     expect(vi.mocked(requestConnectOnboarding)).not.toHaveBeenCalled();
+  });
+
+  it("loads Clerk at the next launch only while an account is signed in", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+
+    emit("account-1");
+    await vi.waitFor(() => expect(secureStore.get("t3code.connect.started")).toBe("1"));
+    emit(null);
+    expect(secureStore.get("t3code.connect.started")).toBe("0");
+  });
+
+  it("keeps loading Clerk across an account switch, even one whose cleanup fails", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+
+    emit("account-1");
+    await vi.waitFor(() => expect(secureStore.get("t3code.connect.started")).toBe("1"));
+    emit("account-2");
+    expect(secureStore.get("t3code.connect.started")).toBe("1");
+    await vi.waitFor(() =>
+      expect(["Active", "Failed"]).toContain(cloudAccountService.getState()._tag),
+    );
+    // Here the old account's cleanup fails (its route removal is a stub), and still the flag holds.
+    expect(cloudAccountService.getState()._tag).toBe("Failed");
+    expect(secureStore.get("t3code.connect.started")).toBe("1");
+
+    // The service is shared across tests: leave it signed out.
+    emit(null);
+    expect(cloudAccountService.getState()._tag).toBe("SignedOut");
   });
 
   it("retries an activation whose draft restore failed on the next emission", async () => {

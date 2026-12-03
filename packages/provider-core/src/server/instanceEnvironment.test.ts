@@ -5,7 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { mergeProviderInstanceEnvironment } from "./instanceEnvironment.ts";
+import {
+  mergeProviderInstanceEnvironment,
+  PROVIDER_UPDATE_CHECK_OPT_OUTS,
+} from "./instanceEnvironment.ts";
 
 describe("mergeProviderInstanceEnvironment", () => {
   it.effect.each([
@@ -30,6 +33,7 @@ describe("mergeProviderInstanceEnvironment", () => {
       );
 
       expect(environment).toEqual({
+        ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
         CODEX_HOME: path.join("/home/ada", tail),
         CLAUDE_CONFIG_DIR: path.join("/home/ada", tail),
         GROK_HOME: path.join("/home/ada", tail),
@@ -55,7 +59,7 @@ describe("mergeProviderInstanceEnvironment", () => {
           [{ name: "CUSTOM_VALUE", value: "~/.custom", sensitive: false }],
           baseEnv,
         ),
-      ).toEqual({ ...baseEnv, CUSTOM_VALUE: "~/.custom" });
+      ).toEqual({ ...PROVIDER_UPDATE_CHECK_OPT_OUTS, ...baseEnv, CUSTOM_VALUE: "~/.custom" });
     }),
   );
 
@@ -83,6 +87,39 @@ describe("mergeProviderInstanceEnvironment", () => {
         OPENAI_API_KEY: "inherited",
         PATH: "/bin",
       });
+    }),
+  );
+
+  it.effect("turns off provider CLIs' own update checks unless the user set the switch", () =>
+    Effect.gen(function* () {
+      expect(yield* mergeProviderInstanceEnvironment(undefined, {})).toEqual(
+        PROVIDER_UPDATE_CHECK_OPT_OUTS,
+      );
+      expect(
+        yield* mergeProviderInstanceEnvironment(
+          [{ name: "PI_SKIP_VERSION_CHECK", value: "", sensitive: false }],
+          { DISABLE_AUTOUPDATER: "0" },
+        ),
+      ).toMatchObject({ DISABLE_AUTOUPDATER: "0", PI_SKIP_VERSION_CHECK: "" });
+      // Windows reads names without regard to case: the user's own spelling is the only one.
+      const inheritedLowercase = (platform: NodeJS.Platform) =>
+        mergeProviderInstanceEnvironment(undefined, { disable_autoupdater: "0" }).pipe(
+          Effect.provideService(HostProcess.Platform, platform),
+        );
+      expect((yield* inheritedLowercase("win32")).DISABLE_AUTOUPDATER).toBeUndefined();
+      expect((yield* inheritedLowercase("linux")).DISABLE_AUTOUPDATER).toBe("1");
+    }),
+  );
+
+  it.effect("leaves the switches out of an env layered over the user's own", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* mergeProviderInstanceEnvironment(
+          [{ name: "CUSTOM_VALUE", value: "set", sensitive: false }],
+          {},
+          { updateCheckOptOuts: false },
+        ),
+      ).toEqual({ CUSTOM_VALUE: "set" });
     }),
   );
 
@@ -129,6 +166,7 @@ describe("mergeProviderInstanceEnvironment", () => {
         });
 
         expect(merged).toEqual({
+          ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
           PATH: ":/usr/bin",
           LD_LIBRARY_PATH: keptLibraryPath,
           XDG_DATA_DIRS: "/usr/share",
@@ -153,10 +191,15 @@ describe("mergeProviderInstanceEnvironment", () => {
           Effect.provideService(HostProcess.Platform, "win32"),
           Effect.provideService(HostProcess.HomeDirectory, "/home/ada"),
         ),
-      ).toEqual({ CODEX_HOME: "/home/ada/corp" });
+      ).toEqual({ ...PROVIDER_UPDATE_CHECK_OPT_OUTS, CODEX_HOME: "/home/ada/corp" });
       // Upper case sorts first, so it also wins where a spawn merges the parent environment back.
-      expect(yield* merge("win32")).toEqual({ HTTPS_PROXY: "http://gateway", PATH: "/bin" });
+      expect(yield* merge("win32")).toEqual({
+        ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
+        HTTPS_PROXY: "http://gateway",
+        PATH: "/bin",
+      });
       expect(yield* merge("linux")).toEqual({
+        ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
         HTTPS_PROXY: "http://mine",
         Https_Proxy: "http://gateway",
         PATH: "/bin",

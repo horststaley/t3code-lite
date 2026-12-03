@@ -1,19 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { hasCloudPublicConfig } from "./publicConfig.ts";
+import { hasCloudBuildConfig, hasCloudPublicConfig } from "./publicConfig.ts";
+
+const connectStart = vi.hoisted(() => ({ started: false }));
+vi.mock("./connectStart", () => ({ isT3ConnectStarted: () => connectStart.started }));
 
 afterEach(() => {
+  connectStart.started = false;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
-describe("hasCloudPublicConfig", () => {
+describe("hasCloudBuildConfig", () => {
   it("rejects an insecure relay URL", () => {
     vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", "pk_test_example");
     vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "t3-relay");
     vi.stubEnv("VITE_T3CODE_RELAY_URL", "http://relay.example.test");
 
-    expect(hasCloudPublicConfig()).toBe(false);
+    expect(hasCloudBuildConfig()).toBe(false);
   });
 
   describe("browser origins", () => {
@@ -28,7 +32,7 @@ describe("hasCloudPublicConfig", () => {
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(true);
+        expect(hasCloudBuildConfig()).toBe(true);
       },
     );
 
@@ -37,7 +41,7 @@ describe("hasCloudPublicConfig", () => {
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(false);
+        expect(hasCloudBuildConfig()).toBe(false);
       },
     );
 
@@ -46,7 +50,7 @@ describe("hasCloudPublicConfig", () => {
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(false);
+        expect(hasCloudBuildConfig()).toBe(false);
       },
     );
 
@@ -55,7 +59,7 @@ describe("hasCloudPublicConfig", () => {
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(false);
+        expect(hasCloudBuildConfig()).toBe(false);
       },
     );
 
@@ -66,13 +70,27 @@ describe("hasCloudPublicConfig", () => {
       vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", `pk_live_${btoa("tenant.clerk.accounts.dev$")}`);
       vi.stubGlobal("window", { location: new URL(origin) });
 
-      expect(hasCloudPublicConfig()).toBe(expected);
+      expect(hasCloudBuildConfig()).toBe(expected);
     });
 
     it("keeps production keys available in the Electron auth shell", () => {
       vi.stubGlobal("window", { location: new URL("file:///app/index.html"), desktopBridge: {} });
 
-      expect(hasCloudPublicConfig()).toBe(true);
+      expect(hasCloudBuildConfig()).toBe(true);
     });
+  });
+});
+
+describe("hasCloudPublicConfig", () => {
+  it("loads Clerk in the desktop app only once the user started T3 Connect there", () => {
+    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", `pk_live_${btoa("clerk.example.com$")}`);
+    vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "t3-relay");
+    vi.stubEnv("VITE_T3CODE_RELAY_URL", "https://relay.example.test");
+    vi.stubGlobal("window", { location: new URL("file:///app/index.html"), desktopBridge: {} });
+
+    expect(hasCloudBuildConfig()).toBe(true);
+    expect(hasCloudPublicConfig()).toBe(false);
+    connectStart.started = true;
+    expect(hasCloudPublicConfig()).toBe(true);
   });
 });

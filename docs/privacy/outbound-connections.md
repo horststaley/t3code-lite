@@ -38,7 +38,7 @@ With no setting changed and no account signed in:
   `GITHUB_TOKEN`, or a `gh` or `glab` login), with no sign-in in the app: the background pull
   request lookups for open projects and threads and the forge discovery probes clients run when
   a thread opens ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user
-  starred upstream's repository ([O6](#o6-github-star-check)).
+  starred upstream's repository ([O6](#o6-github-star-check)), which #5 removed.
 - **The forge CLIs installed on the machine are started by the server**, login or not: each
   forge discovery run starts `gh`, `glab`, `az` and the other forge CLIs' version and sign-in
   commands, the GitHub driver runs `gh config get` at server start, and the GitLab and Azure DevOps
@@ -51,8 +51,8 @@ With no setting changed and no account signed in:
 - **The hostname of public links in Markdown the web client renders** (chat, Markdown file
   previews, PR and issue bodies; known forge hosts and pull request autolinks excepted) goes to
   Google's favicon service
-  ([O5](#o5-google-favicon-service)), and the clients load favicons and Markdown images straight
-  from the sites that serve them
+  ([O5](#o5-google-favicon-service); #5 removed it), and the clients load favicons and Markdown
+  images straight from the sites that serve them
   ([O2](#o2-favicons-and-remote-images)).
 - **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name, from
   the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)); the first
@@ -62,7 +62,8 @@ With no setting changed and no account signed in:
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
-  ([C2](#c2-clerk-loaded-at-startup)). The mobile app's performance metrics and crash reports
+  ([C2](#c2-clerk-loaded-at-startup)); #5 defers it, outside the hosted web app, to the first T3
+  Connect sign-in. The mobile app's performance metrics and crash reports
   need only the relay URL ([T6](#t6-mobile-performance-metrics-and-crash-reports)); #2 removed
   them.
 - **In builds that also carry the tracing tokens** (upstream's release builds inject them;
@@ -73,7 +74,7 @@ With no setting changed and no account signed in:
   with Google at app start, before any sign-in or link (Firebase SDK behaviour, not observed here;
   [C3](#c3-agent-activity-publishing-and-push-notifications)).
 - **On Windows and Linux, the desktop app's spellchecker** fetches dictionaries from Google
-  ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
+  ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)). #5 turned that spellchecker off.
 
 ### Telemetry (removed under GEN-4)
 
@@ -152,20 +153,22 @@ checks are kept too: the desktop app's, against the fork's own releases
    [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)).
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
-([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
-project and thread titles and agent status go to the relay, and on to Apple or Google for registered
-phones ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns the hostnames of
-links in rendered Markdown (chat, file previews, PR and issue bodies)
-([O5](#o5-google-favicon-service)); the clients load favicons and Markdown images straight from
-third-party sites ([O2](#o2-favicons-and-remote-images)); whenever the server holds GitHub
-credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app asks GitHub whether
-the user starred upstream's repository ([O6](#o6-github-star-check)), and the server looks up each
+([C2](#c2-clerk-loaded-at-startup); #5 defers it to the first T3 Connect sign-in); with agent
+activity publishing on (the linking default), project and thread titles and agent status go to the
+relay, and on to Apple or Google for registered phones
+([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns the hostnames of links
+in rendered Markdown (chat, file previews, PR and issue bodies) ([O5](#o5-google-favicon-service);
+removed by #5); the clients load favicons and Markdown images straight from third-party sites
+([O2](#o2-favicons-and-remote-images)); whenever the server holds GitHub credentials (a sign-in,
+`GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app asks GitHub whether the user starred
+upstream's repository ([O6](#o6-github-star-check); removed by #5), and the server looks up each
 open project's and each thread's pull request in the background and probes each forge's sign-in when
 a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
 that discovery and the drivers also start whichever forge CLIs are installed (C7); provider status
 checks run in the background on whatever sign-in each installed CLI holds
 ([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
-dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
+dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux); turned off by
+#5).
 
 No exploitable security vulnerability turned up.
 
@@ -496,7 +499,15 @@ its destination; entries don't repeat that.
 - **User's control:** the provider update checks setting.
 - **Category:** update check.
 - **Risk:** low: version lookups that name only the package or channel.
-- **Recommendation:** keep.
+- **Recommendation:** keep. Since #5, the provider CLIs' own update checks are off where the
+  server starts them, since T3 offers their updates itself: every provider CLI's environment
+  (`packages/provider-core/src/server/instanceEnvironment.ts`) carries Claude Code's
+  `DISABLE_AUTOUPDATER=1`, `OPENCODE_DISABLE_AUTOUPDATE=true`, Pi's `PI_SKIP_VERSION_CHECK=1` and
+  Kiro's `KIRO_NO_AUTO_UPDATE=1` (documented for Windows), unless the user set them. A terminal
+  opened for a provider is the user's own shell and gets none of them. Codex's
+  `check_for_update_on_startup` covers only its interactive TUI, not the `app-server` the server
+  runs. Muse already ran with `MUSE_NO_AUTO_UPDATE=1`; the Cursor SDK, Antigravity, fx and the ACP
+  registry agents document no switch.
 
 #### U4. `t3` CLI release lookups and `t3 update`
 
@@ -677,7 +688,14 @@ its destination; entries don't repeat that.
 - **Category:** other.
 - **Risk:** low: an account service contacted on every start by people who never use it.
 - **Recommendation:** remove under GEN-1: load Clerk only when the user starts a T3 Connect
-  sign-in.
+  sign-in. Done by #5: the desktop app, mobile and the web app away from the hosted app load Clerk
+  only once the user chooses to sign in to T3 Connect (the settings sidebar or the T3 Connect row
+  of Sharing & access on desktop and web, adding a connection on mobile), and at later starts only
+  while an account stays signed in there. Signing out stops it for the next start, as does Clerk
+  confirming no account at a later start, after a sign-in the user didn't finish. A session kept
+  from before this change, such as in an upstream T3 Code profile, comes back on the first sign-in
+  click without signing in again. The hosted web app, whose pages are mostly Connect's, still
+  loads it at startup.
 
 #### C3. Agent activity publishing and push notifications
 
@@ -1440,7 +1458,11 @@ its destination; entries don't repeat that.
 - **Category:** other.
 - **Risk:** low: it names only a dictionary language, but goes to Google without the user
   asking.
-- **Recommendation:** remove under GEN-1: bundle dictionaries or turn the download off.
+- **Recommendation:** remove under GEN-1: bundle dictionaries or turn the download off. Done by
+  #5, which turns the built-in spellchecker off on Windows and Linux in the app window, its
+  connecting splash, the startup-recovery window and the preview browser, so no dictionary is
+  fetched; macOS keeps its own system checker. Bundling dictionaries would bring spellchecking back
+  there.
 
 #### O5. Google favicon service
 
@@ -1467,6 +1489,10 @@ its destination; entries don't repeat that.
   `apps/server/src/orchestration-v2/testkit/fixtures/claude_mcp_tool_presentation/output.ts:42`),
   so removing `faviconUrlForOrigin` does not stop every request to it.
 - **Recommendation:** remove under GEN-1: use `<origin>/favicon.ico` as O2 does, or no icon.
+  Done by #5, with no icon: Markdown links show a globe, or the forge's own icon for a known forge
+  host, and a preview tab shows only the favicon the preview browser captured from the page.
+  Fetching `<origin>/favicon.ico` for each link would tell every linked site when the user reads a
+  message. `faviconUrlForOrigin` is gone; provider-supplied logos (O2) are unchanged.
 
 #### O6. GitHub star check
 
@@ -1490,6 +1516,8 @@ its destination; entries don't repeat that.
 - **Risk:** low: it asks GitHub about upstream's repository with whatever credentials the
   server holds, without the user asking.
 - **Recommendation:** remove under GEN-1: a fork has no reason to ask about upstream's stars.
+  Removed by #5: the prompt, the `sourceControl.starred` and `sourceControl.star` RPCs and the
+  GitHub driver's star methods.
 
 #### O7. Agent-rendered HTML pages
 
