@@ -86,13 +86,7 @@ import {
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
-import {
-  hasThreadLinks,
-  hostedThreadLink,
-  parseThreadLinkHref,
-  threadLinkRefs,
-} from "@t3tools/shared/threadLinks";
-import { PROMPT_LINK_MAX_PROMPT_LENGTH, sanitizeLinkedPrompt } from "@t3tools/shared/promptLinks";
+import { hasThreadLinks, parseThreadLinkHref, threadLinkRefs } from "@t3tools/shared/threadLinks";
 import {
   parseComposerContextHref,
   collectComposerContextReferences,
@@ -217,10 +211,8 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
-import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
-import { copyPromptLink } from "../prompt-links/prompt-link-actions";
 import {
   parseReviewCommentMessageSegments,
   reviewCommentChipLabel,
@@ -437,18 +429,14 @@ export interface ThreadFeedProps {
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
 }
 
-const USER_MESSAGE_COPY_MENU_ACTIONS = [
-  { id: "copy-prompt-link", title: msg("Copy prompt link"), image: "link" },
-];
-
+// No Copy prompt link: the mobile app has no web origin of its own to point one at.
 function UserMessageCopyButton(props: {
   readonly text: string;
   readonly onCopy: (() => Promise<void>) | undefined;
   readonly tintColor: ColorValue;
 }) {
   const gt = useGT();
-  const m = useMessages();
-  const button = (
+  return (
     <CopyTextButton
       accessibilityLabel={gt`Copy message`}
       text={props.text}
@@ -457,27 +445,6 @@ function UserMessageCopyButton(props: {
       buttonSize={28}
       iconSize={13}
     />
-  );
-  const linkText = replaceComposerContextReferences(props.text, (reference) => reference.label);
-  if (
-    linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH ||
-    sanitizeLinkedPrompt(linkText).text.length === 0
-  ) {
-    return button;
-  }
-  return (
-    <Menu
-      actions={USER_MESSAGE_COPY_MENU_ACTIONS.map((action) => ({
-        ...action,
-        title: m(action.title),
-      }))}
-      onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "copy-prompt-link") void copyPromptLink(linkText);
-      }}
-      shouldOpenOnLongPress
-    >
-      {button}
-    </Menu>
   );
 }
 
@@ -3590,10 +3557,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           title:
             appAtomRegistry.get(environmentThreadShells.threadShellAtom(thread))?.title ??
             gt`Thread`,
-          actions: [
-            { id: "open-thread", title: gt`Open thread` },
-            { id: "copy-thread-link", title: gt`Copy link` },
-          ],
+          // No Copy link: the mobile app has no web origin of its own to point one at.
+          actions: [{ id: "open-thread", title: gt`Open thread` }],
         };
       }
       // The environment's localhost, which this device can only reach through the tunnel.
@@ -3620,7 +3585,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       const thread = resolveLinkedThread(href);
       if (thread) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
-        else if (actionId === "copy-thread-link") copyTextWithHaptic(hostedThreadLink(thread));
         return;
       }
       const deviceUrl = deviceLoopbackUrl(href);

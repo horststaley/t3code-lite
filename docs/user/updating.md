@@ -16,6 +16,7 @@ In the desktop app, change **Settings → About → Update track** to switch con
 
 - Moving a background service to an older Stable release requires running `t3 update --channel stable --allow-downgrade` on that host.
 - A switch is blocked if the machine's database has schema changes the target track doesn't support yet. macOS desktop apps must switch on that Mac.
+- The track's newest release comes from this fork's GitHub releases, which don't record database changes yet, so a switch to the other track stops at a notice that the release predates database checks. Use `t3 update --channel <track>` on the host instead.
 
 ## Continue threads after restarts
 
@@ -31,19 +32,16 @@ In the desktop app, change **Settings → About → Update track** to switch con
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Background service / desktop server | Click **Update server** in **Settings → Environments** (desktop hosts relaunch automatically).        |
 | Installed `t3` CLI                  | Run `t3 update <version>` on the host (then `t3 service restart` if you declined the restart prompt). |
-| `npx` server                        | Stop the server and relaunch with `npx t3@<version>` and your usual flags.                            |
 | Package manager (Nix, AUR)          | Update via your package manager.                                                                      |
-
-Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
 
 ## Update providers
 
-Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Provider update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
+Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Each server checks for provider CLI updates through npm, Homebrew or pnpm, using its own registry and proxy settings. Running chats keep using their current CLI until they end; new sessions pick up the new CLI automatically. Model lists come from the catalog bundled with your T3 Code build and change only when you update T3 Code.
 
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
+- Update the mobile app by installing a new build. It takes no over-the-air updates: it runs only the code its build shipped.
 
 ## Troubleshooting
 

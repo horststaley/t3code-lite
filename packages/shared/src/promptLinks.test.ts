@@ -10,6 +10,7 @@ import {
   sanitizeLinkedPrompt,
   withoutPromptLinkParams,
 } from "./promptLinks.ts";
+import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
 import { hostedThreadLink } from "./threadLinks.ts";
 
 describe("sanitizeLinkedPrompt", () => {
@@ -114,6 +115,7 @@ describe("link round trips", () => {
       repository: { owner: "pingdotgg", name: "t3code" },
       provider: "claudeAgent",
       model: "opus",
+      origin: DEFAULT_HOSTED_APP_URL,
     });
     const path = promptLinkAppPath(link);
     expect(path).toBe(new URL(link).pathname + new URL(link).search);
@@ -124,10 +126,13 @@ describe("link round trips", () => {
   });
 
   it("opens a copied thread link in the app at that thread", () => {
-    const link = hostedThreadLink({
-      environmentId: EnvironmentId.make("env-1"),
-      threadId: ThreadId.make("mcp:1"),
-    });
+    const link = hostedThreadLink(
+      {
+        environmentId: EnvironmentId.make("env-1"),
+        threadId: ThreadId.make("mcp:1"),
+      },
+      DEFAULT_HOSTED_APP_URL,
+    );
     const path = promptLinkAppPath(link);
     expect(path).toBe("/env-1/mcp%3A1");
     const deepLink = promptLinkDeepLink(path!);
@@ -153,6 +158,17 @@ describe("link round trips", () => {
     expect(promptLinkAppPath("https://app.t3.codes/settings/general")).toBeNull();
     expect(promptLinkAppPath("https://evil.test/new?prompt=hi")).toBeNull();
     expect(promptLinkAppPath("t3code://app/index.html")).toBeNull();
+  });
+
+  it("maps links from any of the given web apps' origins", () => {
+    const origins = ["https://app.t3.codes", "http://[::1]:3773/", "https://vps.example.com"];
+    expect(promptLinkAppPath("http://[::1]:3773/new?prompt=hi", origins)).toBe("/new?prompt=hi");
+    expect(promptLinkAppPath("https://vps.example.com/threads/env-1/thread-1", origins)).toBe(
+      "/env-1/thread-1",
+    );
+    expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi", origins)).toBe("/new?prompt=hi");
+    expect(promptLinkAppPath("https://vps.example.com:8443/new?prompt=hi", origins)).toBeNull();
+    expect(promptLinkAppPath("https://vps.example.com/new?prompt=hi", [])).toBeNull();
   });
 
   it("maps links in browsers without URL.canParse, such as Safari before 17", () => {

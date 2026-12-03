@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
@@ -32,7 +33,9 @@ import { resolveThreadRouteTarget } from "../../threadRoutes";
 import { assetEnvironment } from "../../state/assets";
 import { readProject, readThreadShell } from "../../state/entities";
 import { useEnvironmentHttpBaseUrl, usePrimaryEnvironment } from "../../state/environments";
+import { environmentSummaries } from "../../state/presentation";
 import { previewEnvironment } from "../../state/preview";
+import { readPreparedConnection } from "../../state/session";
 import { allReachableShellsLiveAtom } from "../../state/shell";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -55,6 +58,27 @@ const projectsSettled = (): Promise<void> =>
       Effect.asVoid,
     ),
   );
+
+/**
+ * The web apps whose prompt and thread links open in this app: upstream's hosted one, and each
+ * environment's own, which is where t3-lite's web app copies them from (GEN-1).
+ */
+const promptLinkOrigins = (): string[] => [
+  DEFAULT_HOSTED_APP_URL,
+  ...appAtomRegistry
+    .get(environmentSummaries.environmentIdsAtom)
+    .flatMap((environmentId) => readPreparedConnection(environmentId)?.httpBaseUrl ?? []),
+];
+
+/**
+ * A link shaped like a prompt or thread link at an origin not yet known to be an environment's.
+ * A page such as `https://github.com/new` carries no prompt, so it is not held for discovery.
+ */
+const mayBeEnvironmentLink = (url: string): boolean => {
+  if (promptLinkAppPath(url) !== null || promptLinkAppPath(url, url) === null) return false;
+  const { pathname, searchParams } = new URL(url);
+  return pathname.startsWith("/threads/") || searchParams.has("prompt") || searchParams.has("pr");
+};
 
 /**
  * HTML files are served by this machine's environment, so only its threads can
@@ -210,7 +234,7 @@ export function DesktopWebLinkCoordinator() {
       await pairFromLink(pairingUrl);
       return;
     }
-    const appPath = promptLinkAppPath(url);
+    const appPath = promptLinkAppPath(url, promptLinkOrigins());
     if (appPath !== null) {
       await router.navigate({ href: appPath });
       return;
@@ -239,12 +263,14 @@ export function DesktopWebLinkCoordinator() {
 
   const receiveLink = useEffectEvent((url: string) => {
     // A connected server publishes its config before its project snapshot, so a source control
-    // link delivered at launch would miss its project and fall through to the browser. Hold
-    // those links until discovery settles; an ordinary link never waits for it.
+    // link delivered at launch would miss its project and fall through to the browser. A prompt
+    // or thread link to an environment's own address likewise needs that environment known.
+    // Hold those links until discovery settles; an ordinary link never waits for it.
     const hold =
-      openPullRequestsInApp &&
-      (sourceControlClients.parseChangeRequestUrl(url) !== null ||
-        sourceControlClients.parseCommitUrl(url) !== null)
+      (openPullRequestsInApp &&
+        (sourceControlClients.parseChangeRequestUrl(url) !== null ||
+          sourceControlClients.parseCommitUrl(url) !== null)) ||
+      mayBeEnvironmentLink(url)
         ? projectsSettled()
         : Promise.resolve();
     void hold.then(() => {

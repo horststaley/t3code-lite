@@ -2,6 +2,10 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import {
+  CLI_INSTALL_POWERSHELL_SCRIPT_URL,
+  CLI_INSTALL_SCRIPT_URL,
+} from "@t3tools/shared/cliRelease";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -21,16 +25,34 @@ it.each([1])("blocks legacy launcher protocol %i with exact recovery steps", (la
     databasePath: "/missing/state.sqlite",
     launcherProtocol,
     version: "9.8.7",
+    platform: "linux",
   });
 
   expect(result).toMatchObject({ status: "blocked", version: "9.8.7" });
   const reason = result.status === "blocked" ? result.reason : "";
   expect(reason).toMatch(new RegExp(`\\b${launcherProtocol}\\b`));
   expect(reason).toMatch(new RegExp(`\\b${SERVICE_LAUNCHER_PROTOCOL}\\b`));
-  expect(reason).toContain("curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=9.8.7 sh");
+  expect(reason).toContain(`curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | T3CODE_VERSION=9.8.7 sh`);
   expect(reason).toContain("~/.local/bin/t3 service install");
   expect(reason).toContain("t3 --version");
   expect(reason).toContain("which -a t3");
+});
+
+it("gives a Windows server PowerShell recovery steps", () => {
+  const result = runServicePreflight({
+    databasePath: "C:\\missing\\state.sqlite",
+    launcherProtocol: 1,
+    version: "9.8.7",
+    platform: "win32",
+  });
+  const reason = result.status === "blocked" ? result.reason : "";
+  expect(reason).toContain(
+    `$env:T3CODE_VERSION="9.8.7"; irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`,
+  );
+  expect(reason).toContain("where.exe t3");
+  expect(reason).toContain("~\\.local\\bin\\t3.cmd service install");
+  expect(reason).not.toContain("curl");
+  expect(reason).not.toContain("which -a");
 });
 
 // regression: #34502 every installed launcher was protocol 3, so protocol 4 blocked every remote update
@@ -40,6 +62,7 @@ it.each([3, SERVICE_LAUNCHER_PROTOCOL])(
     // A released server accepts a ready result only when it names that server's own protocol.
     expect(
       runServicePreflight({
+        platform: "linux",
         databasePath: "/missing/state.sqlite",
         launcherProtocol,
         version: "9.8.7",
@@ -62,7 +85,11 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       const insert = db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
       for (const [id, name] of migrationManifest) insert.run(id, name);
       const preflight = () =>
-        runServicePreflight({ databasePath, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
+        runServicePreflight({
+          platform: "linux",
+          databasePath,
+          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+        });
 
       expect(preflight().status).toBe("ready");
       expect(databaseMigrationHead(databasePath)).toBe(BUILD_MIGRATION_HEAD);
@@ -94,8 +121,11 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       insertPreview.run(55, "RemoveRedundantProjectionIndexes");
       previewDb.close();
       expect(
-        runServicePreflight({ databasePath: preview, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL })
-          .status,
+        runServicePreflight({
+          platform: "linux",
+          databasePath: preview,
+          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+        }).status,
       ).toBe("ready");
 
       const newerId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -113,6 +143,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       expect(databaseMigrationHead(unreadable)).toBeUndefined();
       expect(
         runServicePreflight({
+          platform: "linux",
           databasePath: unreadable,
           launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
         }).status,

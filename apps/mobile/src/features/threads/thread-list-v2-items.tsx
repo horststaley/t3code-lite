@@ -1416,7 +1416,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },
           thread.title,
-          undefined,
+          // The mobile app serves no web page, so the copy carries the in-app link.
+          null,
           m,
         );
         void copyThreadReference(target).then((didCopy) => {

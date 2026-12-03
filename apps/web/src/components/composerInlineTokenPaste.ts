@@ -16,6 +16,7 @@ import {
   threadLinkContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 
+import { shareableLinkOrigin } from "~/hostedPairing";
 import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
 import { readThreadShell } from "~/state/entities";
 
@@ -30,6 +31,15 @@ export function readPastedPlainText(clipboardData: Pick<DataTransfer, "getData">
     .replace(/\r\n?/g, "\n");
 }
 
+/**
+ * This web app copies thread links through its own origin, as rendered thread chips do, so its
+ * links paste back as chips without a record (GEN-1).
+ */
+function ownThreadLinkOrigins(): ReadonlyArray<string> {
+  const origin = shareableLinkOrigin();
+  return origin === null ? [] : [origin];
+}
+
 export function readPastedComposerClipboard(
   clipboardData: Pick<DataTransfer, "getData">,
   plainTextOnly = false,
@@ -41,7 +51,13 @@ export function readPastedComposerClipboard(
   const copied =
     decodeComposerContextFragment(clipboardData.getData(COMPOSER_CONTEXT_CLIPBOARD_MIME)) ??
     decodeComposerContextClipboardHtml(html);
-  const threads = threadLinkContextReferences(text, copied?.records ?? [], threadTitle);
+  const threads = threadLinkContextReferences(
+    text,
+    copied?.records ?? [],
+    threadTitle,
+    undefined,
+    ownThreadLinkOrigins(),
+  );
   const source =
     copied?.source ??
     (threads.records[0] ? { environmentId: threads.records[0].environmentId } : null);
@@ -95,7 +111,11 @@ export function importPastedComposerText(
       : occurrence.source;
   });
   // A thread the import refused, on a machine this agent cannot read, stays the link it was.
-  return threadLinkContextReferences(text, fragment?.records ?? [], threadTitle, (record) =>
-    nextId(record.contextId),
+  return threadLinkContextReferences(
+    text,
+    fragment?.records ?? [],
+    threadTitle,
+    (record) => nextId(record.contextId),
+    ownThreadLinkOrigins(),
   ).text;
 }

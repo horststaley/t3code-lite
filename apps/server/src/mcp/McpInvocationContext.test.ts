@@ -105,3 +105,42 @@ it("acts at an administrator's ceiling for a client approved above it", () => {
     ).runtimeModeCeiling,
   ).toBe("auto");
 });
+
+it("never gives an outside client an upstream-hosted thread link", () => {
+  const client: McpInvocationContext.McpClientCaller = {
+    sessionId: "client-session-1",
+    label: "Outside client",
+    access: "auto",
+  };
+  const scope = (environmentId: string, caller = client) => ({
+    environmentId: EnvironmentId.make(environmentId),
+    client: caller,
+  });
+  const threadId = ThreadId.make("thread-1");
+  // Ids an in-app link can't hold: the title, or the id without one.
+  expect(McpInvocationContext.threadLinkFor(scope("env/1"), threadId, "Fix login")).toBe(
+    "Fix login",
+  );
+  expect(McpInvocationContext.threadLinkFor(scope("env/1"), threadId)).toBe("thread-1");
+  // Ids that fit get the in-app link.
+  expect(McpInvocationContext.threadLinkFor(scope("env-1"), threadId, "Fix login")).toBe(
+    "[Fix login](t3-thread://v2/env-1/thread-1)",
+  );
+  // A named hosted app wins.
+  expect(
+    McpInvocationContext.threadLinkFor(
+      scope("env/1", { ...client, hostedAppUrl: "https://t3.example.test" }),
+      threadId,
+    ),
+  ).toBe("https://t3.example.test/threads/env%2F1/thread-1");
+  // T3 Code itself, a thread's agent or a peer environment, reads the hosted form locally.
+  expect(
+    McpInvocationContext.threadLinkFor(
+      { environmentId: EnvironmentId.make("env/1"), client: undefined },
+      threadId,
+    ),
+  ).toContain("https://app.t3.codes/threads/env%2F1/thread-1");
+  expect(
+    McpInvocationContext.threadLinkFor(scope("env/1", { ...client, linked: true }), threadId),
+  ).toContain("https://app.t3.codes/threads/env%2F1/thread-1");
+});

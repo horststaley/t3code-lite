@@ -25,7 +25,8 @@ import {
   toComposerContextId,
   toKindScopedComposerContextId,
 } from "./composerContextReferences.ts";
-import { hostedThreadLink } from "./threadLinks.ts";
+import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
+import { copyableThreadLink, hostedThreadLink } from "./threadLinks.ts";
 
 const ctx = (value: string) => value as ComposerContextId;
 
@@ -718,11 +719,62 @@ describe("threadLinkContextReferences", () => {
     ).toEqual([threadContextRecord(thread("env-9", "t9"), "Thread")]);
   });
 
+  it("reads a copied thread's link from any web origin, or in-app, only with its record", () => {
+    const copied = threadContextRecord(thread("env-1", "t.1"), "Copied title");
+    const own = "https://host.example.test:3773/threads/env-1/t%2E1";
+    const pasted = threadLinkContextReferences(
+      `${own}. t3-thread://v2/env-1/t.1 [kept](${own}) https://host.example.test/threads/env-2/t%2E1`,
+      [copied],
+      () => undefined,
+    );
+    expect(pasted.text).toBe(
+      `${reference("env-1", "t.1", "Copied title")}. ${reference("env-1", "t.1", "Copied title")} [kept](${own}) https://host.example.test/threads/env-2/t%2E1`,
+    );
+    expect(pasted.records).toEqual([copied]);
+    expect(threadLinkContextReferences(own, [], () => "Here").text).toBe(own);
+    // A web app reached on an IPv6 address copies its bracketed host.
+    const ipv6 = copyableThreadLink(thread("env-1", "t.1"), "http://[::1]:3773");
+    expect(ipv6).toBe("http://[::1]:3773/threads/env-1/t%2E1");
+    expect(threadLinkContextReferences(`${ipv6}.`, [copied], () => undefined).text).toBe(
+      `${reference("env-1", "t.1", "Copied title")}.`,
+    );
+    // Code and another link's label stay as written.
+    const literal = `\`${own}\` [see ${own}](https://example.test)\n\n\`\`\`\n${own}\n\`\`\``;
+    expect(threadLinkContextReferences(literal, [copied], () => undefined)).toEqual({
+      text: literal,
+      records: [],
+    });
+  });
+
+  it("reads thread links through the given web apps' origins without a record", () => {
+    const own = "[Login](http://[::1]:3773/threads/env-1/t%2E1)";
+    const origins = ["http://[::1]:3773"];
+    expect(threadLinkContextReferences(own, [], () => "Title", undefined, origins).text).toBe(
+      reference("env-1", "t.1", "Title"),
+    );
+    expect(
+      threadLinkContextReferences(
+        `\`${own}\` <http://[::1]:3773/threads/env-1/t%2E1>`,
+        [],
+        () => "Title",
+        undefined,
+        origins,
+      ).text,
+    ).toBe(`\`${own}\` ${reference("env-1", "t.1", "Title")}`);
+    expect(threadLinkContextReferences(own, [], () => "Title").text).toBe(own);
+    expect(threadLinkContextReferences(own, [], () => "Title", undefined, ["not a url"]).text).toBe(
+      own,
+    );
+  });
+
   it("keeps each pasted link pointed at its own machine when both imported threads share an ID", () => {
     const first = thread("env-1", "import:codex:session-1");
     const second = thread("env-2", first.threadId);
     const pasted = threadLinkContextReferences(
-      [hostedThreadLink(first), hostedThreadLink(second)].join("\n"),
+      [
+        hostedThreadLink(first, DEFAULT_HOSTED_APP_URL),
+        hostedThreadLink(second, DEFAULT_HOSTED_APP_URL),
+      ].join("\n"),
       [],
       ({ environmentId }) => (environmentId === first.environmentId ? "First copy" : "Second copy"),
     );
@@ -737,7 +789,7 @@ describe("threadLinkContextReferences", () => {
 
   it("keeps a chip whose own id is another pasted thread's fallback id", () => {
     const paste = (refs: ReadonlyArray<ReturnType<typeof thread>>) => {
-      const links = refs.map((ref) => hostedThreadLink(ref)).join("\n");
+      const links = refs.map((ref) => hostedThreadLink(ref, DEFAULT_HOSTED_APP_URL)).join("\n");
       const { text, records } = threadLinkContextReferences(links, [], () => "Title");
       return collectComposerContextReferences(text).map(({ contextId }) => {
         const record = records.find((record) => record.contextId === contextId)!;

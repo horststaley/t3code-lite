@@ -1,4 +1,8 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import {
+  CLI_INSTALL_POWERSHELL_SCRIPT_URL,
+  CLI_INSTALL_SCRIPT_URL,
+} from "@t3tools/shared/cliRelease";
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -21,12 +25,16 @@ const MISMATCH_HINT =
 
 describe("versionSkew", () => {
   it("updates only the proven install and safely quotes its paths", () => {
+    // Not upstream's npm package: any install but this fork's launcher moves to its install script.
+    const script = `curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | T3CODE_VERSION=0.0.45 sh`;
     expect(manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/node" })).toBe(
-      "npm install --global --prefix '/opt/node' t3@0.0.45",
+      script,
     );
-    expect(
-      manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/maria's node" }),
-    ).toBe("npm install --global --prefix '/opt/maria'\\''s node' t3@0.0.45");
+    expect(manualServerUpdateCommand("0.0.45", { kind: "bunx" })).toBe(script);
+    expect(manualServerUpdateCommand("0.0.45")).toBe(script);
+    expect(manualServerUpdateCommand("0.0.45", { kind: "npx" }, "windows")).toBe(
+      `$env:T3CODE_VERSION="0.0.45"; irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`,
+    );
     expect(
       manualServerUpdateCommand("0.0.45", {
         kind: "t3-launcher",

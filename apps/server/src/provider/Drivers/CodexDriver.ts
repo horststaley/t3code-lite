@@ -272,8 +272,8 @@ export const CodexDriver: ProviderDriver<
       ),
     );
 
-    // Kick the TTL-gated manifest refresh in the background and classify with the in-memory
-    // manifest, so a slow or hung fetch never delays the provider check.
+    // Classify with the in-memory manifest, the bundled one; its background refresh does nothing
+    // since nothing is fetched (GEN-1).
     const checkProvider = modelCatalog.refreshInBackground.pipe(
       Effect.andThen(
         Effect.zipWith(

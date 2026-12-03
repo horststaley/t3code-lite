@@ -15,7 +15,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
-import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
+import { replaceThreadLinks, threadLinkCandidates, type ThreadLink } from "./threadLinks.ts";
 
 const CONTEXT_PROTOCOL = "t3-context:";
 const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
@@ -104,6 +104,7 @@ export function threadContextRecord(ref: ScopedThreadRef, title: string): Thread
  * Turns pasted thread links into thread chip references. A record the copy carried names its
  * chip, else the thread's title here, read by key, or the link's own label. `accept` gives the
  * chip's id, or none to keep the link as written. A v1 link names no machine, so it stays a link.
+ * `origins` are web apps, such as the one pasted into, whose `/threads/` links read as threads.
  */
 export function threadLinkContextReferences(
   text: string,
@@ -111,9 +112,10 @@ export function threadLinkContextReferences(
   title: (ref: ScopedThreadRef) => string | undefined,
   accept: (record: ThreadContextRecord) => ComposerContextId | undefined = (record) =>
     record.contextId,
+  origins: ReadonlyArray<string> = [],
 ): { readonly text: string; readonly records: ReadonlyArray<ThreadContextRecord> } {
   const records = new Map<ComposerContextId, ThreadContextRecord>();
-  const rewritten = replaceThreadLinks(text, (link, label) => {
+  const chip = (link: ThreadLink, label: string | undefined) => {
     if (link.environmentId === null) return undefined;
     const candidates = threadLinkCandidates(link, link.environmentId);
     const found =
@@ -144,7 +146,12 @@ export function threadLinkContextReferences(
     if (contextId === undefined) return undefined;
     records.set(record.contextId, record);
     return formatComposerContextReference({ ...record, contextId });
-  });
+  };
+  // A thread's link from any web origin pastes back as its chip when the copy carried its record.
+  const copiedThreads = copied.filter(
+    (record): record is ThreadContextRecord => record.kind === "thread" && "threadId" in record,
+  );
+  const rewritten = replaceThreadLinks(text, chip, copiedThreads, origins);
   return { text: rewritten, records: [...records.values()] };
 }
 

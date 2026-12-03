@@ -6,6 +6,10 @@ import {
   PortSchema,
 } from "@t3tools/contracts";
 import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import {
+  CLI_INSTALL_POWERSHELL_SCRIPT_URL,
+  CLI_INSTALL_SCRIPT_URL,
+} from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
@@ -87,13 +91,14 @@ export class IncompatibleServerProtocolError extends Schema.TaggedError<Incompat
   {
     serverVersion: Schema.String,
     serverProtocolVersion: Schema.Number,
+    installCommand: Schema.String,
     pairCommand: Schema.String,
   },
 ) {
   override get message(): string {
     return [
       `The running T3 Code server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
-      `Pair with the matching CLI instead: \`${this.pairCommand}\`.`,
+      `Pair with the matching CLI, t3 ${this.serverVersion}, instead: install it with \`${this.installCommand}\`, then run \`${this.pairCommand}\`.`,
     ].join("\n");
   }
 }
@@ -559,7 +564,12 @@ export const pairCommand = Command.make("pair", {
         return yield* new IncompatibleServerProtocolError({
           serverVersion: target.descriptor.serverVersion,
           serverProtocolVersion,
-          pairCommand: `npx t3@${target.descriptor.serverVersion} pair${baseDirArgs}`,
+          // The `t3` package on npm is upstream's: the fork's install script selects this version.
+          installCommand:
+            platform === "win32"
+              ? `$env:T3CODE_VERSION=${hostShellWord(platform, target.descriptor.serverVersion)}; irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`
+              : `curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | T3CODE_VERSION=${hostShellWord(platform, target.descriptor.serverVersion)} sh`,
+          pairCommand: `t3 pair${baseDirArgs}`,
         });
       }
 

@@ -1,3 +1,7 @@
+import {
+  CLI_INSTALL_POWERSHELL_SCRIPT_URL,
+  CLI_INSTALL_SCRIPT_URL,
+} from "@t3tools/shared/cliRelease";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -40,9 +44,12 @@ export function runServicePreflight(input: {
   readonly databasePath: string;
   readonly launcherProtocol: number;
   readonly version?: string;
+  /** The server machine's platform, which picks the install and path commands. */
+  readonly platform: NodeJS.Platform;
 }): ServicePreflightResult {
   const version = input.version ?? packageJson.version;
   const { launcherProtocol } = input;
+  const windows = input.platform === "win32";
   if (!isSupportedLauncherProtocol(launcherProtocol)) {
     return {
       status: "blocked",
@@ -51,8 +58,12 @@ export function runServicePreflight(input: {
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but t3@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
-        `On the server machine, install this exact CLI: \`curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh\`.`,
-        `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
+        windows
+          ? `On the server machine, install this exact CLI in PowerShell: \`$env:T3CODE_VERSION="${version}"; irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex\`.`
+          : `On the server machine, install this exact CLI: \`curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | T3CODE_VERSION=${version} sh\`.`,
+        windows
+          ? `Check that \`t3 --version\` prints ${version} and that \`where.exe t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~\\.local\\bin\\t3.cmd service install\` (the installer's default path).`
+          : `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
         "Updating the desktop app does not update this CLI, and `t3 service update` only repairs the service with whichever CLI runs it.",
       ].join(" "),
     };

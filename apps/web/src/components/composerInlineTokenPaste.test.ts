@@ -5,7 +5,7 @@ import {
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { importPastedComposerText, readPastedComposerClipboard } from "./composerInlineTokenPaste";
 
@@ -27,8 +27,12 @@ const importAll =
   };
 
 describe("importPastedComposerText", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("pastes a copied thread link back as the chip it was copied from", () => {
-    const target = threadChipCopyTarget(thread, "Fix the login flow");
+    const target = threadChipCopyTarget(thread, "Fix the login flow", "https://host.example.test");
     const imported: Array<ComposerContextClipboardFragment> = [];
     const text = importPastedComposerText(
       clipboard({
@@ -51,6 +55,19 @@ describe("importPastedComposerText", () => {
       "text/plain": String.raw`[Fix \[login\]](https://app.t3.codes/threads/env-1/thread-1)`,
     });
     expect(importPastedComposerText(withBrackets, importAll([]))).toBe(chip("Fix login"));
+  });
+
+  it("makes a chip of a thread link through this web app's own origin, as rendered chips copy", () => {
+    vi.stubGlobal("window", {
+      location: { protocol: "https:", origin: "https://host.example.test" },
+    });
+    const own = "[Login](https://host.example.test/threads/env-1/thread-1)";
+    expect(importPastedComposerText(clipboard({ "text/plain": own }), importAll([]))).toBe(
+      chip("Login"),
+    );
+    // Another web app's thread links stay links without the copy's record.
+    const other = "[Login](https://other.example.test/threads/env-1/thread-1)";
+    expect(importPastedComposerText(clipboard({ "text/plain": other }), importAll([]))).toBe(other);
   });
 
   it("keeps the link when the composer cannot take the thread", () => {

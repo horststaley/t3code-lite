@@ -21,7 +21,7 @@ With no setting changed and no account signed in:
   succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
   run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
   the model picker, and at once after a provider update or a provider refresh the user starts
-  ([U2](#u2-model-manifest)).
+  ([U2](#u2-model-manifest)). #7 removed the fetch: the app uses the bundled manifest.
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on npm
   and the vendors' release endpoints, or through the package manager that installed it, and
   Antigravity's or a managed Codex install's release when its settings are open, installed or not
@@ -45,11 +45,12 @@ With no setting changed and no account signed in:
   drivers run `glab` and `az` for a project's pull requests, in the background too
   ([C7](#c7-source-control-and-issue-trackers)). Their own telemetry has been checked, and where
   they have a switch the server sets it ([Telemetry](#telemetry-removed-under-gen-4),
-  `docs/user/telemetry.md`); anything else they send by themselves is outside this audit (see
-  Limits).
+  `docs/user/telemetry.md`), and so have their update checks
+  ([U3](#u3-provider-version-checks)); anything else they send by themselves is outside this audit
+  (see Limits).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
-  ([U6](#u6-mobile-over-the-air-updates)).
+  ([U6](#u6-mobile-over-the-air-updates)). #7 removed over-the-air updates.
 - **The hostname of public links in Markdown the web client renders** (chat, Markdown file
   previews, PR and issue bodies; known forge hosts and pull request autolinks excepted) goes to
   Google's favicon service
@@ -147,7 +148,9 @@ checks are kept too: the desktop app's, against the fork's own releases
    and follow it in place of the bundled one, and to file issues on upstream's repository
    ([O3](#o3-triage-playbook-and-issue-filing)). Pairing links open upstream's hosted app, whose
    code reads the environment's pairing credential from the link and pairs with it, and prompt
-   links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)).
+   links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)). #7 uses the
+   bundled manifest and playbook, files no issues, and points pairing, prompt and thread links at
+   the environment's own origin.
 3. **Update paths point at upstream's releases.** `t3 update`, `t3 up`, `t3 service install`, server
    updates started from a client on a background-service server (a desktop-served one updates
    through its own feed, [U1](#u1-desktop-auto-update)), the release lookups in Settings and the
@@ -155,7 +158,8 @@ checks are kept too: the desktop app's, against the fork's own releases
    host, and the `t3` npm launcher and install scripts all resolve upstream's builds, so following
    them would replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
    [U4](#u4-t3-cli-release-lookups-and-t3-update), [U5](#u5-mobile-environment-update-check),
-   [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)).
+   [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)). #7 points them
+   at the fork's own releases, drops the npm lookups and removes over-the-air updates.
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
 ([C2](#c2-clerk-loaded-at-startup); #5 defers it to the first T3 Connect sign-in); with agent
@@ -466,6 +470,10 @@ its destination; entries don't repeat that.
   refuses provider updates and names the version a targeted update installs
   (`apps/server/src/provider/providerMaintenanceRunner.ts:508`).
 - **Recommendation:** remove under GEN-1: use the bundled manifest, or point at the fork's own.
+  Done by #7, with the bundled manifest only: `ModelManifest.layer` serves the manifest built
+  into the release and fetches nothing, so models and the compatibility policy change with a
+  release. The service keeps its refresh calls, which return the bundle, and a disk cache an
+  earlier build wrote is no longer read. The provider update checks setting now covers only U3.
 
 #### U3. Provider version checks
 
@@ -513,6 +521,12 @@ its destination; entries don't repeat that.
   `check_for_update_on_startup` covers only its interactive TUI, not the `app-server` the server
   runs. Muse already ran with `MUSE_NO_AUTO_UPDATE=1`; the Cursor SDK, Antigravity, fx and the ACP
   registry agents document no switch.
+  Forge CLIs the server starts (C7) check for their own updates too. Since #7, the server sets
+  Gitea's `gt` switch, `GITEA_CLI_NO_UPDATE_NOTIFIER=1` (its gt-environment(1) page and the
+  `gitea/cli` README), in its own environment at start (`apps/server/src/cliUpdateCheckOptOuts.ts`),
+  unless the user set it, so every command it runs, its terminals and agent shells inherit it.
+  Graphite's `gt`, which forge discovery runs as `gt version` when it is the `gt` on the `PATH`,
+  checks for upgrades in its command runner and documents no switch.
 
 #### U4. `t3` CLI release lookups and `t3 update`
 
@@ -557,7 +571,17 @@ its destination; entries don't repeat that.
 - **Category:** update check.
 - **Risk:** meaningful for a fork: they install or offer upstream's builds in place of the
   fork's.
-- **Recommendation:** remove under GEN-1, or point them at the fork's own releases.
+- **Recommendation:** remove under GEN-1, or point them at the fork's own releases. Done by #7,
+  pointed at the fork: the one release-repository constant (`CLI_RELEASE_REPOSITORY`,
+  `packages/shared/src/cliRelease.ts`) is `horststaley/t3code-lite`, so `t3 update`, the pinned
+  runtime, server self-update and `t3 service install` resolve the fork's GitHub releases. The
+  update track dialog's lookup (`apps/server/src/cloud/npmRelease.ts`, its RPC name kept for older
+  clients) reads the fork's release list instead of npm; a GitHub release carries no database
+  migration number, so a switch that crosses tracks stops at its "predates database checks"
+  notice until the fork's releases publish one. Like `t3 update`, it lists releases from GitHub,
+  not a `T3CODE_RELEASE_BASE_URL` mirror, and unlike it, sends no GitHub token, so it is subject to
+  GitHub's unauthenticated rate limit. The fork has published no releases yet, so these paths find
+  none until it does.
 
 #### U5. Mobile environment update check
 
@@ -573,7 +597,8 @@ its destination; entries don't repeat that.
 - **Risk:** meaningful for a fork: it offers upstream's versions, and accepting the offer makes a
   background-service server install upstream's build through U4's self-update (a desktop-served
   environment installs what its own feed offers, U1).
-- **Recommendation:** remove under GEN-1, or point it at the fork's releases.
+- **Recommendation:** remove under GEN-1, or point it at the fork's releases. Done by #7: it
+  reads `CLI_RELEASES_PAGE_URL`, now the fork's.
 
 #### U6. Mobile over-the-air updates
 
@@ -598,7 +623,11 @@ its destination; entries don't repeat that.
 - **Risk:** meaningful for a fork: a fork's build that keeps this config asks upstream's EAS
   project for JavaScript updates, and would download and run one whose runtime version matches.
 - **Recommendation:** remove under GEN-1, or point it at the fork's own EAS project; either way
-  `app-updates.ts` as well as the config.
+  `app-updates.ts` as well as the config. Done by #7, removed: `updates` is `{ enabled: false }`
+  with no URL, and `app-updates.ts`, its start in `App.tsx` and the About screen's check are gone.
+  The mobile **Settings → Diagnostics** screen went with them: it read startup crashes from
+  expo-updates' log, which only the enabled updater's error recovery writes, so it could show none.
+  The EAS project ID and owner stay, as build and push configuration.
 
 #### U7. SSH host runtime download
 
@@ -617,7 +646,8 @@ its destination; entries don't repeat that.
 - **Category:** update check (a runtime install).
 - **Risk:** meaningful for a fork: the SSH host runs upstream's build, checked only against a
   checksum list from the same place.
-- **Recommendation:** remove under GEN-1, or point it at the fork's own releases.
+- **Recommendation:** remove under GEN-1, or point it at the fork's own releases. Done by #7: the
+  default base URL follows `CLI_RELEASE_REPOSITORY`, now the fork's.
 
 ### User-requested services and other connections
 
@@ -1008,8 +1038,9 @@ its destination; entries don't repeat that.
   turns off prompts and leaves git's credential helper in place
   (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). The forge CLIs' own telemetry has
   been checked, and the server turns off `gh`'s ([Telemetry](#telemetry-removed-under-gen-4),
-  `docs/user/telemetry.md`); anything else these CLIs send by themselves is outside this audit
-  (see Limits). On web, hovering a pull request or issue link in rendered
+  `docs/user/telemetry.md`), and their update checks under [U3](#u3-provider-version-checks);
+  anything else these CLIs send by themselves is outside this audit (see Limits). On web, hovering
+  a pull request or issue link in rendered
   Markdown fetches it from the forge for a preview card
   (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
@@ -1399,6 +1430,37 @@ its destination; entries don't repeat that.
   `providerAuthReturnUrl.ts`, `NIGHTLY_HOSTED_APP_URL`, `HOSTED_APP_HOST` and the mobile composer's
   thread-link literals), and with them the thread, pairing, prompt and sign-in return links, at the
   fork's own hosted app, or pair without a hosted page.
+  Done by #7 for the links a person shares:
+  - Pairing links and QR codes always open the environment's own `/pair` page
+    (`apps/web/src/components/settings/pairingUrls.ts`); the hosted-link builder is gone.
+  - Prompt and thread links use the web app's own origin, the page the environment serves
+    (`shareableLinkOrigin`, `apps/web/src/hostedPairing.ts`). The desktop and mobile apps have
+    none, so they hide Copy prompt link and the mobile thread link's Copy link. Copying a thread,
+    whose main use is the composer chip, gives an in-app `t3-thread://` link there instead. Either
+    link pastes back into a composer as the thread's chip, as the copy carries its record
+    (`threadLinkContextReferences`, `packages/shared/src/composerContextReferences.ts`); the web
+    app also reads links through its own origin without one, as a chip copied out of a message
+    gives. As the default browser, the desktop app opens prompt and thread links to the address of
+    any environment it knows, as it does `app.t3.codes` links
+    (`apps/web/src/components/desktop/DesktopWebLinkCoordinator.tsx`).
+  - Outside MCP clients get hosted thread links only when the server sets
+    `T3CODE_HOSTED_APP_URL` (to any app, upstream's included), and otherwise `t3-thread://` links,
+    or the thread's title where the ids don't fit one (`threadLinkFor`,
+    `apps/server/src/mcp/McpInvocationContext.ts`). Copy thread with no web origin copies the title
+    there too.
+  - The mobile app no longer claims `app.t3.codes` as an app-link domain
+    (`apps/mobile/app.config.ts`: iOS `applinks:` and Android's verified intent filter). Claiming
+    it made iOS (through Apple's CDN) and Android fetch upstream's association files on install,
+    by themselves. The app still reads `app.t3.codes` links pasted into it; tapping one elsewhere
+    no longer opens it.
+  - The boot-failure page's issue link names the fork's tracker, and its triage command is `t3
+    triage`.
+
+  Kept, as the owner chose: the legal, download and docs links, T3 Connect's sign-in page and its
+  agent approval page (C1), and the recognition of `app.t3.codes` links, which makes no request.
+  The ChatGPT sign-in return check, T3 Connect's `clerk.t3.codes` app-link domains and the
+  `formatThreadLink` fallback for ids a `t3-thread://` link cannot hold (written into Markdown the
+  app itself parses) are unchanged.
 
 #### O2. Favicons and remote images
 
@@ -1448,7 +1510,11 @@ its destination; entries don't repeat that.
 - **Category:** other.
 - **Risk:** meaningful: upstream's `main` can change the instructions an agent with shell access
   follows on the user's machine, and fork bugs go to upstream's tracker.
-- **Recommendation:** remove under GEN-1, or point it at the fork's playbook and tracker.
+- **Recommendation:** remove under GEN-1, or point it at the fork's playbook and tracker. Done by
+  #7: the playbook (`.github/triage/PLAYBOOK.md`, bundled byte for byte) no longer fetches a
+  newer copy, clones and searches the fork (`horststaley/t3code-lite`), and files nothing: the agent
+  writes the report in the session and the user files it on the fork's form. In-app triage clones
+  the fork's source (`apps/server/src/triage/TriageService.ts`).
 
 #### O4. Spellchecker dictionaries on Windows and Linux
 
@@ -1606,6 +1672,13 @@ its destination; entries don't repeat that.
   (Homebrew, winget, scoop, Nix, and the AUR packages under `packaging/aur/`, which fetch
   upstream's AppImages against pinned checksums) are third-party package channels outside this
   audit; they too install upstream's builds.
+  Done by #7 for the fork's own paths: the install scripts, the npm launcher's download and
+  the commands the app shows (`apps/server/src/cli/install.ts`,
+  `apps/web/src/components/InstallT3Commands.tsx`, the service preflight's reinstall hint) name
+  the fork's releases and its scripts on GitHub (`CLI_INSTALL_SCRIPT_URL`), not `t3.codes`. The
+  app and the CLI's hints no longer suggest `npx t3`, `pnpm dlx t3` or `bunx t3`, even when the
+  CLI itself runs under one (`apps/server/src/cli/invocation.ts`): the `t3` package on npm is
+  upstream's.
 
 ## Method
 
@@ -1613,7 +1686,8 @@ its destination; entries don't repeat that.
   ships, and is not exhaustive (see Limits). For third-party CLIs the server starts (provider CLIs,
   forge CLIs, package managers), it records which ones and when; their own traffic is outside its
   scope, except the forge CLIs' telemetry, which was checked
-  ([Telemetry](#telemetry-removed-under-gen-4)).
+  ([Telemetry](#telemetry-removed-under-gen-4)), and their update checks
+  ([U3](#u3-provider-version-checks)).
 - **Base:** `71f2b6a06f036abc794cb0bc51529a3f382a80c1`, read with `git grep` (no ripgrep here).
   Nothing was built, installed or run.
 - **Hosts:** every `http(s)://host` literal in `apps/server`, `apps/web/src`, `apps/desktop`,
@@ -1656,8 +1730,9 @@ its destination; entries don't repeat that.
   (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
   can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
   doc records which ones the app starts and when. The forge CLIs' own telemetry was checked
-  ([Telemetry](#telemetry-removed-under-gen-4), `docs/user/telemetry.md`); anything else they send
-  by themselves, and what the provider CLIs, SDKs and package managers send, is outside this audit.
+  ([Telemetry](#telemetry-removed-under-gen-4), `docs/user/telemetry.md`), and so were their update
+  checks ([U3](#u3-provider-version-checks)); anything else they send by themselves, and what the
+  provider CLIs, SDKs and package managers send, is outside this audit.
   One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
   (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
   client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
