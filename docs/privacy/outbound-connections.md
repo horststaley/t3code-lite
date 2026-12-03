@@ -43,8 +43,10 @@ With no setting changed and no account signed in:
   forge discovery run starts `gh`, `glab`, `az` and the other forge CLIs' version and sign-in
   commands, the GitHub driver runs `gh config get` at server start, and the GitLab and Azure DevOps
   drivers run `glab` and `az` for a project's pull requests, in the background too
-  ([C7](#c7-source-control-and-issue-trackers)). What those CLIs send by themselves is outside this
-  audit (see Limits).
+  ([C7](#c7-source-control-and-issue-trackers)). Their own telemetry has been checked, and where
+  they have a switch the server sets it ([Telemetry](#telemetry-removed-under-gen-4),
+  `docs/user/telemetry.md`); anything else they send by themselves is outside this audit (see
+  Limits).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
   ([U6](#u6-mobile-over-the-air-updates)).
@@ -95,9 +97,10 @@ Removing T1–T7 does not touch reporting that dependencies carry themselves. Tw
 in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
 ([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for a
 Cursor provider (see Limits). ML Kit's usage logging during Android voice input ([C8](#c8-speech))
-and in the Android pairing QR scanner (see Limits), and what the other provider CLIs and SDKs, and
-the forge CLIs and package managers the server starts, send by themselves (see Limits) were not
-audited.
+and in the Android pairing QR scanner (see Limits), and what the other provider CLIs and SDKs and
+the package managers the server starts send by themselves (see Limits) were not audited. The forge
+CLIs' own telemetry was checked; the paragraph below says what was found, and anything else they
+send by themselves was not audited.
 
 Where a tool it checked has a switch, #2 turns its reporting off. At start the server sets
 `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0`, `GH_TELEMETRY=0`,
@@ -1003,8 +1006,10 @@ its destination; entries don't repeat that.
   The app's git commands use the user's own git credential helper, which may be `gh auth
   git-credential`, whenever the remote asks for credentials; the background fetch's environment
   turns off prompts and leaves git's credential helper in place
-  (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). What these CLIs send by themselves is
-  outside this audit (see Limits). On web, hovering a pull request or issue link in rendered
+  (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). The forge CLIs' own telemetry has
+  been checked, and the server turns off `gh`'s ([Telemetry](#telemetry-removed-under-gen-4),
+  `docs/user/telemetry.md`); anything else these CLIs send by themselves is outside this audit
+  (see Limits). On web, hovering a pull request or issue link in rendered
   Markdown fetches it from the forge for a preview card
   (`apps/web/src/components/ChatMarkdown.tsx:1576`,
   `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
@@ -1607,7 +1612,8 @@ its destination; entries don't repeat that.
 - **Scope:** the list covers connections made by t3code-lite's own code and the dependencies it
   ships, and is not exhaustive (see Limits). For third-party CLIs the server starts (provider CLIs,
   forge CLIs, package managers), it records which ones and when; their own traffic is outside its
-  scope.
+  scope, except the forge CLIs' telemetry, which was checked
+  ([Telemetry](#telemetry-removed-under-gen-4)).
 - **Base:** `71f2b6a06f036abc794cb0bc51529a3f382a80c1`, read with `git grep` (no ripgrep here).
   Nothing was built, installed or run.
 - **Hosts:** every `http(s)://host` literal in `apps/server`, `apps/web/src`, `apps/desktop`,
@@ -1649,8 +1655,10 @@ its destination; entries don't repeat that.
   scans with Apple's AVFoundation, with no Google SDK. The provider CLIs and SDKs the app runs
   (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
   can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
-  doc records which ones the app starts and when, and what they send by themselves is outside this
-  audit. One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
+  doc records which ones the app starts and when. The forge CLIs' own telemetry was checked
+  ([Telemetry](#telemetry-removed-under-gen-4), `docs/user/telemetry.md`); anything else they send
+  by themselves, and what the provider CLIs, SDKs and package managers send, is outside this audit.
+  One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
   (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
   client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
   `cloudflare-dns.com` for a DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback
