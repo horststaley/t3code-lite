@@ -40,7 +40,7 @@ Some command-line tools and agent providers the server runs send their own usage
 
 The forge CLIs were checked at these releases:
 
-- [Forgejo CLI v0.7.0](https://codeberg.org/forgejo-contrib/forgejo-cli/src/tag/v0.7.0) has no telemetry. It contacts only the servers you sign in to, and Codeberg's release list for `fj version --check`.
+- [Forgejo CLI v0.7.0](https://codeberg.org/forgejo-contrib/forgejo-cli/src/tag/v0.7.0) has no telemetry. It contacts only the servers your repositories or commands point it at, and Codeberg's release list for `fj version --check`.
 - [Gitea CLI v2.1.0](https://gitea.com/gitea/cli/src/tag/v2.1.0) has no telemetry. Unasked, it contacts only your own servers and, to check for a new release, gitea.com.
 - GitCafe CLI 0.14.0 (`@gitcafe/cli` on npm) reports its own traces to your GitCafe host only if you set `CAFE_TELEMETRY=1`, and `DO_NOT_TRACK=1` overrides that; its changelog says so from 0.9.0.
 - Cursor Origin CLI 2026.11.30-17-55-23-60289cd, the stable release, records each command you run with the flags you passed, how it ended, how long it took, whether an agent ran it, and the repository's owner and name, and sends them to Cursor when Cursor has turned usage telemetry on for your account. `origin config get-telemetry` shows whether it's on. Cursor's docs don't describe this; the CLI's own `config set-telemetry` and `config get-telemetry` commands do, and `ORIGIN_NO_TELEMETRY=1` also stops it sending the name of each command with its requests.
