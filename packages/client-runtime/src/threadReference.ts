@@ -4,11 +4,7 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import {
-  hostedThreadLink,
-  THREAD_LINK_PROTOCOL,
-  threadLinkHref,
-} from "@t3tools/shared/threadLinks";
+import { copyableThreadLink } from "@t3tools/shared/threadLinks";
 
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 import { mFallback, msg } from "gt-i18n";
@@ -39,15 +35,9 @@ export function threadChipCopyTarget(
   resolve: M = mFallback,
 ): ThreadReferenceCopyTarget {
   const record = threadContextRecord(threadRef, title);
-  const inAppLink = threadLinkHref(threadRef);
   return {
     kind: "thread",
-    value:
-      linkOrigin !== null
-        ? hostedThreadLink(threadRef, linkOrigin)
-        : inAppLink.startsWith(`${THREAD_LINK_PROTOCOL}:`)
-          ? inAppLink
-          : record.title,
+    value: copyableThreadLink(threadRef, linkOrigin) ?? record.title,
     description: record.title,
     fragment: { version: 1, source: { environmentId: threadRef.environmentId }, records: [record] },
     clipboardTarget: "thread",

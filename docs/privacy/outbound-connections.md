@@ -1440,15 +1440,20 @@ its destination; entries don't repeat that.
     link pastes back into a composer as the thread's chip, as the copy carries its record
     (`threadLinkContextReferences`, `packages/shared/src/composerContextReferences.ts`).
   - Outside MCP clients get hosted thread links only when the server sets
-    `T3CODE_HOSTED_APP_URL`, and otherwise `t3-thread://` links.
+    `T3CODE_HOSTED_APP_URL` (to any app, upstream's included), and otherwise `t3-thread://` links.
+    Copy thread with no web origin copies the title where the ids don't fit a `t3-thread://` link.
+  - The mobile app no longer claims `app.t3.codes` as an app-link domain
+    (`apps/mobile/app.config.ts`: iOS `applinks:` and Android's verified intent filter). Claiming it made iOS (through Apple's
+    CDN) and Android fetch upstream's association files on install, by themselves. The app still
+    reads `app.t3.codes` links pasted into it; tapping one elsewhere no longer opens it.
   - The boot-failure page's issue link names the fork's tracker, and its triage command is `t3
     triage`.
 
   Kept, as the owner chose: the legal, download and docs links, T3 Connect's sign-in page and its
   agent approval page (C1), and the recognition of `app.t3.codes` links, which makes no request.
-  The ChatGPT sign-in return check, the mobile app-link domains and the `formatThreadLink` fallback
-  for ids a `t3-thread://` link cannot hold (written into Markdown the app itself parses) are
-  unchanged.
+  The ChatGPT sign-in return check, T3 Connect's `clerk.t3.codes` app-link domains and the
+  `formatThreadLink` fallback for ids a `t3-thread://` link cannot hold (written into Markdown the
+  app itself parses) are unchanged.
 
 #### O2. Favicons and remote images
 

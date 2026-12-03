@@ -607,6 +607,11 @@ describe("hosted thread links", () => {
   it("copies the in-app link where there is no web origin to open the thread", () => {
     expect(formatHostedThreadLink(ref("e", "t1"), "Fix", null)).toBe("[Fix](t3-thread://v2/e/t1)");
     expect(formatHostedThreadLink(ref("e", "t1"), " ", null)).toBe("t3-thread://v2/e/t1");
+    // Ids an in-app link can't hold would fall back to upstream's hosted app: copy the label alone.
+    expect(formatHostedThreadLink(ref("e/1", "t1"), "Fix", null)).toBe("Fix");
+    expect(formatHostedThreadLink(ref("e/1", "t1"), "Fix", "https://host.example.test")).toBe(
+      "[Fix](https://host.example.test/threads/e%2F1/t1)",
+    );
   });
 
   it("titles hosted links in every Markdown form and writes them as v2 links", () => {

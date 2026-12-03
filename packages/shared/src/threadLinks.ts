@@ -275,7 +275,7 @@ export function guessThreadLinkRef(
 const UNSAFE_HREF = /[\s<>\\\p{Cc}]/u;
 
 /** The in-app link T3 Code reads: no web origin, so following it outside the app goes nowhere. */
-export function threadLinkHref({ environmentId, threadId }: ThreadLink): string {
+function threadLinkHref({ environmentId, threadId }: ThreadLink): string {
   if (environmentId === null) {
     return V1_PREFIX + (UNSAFE_HREF.test(threadId) ? encodeURIComponent(threadId) : threadId);
   }
@@ -301,16 +301,27 @@ export function formatThreadLink(ref: ThreadLink, label?: string): string {
 }
 
 /**
- * What a person copies out of T3 Code: a Markdown link that opens the thread through the web app at
- * `origin`, or, without one, the in-app link.
+ * The link a person copies for a thread: through the web app at `origin`, or, without one, the
+ * in-app link. Null when the ids don't fit an in-app link, whose fallback is upstream's hosted app.
+ */
+export function copyableThreadLink(ref: ScopedThreadRef, origin: string | null): string | null {
+  if (origin !== null) return hostedThreadLink(ref, origin);
+  const href = threadLinkHref(ref);
+  return href.startsWith(`${THREAD_LINK_PROTOCOL}:`) ? href : null;
+}
+
+/**
+ * What a person copies out of T3 Code: a Markdown link from `copyableThreadLink`, or the label
+ * alone where there is none.
  */
 export function formatHostedThreadLink(
   ref: ScopedThreadRef,
   label: string,
   origin: string | null,
 ): string {
-  const href = origin === null ? threadLinkHref(ref) : hostedThreadLink(ref, origin);
+  const href = copyableThreadLink(ref, origin);
   const cleaned = linkLabel(label);
+  if (href === null) return cleaned ?? "";
   return cleaned ? `[${cleaned}](${href})` : href;
 }
 

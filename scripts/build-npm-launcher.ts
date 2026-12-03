@@ -30,7 +30,10 @@ export class NpmLauncherCommandFailedError extends Schema.TaggedError<NpmLaunche
   }
 }
 
-/** engines requires import.meta.dirname and fetch. `t3code` is read back by npmReleaseDatabaseMigration. */
+/**
+ * engines requires import.meta.dirname and fetch. `t3code.databaseMigration` is for clients that
+ * read npm manifests; this fork's server looks releases up on GitHub and doesn't read it.
+ */
 export function npmLauncherPackageManifest(version: string, databaseMigration: number) {
   return {
     name: NPM_LAUNCHER_PACKAGE_NAME,

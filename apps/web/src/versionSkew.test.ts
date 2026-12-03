@@ -1,5 +1,8 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { CLI_INSTALL_SCRIPT_URL } from "@t3tools/shared/cliRelease";
+import {
+  CLI_INSTALL_POWERSHELL_SCRIPT_URL,
+  CLI_INSTALL_SCRIPT_URL,
+} from "@t3tools/shared/cliRelease";
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -29,6 +32,9 @@ describe("versionSkew", () => {
     );
     expect(manualServerUpdateCommand("0.0.45", { kind: "bunx" })).toBe(script);
     expect(manualServerUpdateCommand("0.0.45")).toBe(script);
+    expect(manualServerUpdateCommand("0.0.45", { kind: "npx" }, "windows")).toBe(
+      `$env:T3CODE_VERSION="0.0.45"; irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`,
+    );
     expect(
       manualServerUpdateCommand("0.0.45", {
         kind: "t3-launcher",
