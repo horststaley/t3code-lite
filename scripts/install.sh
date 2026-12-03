@@ -163,7 +163,7 @@ download() {
 case "$(uname -s)" in
   Darwin) platform="darwin" ;;
   Linux) platform="linux" ;;
-  *) fail "unsupported operating system $(uname -s); use the desktop app or npm" ;;
+  *) fail "unsupported operating system $(uname -s); use the desktop app or build from source" ;;
 esac
 case "$(uname -m)" in
   arm64 | aarch64) arch="arm64" ;;

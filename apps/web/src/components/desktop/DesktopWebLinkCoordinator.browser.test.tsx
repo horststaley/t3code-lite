@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   confirm: vi.fn(async (_message: string) => true),
   connectPairing: vi.fn(async (_input: { pairingUrl: string }) => ({ _tag: "Success" })),
   localEnvironmentDisabled: false,
+  remoteHttpBaseUrl: null as string | null,
 }));
 
 // One connected primary environment that can read pull requests. Its project list and
@@ -39,6 +40,23 @@ vi.mock(import("../../state/environments"), async (original) => ({
           connection: { phase: "connected" },
           serverConfig: {},
         }) as never,
+}));
+// A remote environment whose address is known once its connection is prepared.
+vi.mock(import("../../state/presentation"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    environmentSummaries: {
+      ...actual.environmentSummaries,
+      environmentIdsAtom: Atom.make(["remote" as EnvironmentId]),
+    },
+  };
+});
+vi.mock(import("../../state/session"), async (original) => ({
+  ...(await original()),
+  readPreparedConnection: (() =>
+    state.remoteHttpBaseUrl === null ? null : { httpBaseUrl: state.remoteHttpBaseUrl }) as never,
 }));
 vi.mock(import("../../localEnvironment"), () => ({
   isLocalEnvironmentDisabled: () => state.localEnvironmentDisabled,
@@ -147,6 +165,7 @@ function setup() {
   vi.clearAllMocks();
   state.confirm.mockResolvedValue(true);
   state.localEnvironmentDisabled = false;
+  state.remoteHttpBaseUrl = null;
   state.projects = [];
   state.routeParams = {};
   state.preview
@@ -200,6 +219,24 @@ it("holds a launch PR link until project discovery settles, then opens the PR vi
     await navigated;
   });
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith(pullRequestView);
+  expect(state.openScratchProject).not.toHaveBeenCalled();
+});
+
+it("holds a launch prompt link to an environment's own address until discovery, then drafts it", async () => {
+  setup();
+  await using _coordinator = await mount("https://vps.example.com/new?prompt=hi");
+  expect(state.navigate).not.toHaveBeenCalled();
+  expect(state.openScratchProject).not.toHaveBeenCalled();
+
+  state.remoteHttpBaseUrl = "https://vps.example.com/";
+  const navigated = new Promise<void>((resolve) => {
+    state.navigate.mockImplementationOnce(async () => resolve());
+  });
+  await act(async () => {
+    appAtomRegistry.set(discoverySettled, true);
+    await navigated;
+  });
+  expect(state.navigate).toHaveBeenCalledExactlyOnceWith({ href: "/new?prompt=hi" });
   expect(state.openScratchProject).not.toHaveBeenCalled();
 });
 

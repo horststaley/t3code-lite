@@ -253,12 +253,14 @@ export function DesktopWebLinkCoordinator() {
 
   const receiveLink = useEffectEvent((url: string) => {
     // A connected server publishes its config before its project snapshot, so a source control
-    // link delivered at launch would miss its project and fall through to the browser. Hold
-    // those links until discovery settles; an ordinary link never waits for it.
+    // link delivered at launch would miss its project and fall through to the browser. A prompt
+    // or thread link to an environment's own address likewise needs that environment known.
+    // Hold those links until discovery settles; an ordinary link never waits for it.
     const hold =
-      openPullRequestsInApp &&
-      (sourceControlClients.parseChangeRequestUrl(url) !== null ||
-        sourceControlClients.parseCommitUrl(url) !== null)
+      (openPullRequestsInApp &&
+        (sourceControlClients.parseChangeRequestUrl(url) !== null ||
+          sourceControlClients.parseCommitUrl(url) !== null)) ||
+      (promptLinkAppPath(url) === null && promptLinkAppPath(url, url) !== null)
         ? projectsSettled()
         : Promise.resolve();
     void hold.then(() => {
