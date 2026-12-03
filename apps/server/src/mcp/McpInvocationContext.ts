@@ -15,7 +15,11 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
-import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
+import {
+  copyableThreadLink,
+  formatThreadLink,
+  hostedThreadLink,
+} from "@t3tools/shared/threadLinks";
 
 const ALL_MCP_CAPABILITIES = [
   "preview",
@@ -182,9 +186,17 @@ export const threadLinkFor = (
 ): string => {
   const hostedAppUrl = scope.client?.hostedAppUrl;
   const ref = { environmentId: scope.environmentId, threadId };
-  return hostedAppUrl === undefined
-    ? formatThreadLink(ref, title)
-    : hostedThreadLink(ref, hostedAppUrl);
+  if (hostedAppUrl !== undefined) return hostedThreadLink(ref, hostedAppUrl);
+  // T3 Code reads an upstream-hosted link for ids an in-app link can't hold without a request;
+  // an outside client might follow it, so it gets the title instead (GEN-1).
+  if (
+    scope.client !== undefined &&
+    scope.client.linked !== true &&
+    !copyableThreadLink(ref, null)
+  ) {
+    return title?.trim() || threadId;
+  }
+  return formatThreadLink(ref, title);
 };
 
 export class McpInvocationContext extends Context.Service<

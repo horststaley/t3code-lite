@@ -125,8 +125,8 @@ export class ProviderRegistry extends Context.Service<
     }) => Effect.Effect<void>;
 
     /**
-     * For an opened model picker: refetch a model manifest older than a few
-     * minutes. When it changed, recheck latest CLI versions and probe providers.
+     * For an opened model picker: when the model manifest changed, recheck latest
+     * CLI versions and probe providers. The bundled-only manifest never does (GEN-1).
      */
     readonly refreshModelCatalog: Effect.Effect<void>;
 
@@ -819,7 +819,7 @@ export const layer = Layer.effect(
       Option.Option<{ readonly completion: RefreshAllCompletion; readonly generation: number }>
     >(Option.none());
 
-    // What the last full pass could see; a later manifest fetch does not reach providers by itself.
+    // What the last full pass could see; the bundled-only manifest never changes after it (GEN-1).
     const probedManifestUpdatedAt = yield* Ref.make(initialManifest.updatedAt);
 
     const refreshAll = Effect.fn("refreshAll")(function* () {
@@ -1455,7 +1455,7 @@ export const layer = Layer.effect(
 
     const refreshModelCatalog = Effect.fn("ProviderRegistry.refreshModelCatalog")(function* () {
       const { updatedAt } = yield* manifestService.refreshOnDemand;
-      // The first pass can be one that started before the fetch, so allow one more.
+      // The first pass can be one that started before the manifest was read, so allow one more.
       for (let pass = 0; pass < 2; pass++) {
         if ((yield* Ref.get(probedManifestUpdatedAt)) === updatedAt) return;
         // A new model usually ships with the CLI release that supports it.
