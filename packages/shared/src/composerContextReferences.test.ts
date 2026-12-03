@@ -746,6 +746,27 @@ describe("threadLinkContextReferences", () => {
     });
   });
 
+  it("reads thread links through the given web apps' origins without a record", () => {
+    const own = "[Login](http://[::1]:3773/threads/env-1/t%2E1)";
+    const origins = ["http://[::1]:3773"];
+    expect(threadLinkContextReferences(own, [], () => "Title", undefined, origins).text).toBe(
+      reference("env-1", "t.1", "Title"),
+    );
+    expect(
+      threadLinkContextReferences(
+        `\`${own}\` <http://[::1]:3773/threads/env-1/t%2E1>`,
+        [],
+        () => "Title",
+        undefined,
+        origins,
+      ).text,
+    ).toBe(`\`${own}\` ${reference("env-1", "t.1", "Title")}`);
+    expect(threadLinkContextReferences(own, [], () => "Title").text).toBe(own);
+    expect(threadLinkContextReferences(own, [], () => "Title", undefined, ["not a url"]).text).toBe(
+      own,
+    );
+  });
+
   it("keeps each pasted link pointed at its own machine when both imported threads share an ID", () => {
     const first = thread("env-1", "import:codex:session-1");
     const second = thread("env-2", first.threadId);

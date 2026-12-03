@@ -1438,9 +1438,10 @@ its destination; entries don't repeat that.
     none, so they hide Copy prompt link and the mobile thread link's Copy link. Copying a thread,
     whose main use is the composer chip, gives an in-app `t3-thread://` link there instead. Either
     link pastes back into a composer as the thread's chip, as the copy carries its record
-    (`threadLinkContextReferences`, `packages/shared/src/composerContextReferences.ts`). As the
-    default browser, the desktop app opens prompt and thread links to the address of any
-    environment it knows, as it does `app.t3.codes` links
+    (`threadLinkContextReferences`, `packages/shared/src/composerContextReferences.ts`); the web
+    app also reads links through its own origin without one, as a chip copied out of a message
+    gives. As the default browser, the desktop app opens prompt and thread links to the address of
+    any environment it knows, as it does `app.t3.codes` links
     (`apps/web/src/components/desktop/DesktopWebLinkCoordinator.tsx`).
   - Outside MCP clients get hosted thread links only when the server sets
     `T3CODE_HOSTED_APP_URL` (to any app, upstream's included), and otherwise `t3-thread://` links.

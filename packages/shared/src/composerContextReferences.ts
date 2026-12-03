@@ -104,6 +104,7 @@ export function threadContextRecord(ref: ScopedThreadRef, title: string): Thread
  * Turns pasted thread links into thread chip references. A record the copy carried names its
  * chip, else the thread's title here, read by key, or the link's own label. `accept` gives the
  * chip's id, or none to keep the link as written. A v1 link names no machine, so it stays a link.
+ * `origins` are web apps, such as the one pasted into, whose `/threads/` links read as threads.
  */
 export function threadLinkContextReferences(
   text: string,
@@ -111,6 +112,7 @@ export function threadLinkContextReferences(
   title: (ref: ScopedThreadRef) => string | undefined,
   accept: (record: ThreadContextRecord) => ComposerContextId | undefined = (record) =>
     record.contextId,
+  origins: ReadonlyArray<string> = [],
 ): { readonly text: string; readonly records: ReadonlyArray<ThreadContextRecord> } {
   const records = new Map<ComposerContextId, ThreadContextRecord>();
   const chip = (link: ThreadLink, label: string | undefined) => {
@@ -149,7 +151,7 @@ export function threadLinkContextReferences(
   const copiedThreads = copied.filter(
     (record): record is ThreadContextRecord => record.kind === "thread" && "threadId" in record,
   );
-  const rewritten = replaceThreadLinks(text, chip, copiedThreads);
+  const rewritten = replaceThreadLinks(text, chip, copiedThreads, origins);
   return { text: rewritten, records: [...records.values()] };
 }
 

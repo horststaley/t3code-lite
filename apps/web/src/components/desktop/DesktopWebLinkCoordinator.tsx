@@ -71,6 +71,16 @@ const promptLinkOrigins = (): string[] => [
 ];
 
 /**
+ * A link shaped like a prompt or thread link at an origin not yet known to be an environment's.
+ * A page such as `https://github.com/new` carries no prompt, so it is not held for discovery.
+ */
+const mayBeEnvironmentLink = (url: string): boolean => {
+  if (promptLinkAppPath(url) !== null || promptLinkAppPath(url, url) === null) return false;
+  const { pathname, searchParams } = new URL(url);
+  return pathname.startsWith("/threads/") || searchParams.has("prompt") || searchParams.has("pr");
+};
+
+/**
  * HTML files are served by this machine's environment, so only its threads can
  * take them.
  */
@@ -260,7 +270,7 @@ export function DesktopWebLinkCoordinator() {
       (openPullRequestsInApp &&
         (sourceControlClients.parseChangeRequestUrl(url) !== null ||
           sourceControlClients.parseCommitUrl(url) !== null)) ||
-      (promptLinkAppPath(url) === null && promptLinkAppPath(url, url) !== null)
+      mayBeEnvironmentLink(url)
         ? projectsSettled()
         : Promise.resolve();
     void hold.then(() => {

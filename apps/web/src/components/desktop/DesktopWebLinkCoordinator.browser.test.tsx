@@ -240,6 +240,13 @@ it("holds a launch prompt link to an environment's own address until discovery, 
   expect(state.openScratchProject).not.toHaveBeenCalled();
 });
 
+it("opens a page shaped like a prompt link but carrying none without waiting for discovery", async () => {
+  setup();
+  await using _coordinator = await mount("https://github.com/new");
+  await vi.waitFor(() => expect(state.openScratchProject).toHaveBeenCalled());
+  expect(state.navigate).not.toHaveBeenCalled();
+});
+
 const sha = "a".repeat(40);
 const commitUrl = `https://github.com/Effect-TS/effect/pull/9339/commits/${sha}`;
 const threadRef = scopeThreadRef(environmentId, ThreadId.make("thread"));
