@@ -160,6 +160,17 @@ describe("link round trips", () => {
     expect(promptLinkAppPath("t3code://app/index.html")).toBeNull();
   });
 
+  it("maps links from any of the given web apps' origins", () => {
+    const origins = ["https://app.t3.codes", "http://[::1]:3773/", "https://vps.example.com"];
+    expect(promptLinkAppPath("http://[::1]:3773/new?prompt=hi", origins)).toBe("/new?prompt=hi");
+    expect(promptLinkAppPath("https://vps.example.com/threads/env-1/thread-1", origins)).toBe(
+      "/env-1/thread-1",
+    );
+    expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi", origins)).toBe("/new?prompt=hi");
+    expect(promptLinkAppPath("https://vps.example.com:8443/new?prompt=hi", origins)).toBeNull();
+    expect(promptLinkAppPath("https://vps.example.com/new?prompt=hi", [])).toBeNull();
+  });
+
   it("maps links in browsers without URL.canParse, such as Safari before 17", () => {
     const canParse = URL.canParse;
     Reflect.deleteProperty(URL, "canParse");

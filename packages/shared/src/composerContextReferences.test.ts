@@ -26,7 +26,7 @@ import {
   toKindScopedComposerContextId,
 } from "./composerContextReferences.ts";
 import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
-import { hostedThreadLink } from "./threadLinks.ts";
+import { copyableThreadLink, hostedThreadLink } from "./threadLinks.ts";
 
 const ctx = (value: string) => value as ComposerContextId;
 
@@ -732,6 +732,12 @@ describe("threadLinkContextReferences", () => {
     );
     expect(pasted.records).toEqual([copied]);
     expect(threadLinkContextReferences(own, [], () => "Here").text).toBe(own);
+    // A web app reached on an IPv6 address copies its bracketed host.
+    const ipv6 = copyableThreadLink(thread("env-1", "t.1"), "http://[::1]:3773");
+    expect(ipv6).toBe("http://[::1]:3773/threads/env-1/t%2E1");
+    expect(threadLinkContextReferences(`${ipv6}.`, [copied], () => undefined).text).toBe(
+      `${reference("env-1", "t.1", "Copied title")}.`,
+    );
     // Code and another link's label stay as written.
     const literal = `\`${own}\` [see ${own}](https://example.test)\n\n\`\`\`\n${own}\n\`\`\``;
     expect(threadLinkContextReferences(literal, [copied], () => undefined)).toEqual({

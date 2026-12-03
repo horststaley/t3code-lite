@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
@@ -32,7 +33,9 @@ import { resolveThreadRouteTarget } from "../../threadRoutes";
 import { assetEnvironment } from "../../state/assets";
 import { readProject, readThreadShell } from "../../state/entities";
 import { useEnvironmentHttpBaseUrl, usePrimaryEnvironment } from "../../state/environments";
+import { environmentSummaries } from "../../state/presentation";
 import { previewEnvironment } from "../../state/preview";
+import { readPreparedConnection } from "../../state/session";
 import { allReachableShellsLiveAtom } from "../../state/shell";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -55,6 +58,17 @@ const projectsSettled = (): Promise<void> =>
       Effect.asVoid,
     ),
   );
+
+/**
+ * The web apps whose prompt and thread links open in this app: upstream's hosted one, and each
+ * environment's own, which is where t3-lite's web app copies them from (GEN-1).
+ */
+const promptLinkOrigins = (): string[] => [
+  DEFAULT_HOSTED_APP_URL,
+  ...appAtomRegistry
+    .get(environmentSummaries.environmentIdsAtom)
+    .flatMap((environmentId) => readPreparedConnection(environmentId)?.httpBaseUrl ?? []),
+];
 
 /**
  * HTML files are served by this machine's environment, so only its threads can
@@ -210,7 +224,7 @@ export function DesktopWebLinkCoordinator() {
       await pairFromLink(pairingUrl);
       return;
     }
-    const appPath = promptLinkAppPath(url);
+    const appPath = promptLinkAppPath(url, promptLinkOrigins());
     if (appPath !== null) {
       await router.navigate({ href: appPath });
       return;

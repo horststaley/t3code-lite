@@ -500,6 +500,7 @@ describe("t3 pair", () => {
           if (Exit.isFailure(exit)) {
             const message = String(Cause.squash(exit.cause));
             assert.include(message, "the matching CLI, t3 0.0.45");
+            assert.include(message, `| T3CODE_VERSION=0.0.45 sh`);
             assert.include(message, `\`t3 pair --base-dir ${baseDir}\``);
           }
         }),

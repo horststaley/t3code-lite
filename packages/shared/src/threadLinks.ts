@@ -190,7 +190,8 @@ export function hostedThreadLink(ref: ScopedThreadRef, origin: string): string {
 function copiedThreadLinks(ref: ScopedThreadRef): string {
   const path = `/threads/${hostedSegment(ref.environmentId)}/${hostedSegment(ref.threadId)}`;
   return [
-    String.raw`https?://[^\s/<>()[\]]+` + escapeRegExp(path),
+    // An IPv6 host is bracketed, as in http://[::1]:3773.
+    String.raw`https?://(?:\[[0-9A-Fa-f:.]+\](?::\d+)?|[^\s/<>()[\]]+)` + escapeRegExp(path),
     escapeRegExp(threadLinkHref(ref)),
   ].join("|");
 }

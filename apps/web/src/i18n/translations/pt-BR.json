@@ -15474,7 +15474,7 @@
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
   "a28418c4fb8f07c2": "segundos",
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
-  "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
+  "327c066e2aea02c4": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
   "c0885aae4883a1ae": "Consulta o estado de energia do host enquanto há clientes ativos.",
   "dd81334a29f184d5": "Monitor do host ocioso",

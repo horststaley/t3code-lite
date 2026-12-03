@@ -1438,14 +1438,18 @@ its destination; entries don't repeat that.
     none, so they hide Copy prompt link and the mobile thread link's Copy link. Copying a thread,
     whose main use is the composer chip, gives an in-app `t3-thread://` link there instead. Either
     link pastes back into a composer as the thread's chip, as the copy carries its record
-    (`threadLinkContextReferences`, `packages/shared/src/composerContextReferences.ts`).
+    (`threadLinkContextReferences`, `packages/shared/src/composerContextReferences.ts`). As the
+    default browser, the desktop app opens prompt and thread links to the address of any
+    environment it knows, as it does `app.t3.codes` links
+    (`apps/web/src/components/desktop/DesktopWebLinkCoordinator.tsx`).
   - Outside MCP clients get hosted thread links only when the server sets
     `T3CODE_HOSTED_APP_URL` (to any app, upstream's included), and otherwise `t3-thread://` links.
     Copy thread with no web origin copies the title where the ids don't fit a `t3-thread://` link.
   - The mobile app no longer claims `app.t3.codes` as an app-link domain
-    (`apps/mobile/app.config.ts`: iOS `applinks:` and Android's verified intent filter). Claiming it made iOS (through Apple's
-    CDN) and Android fetch upstream's association files on install, by themselves. The app still
-    reads `app.t3.codes` links pasted into it; tapping one elsewhere no longer opens it.
+    (`apps/mobile/app.config.ts`: iOS `applinks:` and Android's verified intent filter). Claiming
+    it made iOS (through Apple's CDN) and Android fetch upstream's association files on install,
+    by themselves. The app still reads `app.t3.codes` links pasted into it; tapping one elsewhere
+    no longer opens it.
   - The boot-failure page's issue link names the fork's tracker, and its triage command is `t3
     triage`.
 

@@ -238,7 +238,7 @@ const config: ExpoConfig = {
   scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
   runtimeVersion: {
-    // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
+    // Skip costly fingerprinting on dev launches; preview and production builds fingerprint their native projects.
     policy: runtimeVersionPolicy,
   },
   orientation: "portrait",

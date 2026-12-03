@@ -15249,7 +15249,7 @@
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
   "a28418c4fb8f07c2": "seconds",
   "ec045fc4902f8611": "Provider health interval",
-  "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
+  "327c066e2aea02c4": "Refresh provider availability, versions, and auth state.",
   "4105164e21ea3baf": "Host power monitor",
   "c0885aae4883a1ae": "Poll host power state while clients are active.",
   "dd81334a29f184d5": "Idle host monitor",
