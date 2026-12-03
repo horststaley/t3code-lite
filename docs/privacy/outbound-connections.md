@@ -1675,8 +1675,10 @@ its destination; entries don't repeat that.
   Done by #7 for the fork's own paths: the install scripts, the npm launcher's download and
   the commands the app shows (`apps/server/src/cli/install.ts`,
   `apps/web/src/components/InstallT3Commands.tsx`, the service preflight's reinstall hint) name
-  the fork's releases and its scripts on GitHub (`CLI_INSTALL_SCRIPT_URL`), not `t3.codes`; the app
-  no longer suggests `npx t3`: the `t3` package on npm is upstream's.
+  the fork's releases and its scripts on GitHub (`CLI_INSTALL_SCRIPT_URL`), not `t3.codes`. The
+  app and the CLI's hints no longer suggest `npx t3`, `pnpm dlx t3` or `bunx t3`, even when the
+  CLI itself runs under one (`apps/server/src/cli/invocation.ts`): the `t3` package on npm is
+  upstream's.
 
 ## Method
 

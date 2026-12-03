@@ -612,6 +612,17 @@ describe("hosted thread links", () => {
     expect(formatHostedThreadLink(ref("e/1", "t1"), "Fix", "https://host.example.test")).toBe(
       "[Fix](https://host.example.test/threads/e%2F1/t1)",
     );
+    // A parenthesis in an id would end the destination early; the angle-bracketed form reads back.
+    const copied = formatHostedThreadLink(ref("e", "mcp:launch:qa)"), "Fix", null);
+    expect(copied).toBe("[Fix](<t3-thread://v2/e/mcp:launch:qa)>)");
+    const read: Array<[string | null, string]> = [];
+    expect(
+      replaceThreadLinks(`${copied}.`, (link) => {
+        read.push([link.environmentId, link.threadId]);
+        return "chip";
+      }),
+    ).toBe("chip.");
+    expect(read).toEqual([["e", "mcp:launch:qa)"]]);
   });
 
   it("titles hosted links in every Markdown form and writes them as v2 links", () => {

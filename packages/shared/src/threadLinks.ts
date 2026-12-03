@@ -358,7 +358,9 @@ export function formatHostedThreadLink(
   const href = copyableThreadLink(ref, origin);
   const cleaned = linkLabel(label);
   if (href === null) return cleaned ?? "";
-  return cleaned ? `[${cleaned}](${href})` : href;
+  // An in-app link keeps ids as written, so a parenthesis would end the destination early.
+  const destination = /[()]/.test(href) ? `<${href}>` : href;
+  return cleaned ? `[${cleaned}](${destination})` : href;
 }
 
 export function hasThreadLinks(

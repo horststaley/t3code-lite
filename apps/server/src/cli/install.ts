@@ -23,12 +23,7 @@ import {
   recordPinnedRuntimeLauncher,
   writePosixLauncher,
 } from "../cloud/pinnedRuntime.ts";
-import {
-  detectCliRunner,
-  hostShellWord,
-  resolveCliCommand,
-  resolveEntryPath,
-} from "./invocation.ts";
+import { detectCliRunner, hostShellWord, resolveEntryPath } from "./invocation.ts";
 
 export class CliInstallError extends Schema.TaggedError<CliInstallError>()("CliInstallError", {
   reason: Schema.String,
@@ -363,7 +358,11 @@ export const offerCliInstall = Effect.fn("cli.install.offer")(function* <E, R, E
   if (declined.trim() === minor) return true;
   if (!(yield* input.foreground)) return true;
 
-  const installHint = `Run \`${yield* resolveCliCommand("install")}\` any time.`;
+  // A runner's `t3 install` would fetch npm's `t3`, upstream's package; the fork's script installs it.
+  const installScript = windows
+    ? `irm ${CLI_INSTALL_POWERSHELL_SCRIPT_URL} | iex`
+    : `curl -fsSL ${CLI_INSTALL_SCRIPT_URL} | sh`;
+  const installHint = `Run \`${installScript}\` any time.`;
   const saveDecline = fs.writeFileString(declinedFile, `${minor}\n`).pipe(Effect.ignore);
   const answer = yield* input.confirm.pipe(Effect.timeoutOption(PROMPT_TIMEOUT));
   if (Option.isNone(answer)) {
