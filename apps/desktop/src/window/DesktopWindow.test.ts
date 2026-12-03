@@ -1601,6 +1601,8 @@ describe("DesktopWindow", () => {
           assert.deepEqual(webPreferences.additionalArguments, expected);
           assert.isTrue(webPreferences.contextIsolation);
           assert.equal(webPreferences.zoomMode, "isolated");
+          // The test platform is macOS, whose own checker downloads nothing.
+          assert.isTrue(webPreferences.spellcheck);
           assert.equal(
             webPreferences.preload,
             "/repo/apps/desktop/dist-electron/preview-pick-preload.cjs",

@@ -3,7 +3,7 @@ import { T, useMessages } from "gt-react";
 import { LogInIcon, RotateCwIcon } from "lucide-react";
 import { useEffect } from "react";
 
-import { takePendingT3ConnectSignIn } from "../../cloud/connectStart";
+import { takePendingT3ConnectSignInFor } from "../../cloud/connectStart";
 import { hasCloudBuildConfig, hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerkLoadFailure";
@@ -79,7 +79,7 @@ function ConfiguredT3ConnectSidebarSignIn() {
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the sign-in the user asked for before the reload that loaded Clerk
   useEffect(() => {
-    if (isLoaded && takePendingT3ConnectSignIn() && !isSignedIn) openAuthPrompt();
+    if (isLoaded && takePendingT3ConnectSignInFor(isSignedIn)) openAuthPrompt();
   }, [isLoaded, isSignedIn, openAuthPrompt]);
 
   if (loadFailed) {

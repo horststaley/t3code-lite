@@ -31,6 +31,9 @@ function writeFlag(key: string, value: boolean): boolean {
 
 // Read once, so whether Clerk is mounted holds for the life of the page.
 const startedAtLoad = readFlag(STARTED_KEY);
+// In the page the user asked to sign in from, Clerk confirms no account before the sign-in, and a
+// browser sign-in redirects before Clerk reports the account; only a sign-out ends the start there.
+const signInRequestedAtLoad = readFlag(SIGN_IN_PENDING_KEY);
 
 export function isT3ConnectStarted(): boolean {
   return startedAtLoad;
@@ -49,14 +52,23 @@ export function startT3Connect(): boolean {
   return true;
 }
 
-/** Whether `startT3Connect` asked for a sign-in; reading it clears the request. */
-export function takePendingT3ConnectSignIn(): boolean {
+/**
+ * Takes `startT3Connect`'s sign-in request once Clerk has loaded, whether or not an account is
+ * signed in, so a stale request can't reopen the sign-in later: whether to open it now.
+ */
+export function takePendingT3ConnectSignInFor(signedIn: boolean): boolean {
   const pending = readFlag(SIGN_IN_PENDING_KEY);
   if (pending) writeFlag(SIGN_IN_PENDING_KEY, false);
-  return pending;
+  return pending && !signedIn;
 }
 
 /** Keeps Clerk loading at startup while an account is signed in, and only then. */
 export function rememberT3ConnectSignIn(signedIn: boolean): void {
+  if (!signedIn && signInRequestedAtLoad) return;
   writeFlag(STARTED_KEY, signedIn);
+}
+
+/** After a sign-out, Clerk stops loading at startup. */
+export function forgetT3ConnectSignIn(): void {
+  writeFlag(STARTED_KEY, false);
 }

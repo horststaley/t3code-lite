@@ -16,7 +16,7 @@ import { useEffect, type ReactNode } from "react";
 import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { rememberT3ConnectSignIn } from "./connectStart";
+import { forgetT3ConnectSignIn, rememberT3ConnectSignIn } from "./connectStart";
 import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
 export function deactivateManagedRelayAuthentication(): void {
@@ -66,6 +66,7 @@ const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
   },
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
+  onSignOutTransition: forgetT3ConnectSignIn,
   activate: ({ source, accountId }) => {
     rememberT3ConnectSignIn(true);
     activateManagedRelayAuthentication(accountId, clerkTokenReader(source));

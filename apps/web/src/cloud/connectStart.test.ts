@@ -30,23 +30,49 @@ describe("T3 Connect start", () => {
     const reload = stubWindow();
     const firstLoad = await load();
     expect(firstLoad.isT3ConnectStarted()).toBe(false);
-    expect(firstLoad.takePendingT3ConnectSignIn()).toBe(false);
+    expect(firstLoad.takePendingT3ConnectSignInFor(false)).toBe(false);
 
-    firstLoad.startT3Connect();
+    expect(firstLoad.startT3Connect()).toBe(true);
     expect(reload).toHaveBeenCalledOnce();
     expect(firstLoad.isT3ConnectStarted()).toBe(false);
 
     const started = await load();
     expect(started.isT3ConnectStarted()).toBe(true);
-    expect(started.takePendingT3ConnectSignIn()).toBe(true);
-    expect(started.takePendingT3ConnectSignIn()).toBe(false);
+    expect(started.takePendingT3ConnectSignInFor(false)).toBe(true);
+    expect(started.takePendingT3ConnectSignInFor(false)).toBe(false);
+    // Clerk confirms no account before the sign-in, and a browser sign-in redirects before Clerk
+    // reports the account: neither ends the start on this page.
+    started.rememberT3ConnectSignIn(false);
 
-    started.rememberT3ConnectSignIn(true);
+    const signedIn = await load();
+    expect(signedIn.isT3ConnectStarted()).toBe(true);
+    signedIn.rememberT3ConnectSignIn(true);
     expect((await load()).isT3ConnectStarted()).toBe(true);
 
-    started.rememberT3ConnectSignIn(false);
-    expect(started.isT3ConnectStarted()).toBe(true);
+    signedIn.forgetT3ConnectSignIn();
+    expect(signedIn.isT3ConnectStarted()).toBe(true);
     expect((await load()).isT3ConnectStarted()).toBe(false);
+  });
+
+  it("stops loading Clerk after a page that never signed in", async () => {
+    stubWindow();
+    (await load()).startT3Connect();
+    const cancelled = await load();
+    cancelled.takePendingT3ConnectSignInFor(false);
+    cancelled.rememberT3ConnectSignIn(false);
+
+    const later = await load();
+    expect(later.isT3ConnectStarted()).toBe(true);
+    later.rememberT3ConnectSignIn(false);
+    expect((await load()).isT3ConnectStarted()).toBe(false);
+  });
+
+  it("drops the sign-in request when Clerk restores a session, so a later sign-out opens nothing", async () => {
+    stubWindow();
+    (await load()).startT3Connect();
+    const restored = await load();
+    expect(restored.takePendingT3ConnectSignInFor(true)).toBe(false);
+    expect(restored.takePendingT3ConnectSignInFor(false)).toBe(false);
   });
 
   it("reports a start that storage can't keep, without reloading", async () => {

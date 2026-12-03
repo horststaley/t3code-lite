@@ -62,7 +62,8 @@ With no setting changed and no account signed in:
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
-  ([C2](#c2-clerk-loaded-at-startup)). The mobile app's performance metrics and crash reports
+  ([C2](#c2-clerk-loaded-at-startup)); #5 defers it, outside the hosted web app, to the first T3
+  Connect sign-in. The mobile app's performance metrics and crash reports
   need only the relay URL ([T6](#t6-mobile-performance-metrics-and-crash-reports)); #2 removed
   them.
 - **In builds that also carry the tracing tokens** (upstream's release builds inject them;
@@ -688,10 +689,13 @@ its destination; entries don't repeat that.
 - **Risk:** low: an account service contacted on every start by people who never use it.
 - **Recommendation:** remove under GEN-1: load Clerk only when the user starts a T3 Connect
   sign-in. Done by #5: the desktop app, mobile and the web app away from the hosted app load Clerk
-  only once the user chooses "Sign in to T3 Connect" (the settings sidebar on desktop and web,
-  adding a connection on mobile), and at later starts only while an account stays signed in there.
-  Signing out, or Clerk confirming no account, stops it for the next start. The hosted web app,
-  whose pages are mostly Connect's, still loads it at startup.
+  only once the user chooses to sign in to T3 Connect (the settings sidebar or the T3 Connect row
+  of Sharing & access on desktop and web, adding a connection on mobile), and at later starts only
+  while an account stays signed in there. Signing out stops it for the next start, as does Clerk
+  confirming no account at a later start, after a sign-in the user didn't finish. A session kept
+  from before this change, such as in an upstream T3 Code profile, comes back on the first sign-in
+  click without signing in again. The hosted web app, whose pages are mostly Connect's, still
+  loads it at startup.
 
 #### C3. Agent activity publishing and push notifications
 
@@ -1455,9 +1459,10 @@ its destination; entries don't repeat that.
 - **Risk:** low: it names only a dictionary language, but goes to Google without the user
   asking.
 - **Recommendation:** remove under GEN-1: bundle dictionaries or turn the download off. Done by
-  #5, which turns the built-in spellchecker off in the app window, its connecting splash and the
-  preview browser on Windows and Linux, so no dictionary is fetched; macOS keeps its own system checker. Bundling
-  dictionaries would bring spellchecking back there.
+  #5, which turns the built-in spellchecker off on Windows and Linux in the app window, its
+  connecting splash, the startup-recovery window and the preview browser, so no dictionary is
+  fetched; macOS keeps its own system checker. Bundling dictionaries would bring spellchecking back
+  there.
 
 #### O5. Google favicon service
 
