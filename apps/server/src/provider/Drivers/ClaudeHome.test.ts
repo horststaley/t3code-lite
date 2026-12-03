@@ -5,6 +5,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import { PROVIDER_UPDATE_CHECK_OPT_OUTS } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
@@ -121,12 +122,14 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         expect(
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, undefined, host),
         ).toEqual({
+          ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
           CLAUDE_CODE_ENTRYPOINT: "t3-code",
           KEEP: "1",
         });
         expect(
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, instance, host),
         ).toEqual({
+          ...PROVIDER_UPDATE_CHECK_OPT_OUTS,
           CLAUDE_CODE_ENTRYPOINT: "instance",
           CLAUDE_EFFORT: "low",
           KEEP: "1",

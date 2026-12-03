@@ -502,9 +502,11 @@ its destination; entries don't repeat that.
   server starts them, since T3 offers their updates itself: every provider CLI's environment
   (`packages/provider-core/src/server/instanceEnvironment.ts`) carries Claude Code's
   `DISABLE_AUTOUPDATER=1`, `OPENCODE_DISABLE_AUTOUPDATE=true`, Pi's `PI_SKIP_VERSION_CHECK=1` and
-  Kiro's `KIRO_NO_AUTO_UPDATE=1` (documented for Windows), unless the user set them. Codex's
+  Kiro's `KIRO_NO_AUTO_UPDATE=1` (documented for Windows), unless the user set them. A terminal
+  opened for a provider is the user's own shell and gets none of them. Codex's
   `check_for_update_on_startup` covers only its interactive TUI, not the `app-server` the server
-  runs. Muse already ran with `MUSE_NO_AUTO_UPDATE=1`; the Cursor SDK, Antigravity, fx and the ACP registry agents document no switch.
+  runs. Muse already ran with `MUSE_NO_AUTO_UPDATE=1`; the Cursor SDK, Antigravity, fx and the ACP
+  registry agents document no switch.
 
 #### U4. `t3` CLI release lookups and `t3 update`
 
@@ -1453,8 +1455,8 @@ its destination; entries don't repeat that.
 - **Risk:** low: it names only a dictionary language, but goes to Google without the user
   asking.
 - **Recommendation:** remove under GEN-1: bundle dictionaries or turn the download off. Done by
-  #5, which turns the built-in spellchecker off in the app window and the preview browser on
-  Windows and Linux, so no dictionary is fetched; macOS keeps its own system checker. Bundling
+  #5, which turns the built-in spellchecker off in the app window, its connecting splash and the
+  preview browser on Windows and Linux, so no dictionary is fetched; macOS keeps its own system checker. Bundling
   dictionaries would bring spellchecking back there.
 
 #### O5. Google favicon service

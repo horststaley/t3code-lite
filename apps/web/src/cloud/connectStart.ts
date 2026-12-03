@@ -36,10 +36,17 @@ export function isT3ConnectStarted(): boolean {
   return startedAtLoad;
 }
 
-/** Remembers the choice and reloads into a page with Clerk, which then opens its sign-in. */
-export function startT3Connect(): void {
-  if (!writeFlag(STARTED_KEY, true) || !writeFlag(SIGN_IN_PENDING_KEY, true)) return;
+/**
+ * Remembers the choice and reloads into a page with Clerk, which then opens its sign-in. False
+ * when storage can't keep the choice, so nothing reloads.
+ */
+export function startT3Connect(): boolean {
+  if (!writeFlag(STARTED_KEY, true) || !writeFlag(SIGN_IN_PENDING_KEY, true)) {
+    writeFlag(STARTED_KEY, false);
+    return false;
+  }
   window.location.reload();
+  return true;
 }
 
 /** Whether `startT3Connect` asked for a sign-in; reading it clears the request. */

@@ -3,18 +3,23 @@ import { T, useMessages } from "gt-react";
 import { LogInIcon, RotateCwIcon } from "lucide-react";
 import { useEffect } from "react";
 
-import { startT3Connect, takePendingT3ConnectSignIn } from "../../cloud/connectStart";
+import { takePendingT3ConnectSignIn } from "../../cloud/connectStart";
 import { hasCloudBuildConfig, hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerkLoadFailure";
 import { T3_CONNECT_ACCOUNT_PAGES } from "./T3ConnectAccountPages";
+import { useStartT3Connect } from "./useStartT3Connect";
 import { useT3ConnectAuthPrompt } from "./useT3ConnectAuthPrompt";
 
 export function T3ConnectSidebarSignIn() {
   if (hasCloudPublicConfig()) return <ConfiguredT3ConnectSidebarSignIn />;
   // Clerk isn't loaded until the user asks for it here.
-  if (hasCloudBuildConfig()) return <SignInButton onClick={startT3Connect} />;
+  if (hasCloudBuildConfig()) return <StartT3ConnectSidebarSignIn />;
   return null;
+}
+
+function StartT3ConnectSidebarSignIn() {
+  return <SignInButton onClick={useStartT3Connect()} />;
 }
 
 function SignInButton({ onClick }: { readonly onClick: () => void }) {
@@ -74,7 +79,7 @@ function ConfiguredT3ConnectSidebarSignIn() {
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the sign-in the user asked for before the reload that loaded Clerk
   useEffect(() => {
-    if (isLoaded && !isSignedIn && takePendingT3ConnectSignIn()) openAuthPrompt();
+    if (isLoaded && takePendingT3ConnectSignIn() && !isSignedIn) openAuthPrompt();
   }, [isLoaded, isSignedIn, openAuthPrompt]);
 
   if (loadFailed) {

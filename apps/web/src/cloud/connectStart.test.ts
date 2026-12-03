@@ -48,4 +48,16 @@ describe("T3 Connect start", () => {
     expect(started.isT3ConnectStarted()).toBe(true);
     expect((await load()).isT3ConnectStarted()).toBe(false);
   });
+
+  it("reports a start that storage can't keep, without reloading", async () => {
+    const reload = stubWindow();
+    window.localStorage.setItem = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    const page = await load();
+
+    expect(page.startT3Connect()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    expect((await load()).isT3ConnectStarted()).toBe(false);
+  });
 });

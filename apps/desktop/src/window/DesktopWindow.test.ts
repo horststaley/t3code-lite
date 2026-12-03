@@ -616,6 +616,40 @@ describe("DesktopWindow", () => {
       }),
   );
 
+  it.effect.each([
+    { platform: "darwin", spellcheck: true },
+    { platform: "linux", spellcheck: false },
+    { platform: "win32", spellcheck: false },
+  ] as const)(
+    "turns off the dictionary-downloading spellchecker on $platform: spellcheck $spellcheck",
+    ({ platform, spellcheck }) =>
+      Effect.gen(function* () {
+        const fakeWindow = makeFakeBrowserWindow();
+        const createdWindowOptions: Electron.BrowserWindowConstructorOptions[] = [];
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount: yield* Ref.make(0),
+          mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+          createdWindowOptions,
+          platform,
+          desktopSettings: {
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+            localEnvironmentEnabled: false,
+          },
+        });
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.createMainIfBackendReady;
+        }).pipe(Effect.provide(layer));
+
+        assert.equal(createdWindowOptions[0]?.webPreferences?.spellcheck, spellcheck);
+        assert.deepEqual(
+          vi.mocked(fakeWindow.window.webContents.session.setSpellCheckerEnabled).mock.calls,
+          spellcheck ? [] : [[false]],
+        );
+      }),
+  );
+
   it.effect.each(["before", "after"] as const)(
     "keeps a closed startup window closed until activation %s backend readiness",
     (activation) =>

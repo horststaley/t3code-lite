@@ -1856,7 +1856,11 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     return yield* new TerminalProviderInstanceNotFoundError({ providerInstanceId });
   }
 
-  let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
+  // The terminal is the user's own shell, and its base env is only the overrides layered over the
+  // server's env: a CLI the user starts there keeps its own update check unless configured.
+  let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {}, {
+    updateCheckOptOuts: false,
+  });
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
     if (Option.isSome(config)) {

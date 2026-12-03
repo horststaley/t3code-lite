@@ -101,6 +101,25 @@ describe("mergeProviderInstanceEnvironment", () => {
           { DISABLE_AUTOUPDATER: "0" },
         ),
       ).toMatchObject({ DISABLE_AUTOUPDATER: "0", PI_SKIP_VERSION_CHECK: "" });
+      // Windows reads names without regard to case: the user's own spelling is the only one.
+      const inheritedLowercase = (platform: NodeJS.Platform) =>
+        mergeProviderInstanceEnvironment(undefined, { disable_autoupdater: "0" }).pipe(
+          Effect.provideService(HostProcess.Platform, platform),
+        );
+      expect((yield* inheritedLowercase("win32")).DISABLE_AUTOUPDATER).toBeUndefined();
+      expect((yield* inheritedLowercase("linux")).DISABLE_AUTOUPDATER).toBe("1");
+    }),
+  );
+
+  it.effect("leaves the switches out of an env layered over the user's own", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* mergeProviderInstanceEnvironment(
+          [{ name: "CUSTOM_VALUE", value: "set", sensitive: false }],
+          {},
+          { updateCheckOptOuts: false },
+        ),
+      ).toEqual({ CUSTOM_VALUE: "set" });
     }),
   );
 

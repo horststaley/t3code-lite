@@ -66,6 +66,11 @@ class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyE
 const MACOS_WORKSPACE_TOPBAR_HEIGHT = 52;
 const MACOS_WINDOW_BUTTON_RADIUS = 7;
 
+// Off macOS, Chromium's checker downloads its dictionaries from Google's CDN; macOS uses its own.
+function spellcheckWithoutDownload(platform: NodeJS.Platform): boolean {
+  return platform === "darwin";
+}
+
 function parseMailtoAddress(rawUrl: string): Option.Option<string> {
   let url: URL;
   try {
@@ -508,6 +513,7 @@ export const make = Effect.gen(function* () {
         nodeIntegration: false,
         sandbox: true,
         webviewTag: true,
+        spellcheck: spellcheckWithoutDownload(environment.platform),
         // Guest fullscreen propagates to the embedder; both must opt out to keep it inside the webview.
         // The app's own fullscreen elements reach OS fullscreen through syncHtmlFullscreen.
         disableHtmlFullscreenWindowResize: true,
@@ -803,8 +809,9 @@ export const make = Effect.gen(function* () {
     window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) =>
       callback(permission !== "openExternal"),
     );
-    // Off macOS, Chromium's checker downloads its dictionaries from Google's CDN.
-    if (environment.platform !== "darwin") window.webContents.session.setSpellCheckerEnabled(false);
+    if (!spellcheckWithoutDownload(environment.platform)) {
+      window.webContents.session.setSpellCheckerEnabled(false);
+    }
     window.webContents.on("will-navigate", (event, url) => {
       if (
         isSameOriginRendererNavigation({
@@ -1164,8 +1171,13 @@ export const make = Effect.gen(function* () {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        // The splash has no text to check, and opens before the main window turns the checker off.
+        spellcheck: false,
       },
     });
+    if (!spellcheckWithoutDownload(environment.platform)) {
+      splash.webContents.session.setSpellCheckerEnabled(false);
+    }
     if (yield* Ref.get(desktopState.quitting)) {
       yield* electronWindow.destroyAll;
       return;
