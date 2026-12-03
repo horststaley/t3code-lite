@@ -1,0 +1,1622 @@
+# Outbound connections audit
+
+What t3code-lite sends to third parties, when, and where to. This audit describes `main` at
+commit `71f2b6a06f036abc794cb0bc51529a3f382a80c1`; every `path:line` below refers to that commit.
+It changes no code. Telemetry is removed under GEN-4, other risky calls under GEN-1, and GEN-3
+adds checks that keep them out.
+
+## Summary
+
+### What leaves the app by default
+
+With no setting changed and no account signed in:
+
+- **Product analytics** go from every server (CLI, background service, the desktop app's
+  backend) to `ingest.t3.codes` ([T1](#t1-server-product-analytics)). The host and its key are
+  hard-coded defaults, so a build of this fork reports to upstream's ingest too.
+- **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
+  the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
+- **The model manifest** is fetched from upstream's GitHub repository, hourly at most once a fetch
+  succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
+  run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
+  the model picker, and at once after a provider update or a provider refresh the user starts
+  ([U2](#u2-model-manifest)).
+- **Provider version checks** look up each installed, enabled provider CLI's latest version on npm
+  and the vendors' release endpoints, or through the package manager that installed it, and
+  Antigravity's or a managed Codex install's release when its settings are open, installed or not
+  ([U3](#u3-provider-version-checks)).
+- **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
+  and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
+  process then sends is the vendor's, except where T3 reads the catalog or limits itself: Cursor's
+  with the user's API key, and the model list of a Codex instance signed in with ChatGPT through
+  T3.
+- **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
+  and asks the forge for its current branch's pull request with whatever forge credentials it
+  holds ([C7](#c7-source-control-and-issue-trackers)).
+- **Where the environment already holds forge credentials** (for example `GH_TOKEN`,
+  `GITHUB_TOKEN`, or a `gh` or `glab` login), with no sign-in in the app: the background pull
+  request lookups for open projects and threads and the forge discovery probes clients run when
+  a thread opens ([C7](#c7-source-control-and-issue-trackers)), and the check whether the user
+  starred upstream's repository ([O6](#o6-github-star-check)).
+- **The forge CLIs installed on the machine are started by the server**, login or not: each
+  forge discovery run starts `gh`, `glab`, `az` and the other forge CLIs' version and sign-in
+  commands, the GitHub driver runs `gh config get` at server start, and the GitLab and Azure DevOps
+  drivers run `glab` and `az` for a project's pull requests, in the background too
+  ([C7](#c7-source-control-and-issue-trackers)). What those CLIs send by themselves is outside this
+  audit (see Limits).
+- **The mobile app checks Expo's update service** for an over-the-air update on every launch
+  and on each return after 15 minutes away, and installs what it finds
+  ([U6](#u6-mobile-over-the-air-updates)).
+- **The hostname of public links in Markdown the web client renders** (chat, Markdown file
+  previews, PR and issue bodies; known forge hosts and pull request autolinks excepted) goes to
+  Google's favicon service
+  ([O5](#o5-google-favicon-service)), and the clients load favicons and Markdown images straight
+  from the sites that serve them
+  ([O2](#o2-favicons-and-remote-images)).
+- **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name, from
+  the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)); the first
+  such render or server preview downloads Chrome for Testing from `storage.googleapis.com` with no
+  prompt ([C9](#c9-preview-browser)); and MCP apps load from the origins their MCP server declares
+  ([O8](#o8-mcp-app-frames)).
+- **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
+  source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
+  the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
+  ([C2](#c2-clerk-loaded-at-startup)). The mobile app's performance metrics and crash reports
+  need only the relay URL ([T6](#t6-mobile-performance-metrics-and-crash-reports)).
+- **In builds that also carry the tracing tokens** (upstream's release builds inject them;
+  `.env.example` has none): T3 Connect operations are traced to the relay operator's trace
+  collector ([T4](#t4-t3-connect-relay-tracing)), and the mobile app sends connection traces
+  ([T5](#t5-mobile-connection-traces)).
+- **In Android builds with a Google services file**, Firebase's auto-init may register an FCM token
+  with Google at app start, before any sign-in or link (Firebase SDK behaviour, not observed here;
+  [C3](#c3-agent-activity-publishing-and-push-notifications)).
+- **On Windows and Linux, the desktop app's spellchecker** fetches dictionaries from Google
+  ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
+
+### Telemetry (remove under GEN-4)
+
+- [T1](#t1-server-product-analytics) server product analytics, with the events in its table.
+- [T2](#t2-client-owner-and-device-ids) client owner and device IDs that clients hand the
+  server for T1.
+- [T3](#t3-agent-feedback-reports) agent feedback reports (off by default).
+- [T4](#t4-t3-connect-relay-tracing) T3 Connect relay tracing (server, CLI, web, desktop).
+- [T5](#t5-mobile-connection-traces) mobile connection traces.
+- [T6](#t6-mobile-performance-metrics-and-crash-reports) mobile performance metrics and crash
+  reports.
+- [T7](#t7-clerk-sdk-telemetry) Clerk SDK telemetry (development Clerk instances only).
+
+Removing T1–T7 does not touch reporting that dependencies carry themselves. Two cases were confirmed
+in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
+([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for a
+Cursor provider (see Limits). ML Kit's usage logging during Android voice input ([C8](#c8-speech))
+and in the Android pairing QR scanner (see Limits), and what the other provider CLIs and SDKs, and
+the forge CLIs and package managers the server starts, send by themselves (see Limits) were not
+audited.
+
+### User-requested (keep)
+
+Connections the user asked for: model providers they configured
+([C4](#c4-model-providers)), source control and issue trackers they signed in to
+([C7](#c7-source-control-and-issue-trackers)), T3 Connect when they link it
+([C1](#c1-t3-connect)), agent activity publishing, on by default when they link
+([C3](#c3-agent-activity-publishing-and-push-notifications)),
+OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
+webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
+downloads and lookups behind features they use (C5 to C12, C14, C15, C17, C18). Two update
+checks are kept too: the desktop app's, against the fork's own releases
+([U1](#u1-desktop-auto-update)), and the provider CLI version checks
+([U3](#u3-provider-version-checks)).
+
+### Meaningful risks
+
+1. **Analytics are on by default with no in-app switch, and a fork still reports to upstream.**
+   Opting out takes `T3CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK=1` or a managed policy.
+   Events carry a persistent install ID and, through `install.owner_observed`, unsalted SHA-256
+   hashes of the user's T3 Connect account ID and of each client device's random ID. The
+   receiver can link a person's installs and devices, and can match the Connect hash to the
+   account it hashes ([T1](#t1-server-product-analytics), [T2](#t2-client-owner-and-device-ids)).
+2. **Upstream controls content the fork's app trusts.** The model manifest comes from
+   upstream's `main` branch; through it upstream can block provider sessions, refuse provider
+   updates and pick the provider CLI version the app installs ([U2](#u2-model-manifest)).
+   `t3 triage` tells an agent with shell access to fetch a newer playbook from upstream's `main`
+   and follow it in place of the bundled one, and to file issues on upstream's repository
+   ([O3](#o3-triage-playbook-and-issue-filing)). Pairing links open upstream's hosted app, whose
+   code reads the environment's pairing credential from the link and pairs with it, and prompt
+   links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)).
+3. **Update paths point at upstream's releases.** `t3 update`, `t3 up`, `t3 service install`, server
+   updates started from a client on a background-service server (a desktop-served one updates
+   through its own feed, [U1](#u1-desktop-auto-update)), the release lookups in Settings and the
+   mobile app, the mobile app's over-the-air updates, the runtime the desktop app installs on an SSH
+   host, and the `t3` npm launcher and install scripts all resolve upstream's builds, so following
+   them would replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
+   [U4](#u4-t3-cli-release-lookups-and-t3-update), [U5](#u5-mobile-environment-update-check),
+   [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)).
+
+Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
+([C2](#c2-clerk-loaded-at-startup)); with agent activity publishing on (the linking default),
+project and thread titles and agent status go to the relay, and on to Apple or Google for registered
+phones ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns the hostnames of
+links in rendered Markdown (chat, file previews, PR and issue bodies)
+([O5](#o5-google-favicon-service)); the clients load favicons and Markdown images straight from
+third-party sites ([O2](#o2-favicons-and-remote-images)); whenever the server holds GitHub
+credentials (a sign-in, `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app asks GitHub whether
+the user starred upstream's repository ([O6](#o6-github-star-check)), and the server looks up each
+open project's and each thread's pull request in the background and probes each forge's sign-in when
+a client opens a thread or the source control views ([C7](#c7-source-control-and-issue-trackers));
+that discovery and the drivers also start whichever forge CLIs are installed (C7); provider status
+checks run in the background on whatever sign-in each installed CLI holds
+([C4](#c4-model-providers)); on Windows and Linux the desktop app's spellchecker fetches
+dictionaries from Google ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
+
+No exploitable security vulnerability turned up.
+
+## Entries
+
+Each entry gives: component; code; destination; trigger (and whether it is on by default); data
+sent; the user's control; category; risk; recommendation.
+
+Categories: telemetry, crash or error reporting, update check, user-requested service,
+install-time, other. Every HTTP request also reveals the user's IP address and a user agent to
+its destination; entries don't repeat that.
+
+### Telemetry
+
+#### T1. Server product analytics
+
+- **Component:** server (`apps/server`): CLI, background service, the desktop app's backend.
+- **Code:** `apps/server/src/telemetry/AnalyticsService.ts:70` (config: `T3CODE_TELEMETRY_KEY`
+  defaults to a hard-coded `phc_…` ingest key, `T3CODE_TELEMETRY_HOST` to
+  `https://ingest.t3.codes`), `:154` (enablement), `:242` (payload), `:275` (POST), `:408`
+  (flush every 10 s), `:412` (flush on shutdown); identity in
+  `apps/server/src/telemetry/Identify.ts:103` (random UUID in the state directory) and `:140`
+  (SHA-256 of it); layer wired in `apps/server/src/server.ts:890`.
+- **Destination:** `ingest.t3.codes` (`POST /batch/`), upstream's ingest, in a PostHog-style
+  batch format (`api_key`, `batch`, `distinct_id`, `$process_person_profile`).
+- **Trigger:** on by default. Events buffer in memory and flush every 10 seconds and at
+  shutdown. Off when `T3CODE_TELEMETRY_ENABLED=false`, when `DO_NOT_TRACK` is true, when a
+  managed policy denies `telemetry`, or (by default only) on a CI runner (`isCiEnvironment`,
+  `packages/shared/src/otelEnvironment.ts:339`). The desktop app drops events until it has read
+  the login shell's environment, so a shell-profile opt-out applies
+  (`AnalyticsService.ts:154`).
+- **Data sent:** on every event except `agent.feedback` (T3, which goes out alone with a per-event
+  ID and only the version and channel, `apps/server/src/telemetry/AnalyticsService.ts:247`),
+  `distinct_id` and `installId` (the hashed install ID), `platform`, `arch`, `serverOs`,
+  `serverArch`, a WSL distro family, `t3CodeVersion`, `telemetryChannel`, `clientType`,
+  `serverMode`, a UUID and a timestamp (`AnalyticsService.ts:242`). The events:
+
+  | Event                                  | Code                                                                                           | When                                                                                | Properties                                                                                                                                          |
+  | -------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `server.boot.heartbeat`                | `apps/server/src/serverRuntimeStartup.ts:174`                                                  | each server start (`:623`)                                                          | thread and project counts                                                                                                                           |
+  | `install.owner_observed`               | `AnalyticsService.ts:400`, from `serverRuntimeStartup.ts:178` and `apps/server/src/ws.ts:4034` | once per owner per observer (server or client) per process                          | `ownerSource` (`connect` or `device`), `ownerId` (a SHA-256 hash, see T2), `observedBy`                                                             |
+  | `client.thread.started`                | `ws.ts:2356`                                                                                   | a client starts a thread                                                            | client props (below), workspace strategy                                                                                                            |
+  | `client.turn.requested`                | `ws.ts:1524`, `ws.ts:2364`                                                                     | each message the user sends                                                         | client props                                                                                                                                        |
+  | `feature.used`                         | `ws.ts:1528`, `ws.ts:4049`, `apps/server/src/guest/GuestShareService.ts:390`, `:487`           | each tracked command or RPC (`apps/server/src/telemetry/FeatureUsage.ts:20`, `:56`) | feature name, an enum variant (such as the editor or git action), client surface                                                                    |
+  | `provider.turn.completed`              | `apps/server/src/telemetry/ProviderUsageAnalytics.ts:417`                                      | each provider turn                                                                  | driver, catalog model slug (`custom:<driver>` for unknown models), token counts, status, duration (`:174`)                                          |
+  | `provider.request.completed`           | `ProviderUsageAnalytics.ts:425`                                                                | each run settles                                                                    | the same, summed per request                                                                                                                        |
+  | `mcp.tool.invoked`                     | `apps/server/src/mcp/McpHttpServer.ts:1240`                                                    | each failed MCP tool call, and each handoff tool call                               | tool name, caller and target provider and model, outcome, depth, duration, handoff settings (`apps/server/src/telemetry/ProviderDimensions.ts:240`) |
+  | `mcp.delegated_task.finished`          | `apps/server/src/telemetry/DelegatedTaskAnalytics.ts:62`                                       | a delegated task finishes                                                           | status, caller and target provider and model, duration                                                                                              |
+  | `chatgpt.auth.*`, `chatgpt.transfer.*` | `apps/server/src/provider/CodexChatGptAuth.ts:125`, `:148`                                     | ChatGPT sign-in through T3                                                          | flow, outcome, duration, failure stage, account counts                                                                                              |
+  | `agent.feedback`                       | see T3                                                                                         |                                                                                     |                                                                                                                                                     |
+
+  Client props come from the WebSocket URL (`ws.ts:860`): surface, app version, OS, device
+  type, browser name, web deployment, connection method, and on mobile the OS major version and
+  device model. The code keeps prompts, paths and free text out of these events by design
+  (`docs/internals/08_product-analytics.md`); this audit found none in the properties above.
+
+- **User's control:** environment variables `T3CODE_TELEMETRY_ENABLED`, `DO_NOT_TRACK`,
+  `T3CODE_TELEMETRY_HOST`, `T3CODE_TELEMETRY_KEY`; a managed policy. No switch in Settings.
+- **Category:** telemetry.
+- **Risk:** meaningful. On by default, no in-app opt-out, upstream's ingest even in a fork's
+  build, and a persistent install ID that `install.owner_observed` links to accounts and
+  devices (T2).
+- **Recommendation:** remove under GEN-4, together with its call sites and the layer.
+
+#### T2. Client owner and device IDs
+
+- **Component:** `packages/client-runtime`, web, desktop renderer, mobile.
+- **Code:** `packages/client-runtime/src/authorization/remote.ts:55` (hashes the Connect
+  account ID and the device ID), `:65` (adds `clientOwner`, `clientDevice` and the client
+  props of T1 to the connection URL); web device ID in localStorage
+  `apps/web/src/connection/platform.ts:392`; mobile device ID
+  `apps/mobile/src/persistence/mobile-storage.ts:12`, `:194`,
+  `apps/mobile/src/connection/platform.ts:189`; the server reads them at
+  `apps/server/src/ws.ts:860`, `:908`.
+- **Destination:** the user's own environment server, which forwards them to `ingest.t3.codes`
+  in T1. Nothing goes from the client to a third party directly.
+- **Trigger:** each connection a client makes to an environment; on by default.
+- **Data sent:** `hashTelemetryId` (unsalted SHA-256,
+  `packages/shared/src/telemetryId.ts:8`) of the T3 Connect account ID when signed in, and of a
+  random device ID kept for the life of the browser profile or app install; the client props.
+- **User's control:** none on the client; T1's switches stop the forwarding.
+- **Category:** telemetry.
+- **Risk:** meaningful. Unsalted hashes of a stable account ID can be matched by whoever knows
+  the account IDs (the Connect operator), and the device ID ties installs to devices.
+- **Recommendation:** remove under GEN-4.
+
+#### T3. Agent feedback reports
+
+- **Component:** server.
+- **Code:** `apps/server/src/feedback/FeedbackStore.ts:92` (mode rule), `:225` (`deliver`,
+  recorded through T1 as `agent.feedback`); scrubbing in
+  `apps/server/src/feedback/scrubFeedback.ts`; setting default `off` at
+  `packages/contracts/src/settings.ts:1454`.
+- **Destination:** `ingest.t3.codes`, through T1, each report alone and without the install ID.
+- **Trigger:** off by default. In "When I ask" mode, a report the user approves; in "Auto", an
+  agent's report.
+- **Data sent:** kind, subject, provider and model, a tool failure code; for a report the user
+  approved, the agent's expected, actual and workaround text and a text-free outline of the last
+  turns (roles, message lengths, tool names, outcomes, durations,
+  `apps/server/src/feedback/FeedbackTrace.ts:66`), and the scrubbed message text only when the user
+  turns on "Include the conversation", which is off by default
+  (`apps/server/src/feedback/FeedbackStore.ts:357`,
+  `apps/web/src/components/chat/FeedbackRequestCard.tsx:90`,
+  `apps/mobile/src/features/threads/FeedbackRequestCard.tsx:88`); unprompted reports carry no
+  trace (`apps/server/src/feedback/FeedbackService.ts:155`).
+- **User's control:** the agent feedback setting (Off, When I ask, Auto), plus T1's switches.
+- **Category:** telemetry.
+- **Risk:** low. Opt-in and scrubbed; conversation text leaves only when the user includes it in
+  an approved report.
+- **Recommendation:** remove under GEN-4.
+
+#### T4. T3 Connect relay tracing
+
+- **Component:** server and CLI, web, desktop renderer.
+- **Code:** `apps/server/src/cloud/relayTracing.ts:21` (gate), `:30` (layer), wired at
+  `apps/server/src/server.ts:1457` and `apps/server/src/cli/connect.ts:551`; build-time URL,
+  dataset and token `apps/server/src/cloud/publicConfig.ts:68`, `:86`, injected by
+  `apps/server/vite.config.ts:162`; exporter `packages/shared/src/relayTracing.ts:166`; web
+  `apps/web/src/lib/runtime.ts:25`, `apps/web/src/cloud/publicConfig.ts:73`, `:82`,
+  `apps/web/vite.config.ts:40`; desktop gate `apps/desktop/src/ipc/methods/window.ts:103`.
+- **Destination:** the OTLP traces URL baked in at build time (`T3CODE_RELAY_CLIENT_OTLP_*`,
+  `VITE_RELAY_OTLP_*`): an Axiom dataset (the exporter sends `X-Axiom-Dataset`) belonging to
+  the relay's operator. Upstream's release workflow reads it from the production relay's stack.
+- **Trigger:** spans around T3 Connect operations (linking, the relay client, agent activity
+  publishing, webhook forwarding, managed relay calls in clients). On by default in builds that
+  carry the tracing config; such builds trace only while the user uses T3 Connect. Off with
+  `T3CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK`, `T3CODE_OTEL_SDK_DISABLED`,
+  `OTEL_SDK_DISABLED` (`packages/shared/src/otelEnvironment.ts:254`, `:349`), a managed policy,
+  or on CI; the hosted web
+  app traces unless its server says otherwise (`apps/web/src/cloud/publicConfig.ts:79`).
+- **Data sent:** span names, timings and status; service name, version and a per-process
+  instance ID; runtime attributes; client surface; span attributes, among them the environment
+  ID (`environment.id`, `connection.environment.id`), the relay client ID and scopes, connection
+  attempt and retry counts, and failure tags
+  (`packages/client-runtime/src/connection/supervisor.ts:628`,
+  `packages/client-runtime/src/connection/resolver.ts:290`,
+  `packages/client-runtime/src/relay/managedRelay.ts:634`, `:760`). Error messages, stacks,
+  request URLs and addresses, and span events are stripped
+  (`packages/shared/src/relayTracing.ts:73`, `:113`, `:120`).
+- **User's control:** the environment variables and managed policy above; a build without the
+  config has none.
+- **Category:** telemetry.
+- **Risk:** low. Scrubbed of content, and only around Connect, but on by default with no in-app
+  switch on desktop and web, and the stable environment ID ties traces together.
+- **Recommendation:** remove under GEN-4.
+
+#### T5. Mobile connection traces
+
+- **Component:** mobile.
+- **Code:** `apps/mobile/src/features/observability/tracing.ts:26`, `:35`;
+  `apps/mobile/src/features/observability/diagnosticsSetting.ts`;
+  `apps/mobile/app.config.ts:509`; switch in
+  `apps/mobile/src/features/observability/ConnectionTracesSwitch.tsx`.
+- **Destination:** `T3CODE_MOBILE_OTLP_TRACES_URL` (alias `EXPO_PUBLIC_OTLP_TRACES_URL`; within one
+  source the `T3CODE_MOBILE_*` name wins, and the process environment beats `.env.local`, which
+  beats `.env`, `scripts/lib/public-config.ts:124`, `:33`, `:157`), default
+  `https://api.axiom.co/v1/traces` (Axiom), with a dataset and token baked in at build time from
+  `T3CODE_MOBILE_OTLP_TRACES_DATASET` and `T3CODE_MOBILE_OTLP_TRACES_TOKEN` (aliases
+  `EXPO_PUBLIC_OTLP_TRACES_DATASET` and `EXPO_PUBLIC_OTLP_TRACES_TOKEN`, `:129`, `:134`).
+- **Trigger:** spans around T3 Connect and connection work. On by default when the build has a URL,
+  a dataset and a token (`apps/mobile/src/features/cloud/publicConfig.ts:89`;
+  `connectionTracesEnabled !== false`); a build without them sends nothing.
+- **Data sent:** as T4, with service `t3code-mobile`, app version, Expo session ID and release
+  channel.
+- **User's control:** the connection traces switch in the mobile app's diagnostics settings.
+- **Category:** telemetry.
+- **Risk:** low: content-free connection spans with an Expo session ID, and only around Connect.
+- **Recommendation:** remove under GEN-4.
+
+#### T6. Mobile performance metrics and crash reports
+
+- **Component:** mobile, through the `expo-observe@58.0.19` dependency.
+- **Code:** `apps/mobile/src/features/observability/observe.ts` (installs a global error
+  handler on import, reports unhandled promise rejections, turns dispatch on unless the crash
+  report preference is false); endpoint set at `apps/mobile/app.config.ts:24` and `:515`; the
+  relay accepts logs, metrics and traces (`packages/contracts/src/relay.ts:1309`) and forwards
+  them to Axiom in `infra/relay/src/mobileTelemetry/MobileTelemetry.ts`.
+- **Destination:** the relay's `/v1/mobile/observe` (`T3CODE_RELAY_URL`, upstream's
+  `relay.t3.codes` in release builds), which forwards to Axiom. Without a relay URL the
+  endpoint is `observe.invalid` and dispatch is off.
+- **Trigger:** every launch (cold and warm launch, bundle load and time-to-first-render
+  metrics, which `expo-observe` collects on its own), JavaScript errors, unhandled rejections
+  and native crashes; on by default in builds with a relay URL.
+- **Data sent:** what `expo-observe` collects (read in its package source: `ios/Event.swift`,
+  `ios/Observability.swift`): the launch metrics; error messages and stack traces; app ID,
+  version, EAS build ID and update details; device name, model and OS; language; a session ID;
+  and a persistent per-install EAS client ID on every export. Error messages can contain user
+  content.
+- **User's control:** the crash reports switch in the mobile app's settings, which turns all of
+  it off.
+- **Category:** telemetry (with crash or error reporting); removed with the rest under GEN-4.
+- **Risk:** low. On by default, and the install ID makes it a per-install record.
+- **Recommendation:** remove under GEN-4.
+
+#### T7. Clerk SDK telemetry
+
+- **Component:** the `@clerk/*` dependencies in web, desktop and mobile.
+- **Code:** `@clerk/shared@4.49.0`, `dist/_chunks/telemetry-*.mjs`: the collector posts to
+  `https://clerk-telemetry.com` (`/v1/event`, `/v1/logs`) only when the publishable key is a
+  development instance's; it is off for a production key (`pk_live_…`, as in `.env.example`).
+  The app never passes `telemetry: false`.
+- **Destination:** `clerk-telemetry.com` (Clerk).
+- **Trigger:** only in a build whose Clerk key is a development instance's, for example a fork
+  running its own test Clerk; off in upstream's release builds.
+- **Data sent:** SDK name and version, component and method usage events, the instance type,
+  the publishable key.
+- **User's control:** `CLERK_TELEMETRY_DISABLED` where the SDK reads `process.env`; none in the
+  app.
+- **Category:** telemetry.
+- **Risk:** low: only with a development Clerk key, and it sends SDK usage events, not user data.
+- **Recommendation:** remove under GEN-4 by passing `telemetry: false` to Clerk's providers.
+
+### Update checks
+
+#### U1. Desktop auto-update
+
+- **Component:** desktop, through `electron-updater`.
+- **Code:** `apps/desktop/src/updates/DesktopUpdates.ts:65`, `:66` (15 s delay, 4 h poll), `:1094`,
+  `:1109`, `:1349` (mirror from a managed policy), `:1372` (no automatic download);
+  `apps/desktop/src/electron/ElectronUpdater.ts`; feed baked into `app-update.yml` by
+  `scripts/build-desktop-artifact.ts:2731` from `T3CODE_DESKTOP_UPDATE_REPOSITORY` or
+  `GITHUB_REPOSITORY`; remote update requests from a client,
+  `apps/server/src/cloud/selfUpdate.ts:158`, `:185` to
+  `apps/server/src/desktopUpdate/DesktopAppUpdate.ts:154`, `:177`, run by
+  `apps/desktop/src/updates/DesktopRemoteUpdates.ts:284` (check), `:295` (download), `:512`
+  (install), `:231` (channel switch), listening from `apps/desktop/src/app/DesktopApp.ts:434`.
+- **Destination:** GitHub releases (`github.com`, `api.github.com`, release asset downloads) of
+  the repository the build was published from, so a fork's build checks the fork's releases.
+- **Trigger:** packaged builds, 15 seconds after start, then every 4 hours; on by default. Also, for
+  an environment the desktop app serves, a client's Update server or Update everything action, or
+  the mobile app's update action, from any paired device, has the desktop app check, download and
+  install through this feed, and may switch its update channel
+  (`apps/web/src/components/ServerUpdateAction.tsx:294`, `:339`;
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:137`, `:156`).
+- **Data sent:** the request for the release feed. The updater never downloads on its own
+  (`setAutoDownload(false)`); a download starts when the user, on the desktop or from a paired
+  client, chooses to update. Installing a `.deb` update runs `dpkg` or `apt`, falling back to
+  `apt-get install -f -y`, which can reach the distribution's package mirrors
+  (`apps/desktop/src/electron/ElectronUpdater.ts:98`).
+- **User's control:** `T3CODE_DISABLE_AUTO_UPDATE`; the update channel in Settings; a managed
+  policy's feed URL or channel block.
+- **Category:** update check.
+- **Risk:** low: a plain feed request to the fork's own releases, with no automatic download.
+- **Recommendation:** keep; confirm the fork's release builds set the fork's repository.
+
+#### U2. Model manifest
+
+- **Component:** server.
+- **Code:** `apps/server/src/provider/ModelManifest.ts:28` (URL), `:239` (refresh), `:254` (setting
+  gate), `:257` (fetch); refreshed by `apps/server/src/provider/Drivers/CodexDriver.ts:277`,
+  `apps/server/src/provider/Drivers/ClaudeDriver.ts:297`,
+  `apps/server/src/provider/Drivers/AntigravityDriver.ts:681` and
+  `apps/server/src/provider/ProviderRegistry.ts:697` (the hourly refresh on every provider snapshot
+  sync and at boot, called at `:726`, `:1138`), `:965`, `:1430`, `:1457`; compatibility policy
+  `apps/server/src/provider/providerCompatibility.ts`.
+- **Destination:** `raw.githubusercontent.com`, the file
+  `apps/server/src/provider/model-manifest.json` on upstream's (`pingdotgg/t3code`) `main`.
+- **Trigger:** provider status checks, at most hourly once a fetch is accepted (every 5 minutes when
+  a user opens the model list, `apps/web/src/components/chat/ProviderModelPicker.tsx:149`,
+  `apps/mobile/src/features/threads/ThreadSettingsSheet.tsx:1163`, `apps/server/src/ws.ts:2655`); a
+  failed, undecodable or older response is retried after 5 minutes
+  (`apps/server/src/provider/ModelManifest.ts:37`, `:249`, `:265`); at once, bypassing those limits,
+  after a provider update through T3 or a provider refresh the user starts (`forceRefresh`, `:285`);
+  on by default.
+- **Data sent:** a plain GET.
+- **User's control:** the provider update checks setting (`enableProviderUpdateChecks`,
+  default on, `packages/contracts/src/settings.ts:1457`).
+- **Category:** update check.
+- **Risk:** meaningful. Upstream's `main` changes, without a release, which models the fork's
+  app lists and its compatibility policy. A `broken` status stops the app opening provider
+  sessions (`apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts:85`), and the policy
+  refuses provider updates and names the version a targeted update installs
+  (`apps/server/src/provider/providerMaintenanceRunner.ts:508`).
+- **Recommendation:** remove under GEN-1: use the bundled manifest, or point at the fork's own.
+
+#### U3. Provider version checks
+
+- **Component:** server and provider packages.
+- **Code:** npm lookup `packages/provider-core/src/server/maintenanceResolver.ts:1506`, gated at
+  `:1610`, through `resolveLatestProviderVersion` (`:1543`) on each status check (cached an hour
+  when found, a minute when not, `packages/provider-core/src/server/ProviderLatestVersions.ts:12`,
+  `:13`); for a CLI installed through a package manager, the resolver runs that package manager in
+  the user's environment (`packages/provider-core/src/server/maintenanceResolver.ts:416`): `brew
+  info --json=v2` (`:1164`), `mise latest` (`:815`), `choco search` (`:926`), `pnpm outdated -g`
+  (`:491`), `npm outdated -g` (`:543`), `npm pack --dry-run` (`:654`), `bun outdated -g` (`:685`),
+  `npm view` (`:1332`). Per provider: `apps/server/src/provider/CodexInstallation.ts:39`
+  (`registry.npmjs.org/@openai/codex`), `apps/server/src/provider/Drivers/CodexDriver.ts:108`
+  (`releases.openai.com`), `apps/server/src/provider/Drivers/ClaudeMaintenance.ts:21`
+  (`downloads.claude.ai`), `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google
+  Cloud Run manifest service and `storage.googleapis.com`),
+  `packages/provider-fx/src/server/maintenance.ts:19` (`releases.fx.sh`),
+  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`). Install-state
+  subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
+  `apps/server/src/ws.ts:2872`) runs `checkForUpdate`: for a T3-managed Codex install,
+  `apps/server/src/provider/CodexInstallation.ts:355`, `:328` (npm's latest and the release's
+  checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`); for
+  Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud Run
+  manifest, hourly, with no installed check).
+- **Destination:** `registry.npmjs.org`, `github.com` and each vendor's release endpoint above;
+  for the package managers, whatever registries and services they use by themselves, which is
+  outside this audit (see Limits).
+- **Trigger:** provider status refresh for each provider that is enabled and installed; on by
+  default. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
+  in managed mode (settings or the Welcome page; managed mode is not the default), makes the server
+  look up the release at most hourly, installed or not
+  (`apps/web/src/components/settings/ProviderSetupSection.tsx:116`,
+  `apps/web/src/components/settings/CodexSetupSection.tsx:291`), unless provider update checks are
+  off.
+- **Data sent:** the package or channel name.
+- **User's control:** the provider update checks setting.
+- **Category:** update check.
+- **Risk:** low: version lookups that name only the package or channel.
+- **Recommendation:** keep.
+
+#### U4. `t3` CLI release lookups and `t3 update`
+
+- **Component:** server and CLI.
+- **Code:** `apps/server/src/cloud/npmRelease.ts:66` (and `npm view t3@<spec>` at `:90`), queried by
+  the update track dialog through `packages/client-runtime/src/state/server.ts:1706` (refreshed
+  every 5 minutes while open); `apps/server/src/cli/update.ts:121` and
+  `packages/shared/src/cliRelease.ts:6`, `:135` (`t3 update`);
+  `apps/server/src/cloud/pinnedRuntime.ts:153` (the pinned runtime the background service and server
+  self-update install); server self-update `apps/server/src/cloud/selfUpdate.ts:148` (release base
+  URL: a managed mirror or `T3CODE_RELEASE_BASE_URL`, else upstream's,
+  `packages/shared/src/cliRelease.ts:45`), `apps/server/src/cloud/selfUpdate.ts:217` (download),
+  reached, on a background-service server (a desktop-served one hands off to U1 at
+  `apps/server/src/cloud/selfUpdate.ts:185`), through `apps/server/src/ws.ts:2874`, `:2876` from
+  `apps/web/src/components/ServerUpdateAction.tsx:148`,
+  `apps/web/src/components/sidebar/useUpdateEverything.ts:213` and
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:156`, and from the
+  outdated-host update (`packages/client-runtime/src/connection/outdatedHostUpdate.ts:82`, offered
+  at `apps/web/src/components/ServerUpdateAction.tsx:430` from
+  `apps/web/src/components/settings/SavedEnvironmentRows.tsx:403` and at
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:220`); `t3 service
+  install` at `apps/server/src/cloud/bootService.ts:1320`, also reached from `t3 up` and `t3
+  connect` (`apps/server/src/cli/up.ts:396`, `:495`) and the deprecated `t3 service update`
+  (`apps/server/src/cli/service.ts:281`) through `reconcileService`
+  (`apps/server/src/cli/service.ts:111`, `:145`).
+- **Destination:** `registry.npmjs.org` (package `t3`, upstream's) and `api.github.com` /
+  `github.com` releases of `pingdotgg/t3code`.
+- **Trigger:** opening the update track dialog; running `t3 update`; a client's Update server or
+  Update everything action; `t3 service install`, `t3 up` or `t3 connect`, which download the
+  runtime only when this version's isn't already pinned
+  (`apps/server/src/cloud/pinnedRuntime.ts:525`). Not in the background.
+- **Data sent:** the version or channel. `t3 update` sends a GitHub token to `api.github.com`
+  when the user passes one, and otherwise `GH_TOKEN` or `GITHUB_TOKEN` from the environment if
+  set (`apps/server/src/cli/update.ts:85`).
+- **User's control:** these run only on those actions. `T3CODE_RELEASE_BASE_URL` repoints the
+  runtime download of `t3 update`, server self-update and `t3 service install` (with `t3 up` and
+  `t3 connect`) (`apps/server/src/cli/update.ts:576`, `apps/server/src/cloud/bootService.ts:828`),
+  though `t3 update` still looks up the version on upstream's GitHub
+  (`apps/server/src/cli/update.ts:472`); a managed policy mirror repoints `t3 update`'s lookup and
+  download (`apps/server/src/cli/update.ts:443`, `:473`) and the self-update download, but not the
+  service install's.
+- **Category:** update check.
+- **Risk:** meaningful for a fork: they install or offer upstream's builds in place of the
+  fork's.
+- **Recommendation:** remove under GEN-1, or point them at the fork's own releases.
+
+#### U5. Mobile environment update check
+
+- **Component:** mobile.
+- **Code:** `apps/mobile/src/features/settings/environment-maintenance.ts:59`, `:67`;
+  `apps/mobile/src/features/settings/environmentUpdateCheck.ts:45`.
+- **Destination:** GitHub releases of `pingdotgg/t3code` (release page, Atom feed,
+  `api.github.com`).
+- **Trigger:** opening an environment's update screen.
+- **Data sent:** the request; the environment's version decides which releases it reads.
+- **User's control:** runs only on that screen.
+- **Category:** update check.
+- **Risk:** meaningful for a fork: it offers upstream's versions, and accepting the offer makes a
+  background-service server install upstream's build through U4's self-update (a desktop-served
+  environment installs what its own feed offers, U1).
+- **Recommendation:** remove under GEN-1, or point it at the fork's releases.
+
+#### U6. Mobile over-the-air updates
+
+- **Component:** mobile, through `expo-updates`.
+- **Code:** `apps/mobile/app.config.ts:255` (`url: https://u.expo.dev/d763fcb8-…`, upstream's
+  EAS project, `checkAutomatically: "ON_LOAD"`); project ID again at `:514`, owner `pingdotgg`
+  at `:518`. The app's own update code: `apps/mobile/src/features/updates/app-updates.ts:499`
+  (`installAppUpdateChecks`), `:481` (recheck after 15 minutes away), `:228`
+  (`checkForUpdateAsync`), `:241` (`fetchUpdateAsync`), `:294`, `:375` (`reloadAsync`), `:431`
+  (install prompt after 30 minutes in the foreground), called at `apps/mobile/src/App.tsx:219`;
+  manual check in `apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx:74`.
+- **Destination:** `u.expo.dev` (Expo's update service), upstream's project.
+- **Trigger:** every launch, each return to the foreground after 15 minutes or more away, and
+  the About screen's check; on unless the build set `T3CODE_MOBILE_UPDATES_ENABLED=0`. The app
+  downloads an update and restarts into it during the session: at the next backgrounding, after
+  a prompt once it has waited 30 minutes in the foreground, or at once from the About screen.
+- **Data sent:** runtime version, platform, channel, the current update's ID and a per-install
+  client ID, in Expo's update protocol headers (from `expo-updates`' protocol, not observed
+  here).
+- **User's control:** none in the app.
+- **Category:** update check.
+- **Risk:** meaningful for a fork: a fork's build that keeps this config asks upstream's EAS
+  project for JavaScript updates, and would download and run one whose runtime version matches.
+- **Recommendation:** remove under GEN-1, or point it at the fork's own EAS project; either way
+  `app-updates.ts` as well as the config.
+
+#### U7. SSH host runtime download
+
+- **Component:** desktop, `packages/ssh`.
+- **Code:** `apps/desktop/src/ssh/DesktopSshEnvironment.ts:96` (asks for the desktop app's own
+  version, release base URL only from `T3CODE_RELEASE_BASE_URL`), `packages/ssh/src/tunnel.ts:1170`
+  (base URL from `cliReleaseDownloadBaseUrl`), `:551` (the remote script fetches `SHA256SUMS` and
+  the archive, then runs it); default base URL `packages/shared/src/cliRelease.ts:45`.
+- **Destination:** `github.com` release downloads of `pingdotgg/t3code`, fetched by the remote
+  host with `curl` or `wget`.
+- **Trigger:** the user adds or opens an SSH environment whose host has no matching `t3`
+  runtime.
+- **Data sent:** GETs for the checksum list and the archive, from the SSH host.
+- **User's control:** `T3CODE_RELEASE_BASE_URL` picks a mirror; installing `t3` on the host
+  first skips the download.
+- **Category:** update check (a runtime install).
+- **Risk:** meaningful for a fork: the SSH host runs upstream's build, checked only against a
+  checksum list from the same place.
+- **Recommendation:** remove under GEN-1, or point it at the fork's own releases.
+
+### User-requested services and other connections
+
+#### C1. T3 Connect
+
+- **Component:** server and CLI, web, desktop, mobile.
+- **Code:** `apps/server/src/cloud/CloudLink.ts`, `apps/server/src/cloud/CliTokenManager.ts`,
+  `apps/server/src/cloud/ManagedEndpointRuntime.ts`, `apps/server/src/cloud/publicConfig.ts:104`
+  (`T3CODE_RELAY_URL`), `:113`, `:118` (hosted app for approvals),
+  `packages/shared/src/relayClient.ts`, `packages/client-runtime/src/relay/managedRelay.ts`;
+  reachability `apps/server/src/cloud/ConnectReachability.ts:32` (Cloudflare tunnel edge hosts),
+  `:39` (`https://1.1.1.1/dns-query`); `cloudflared` download
+  `packages/shared/src/relayClient.ts:34` (`T3CODE_CLOUDFLARED_PATH`), `:103` (pinned release
+  URLs and SHA-256s), `:481` (download), `:602` (install), wired at
+  `apps/server/src/cli/connect.ts:548` and `apps/server/src/server.ts:358` (gated by the managed
+  policy at `:359`); configuration in `.env.example`.
+- **Destination:** the relay (`relay.t3.codes` in upstream's builds and `.env.example`), Clerk
+  (`clerk.t3.codes`), Cloudflare (managed tunnel via `cloudflared`, `*.argotunnel.com`, and
+  Cloudflare's DNS-over-HTTPS at `1.1.1.1`), `github.com` release downloads of
+  `cloudflare/cloudflared` when no suitable `cloudflared` is installed, the hosted app
+  (`app.t3.codes` or `nightly.app.t3.codes`); `t3.chat`, when the user links a T3 Chat account
+  to raise the tunnel cap (relay endpoints `packages/contracts/src/relay.ts:1139`, `:1144`,
+  `:1149`, started from `apps/web/src/components/clerk/useT3ChatLink.ts:37`; subscription link
+  `apps/web/src/components/cloud/TunnelUsage.tsx:16`); `sentry.io` (the pinned `cloudflared`'s
+  own crash reporting, see User's control).
+- **Trigger:** only after the user signs in to T3 Connect and links an environment; the
+  reachability check runs every 5 minutes while a managed tunnel is configured.
+- **Data sent:** account sign-in with Clerk, and on mobile with the identity provider the user
+  picks: Apple, or Google through its native SDK in builds with the Google client IDs, contacted
+  from the phone (`apps/mobile/src/features/settings/SettingsAuthRouteScreen.tsx:56`,
+  `apps/mobile/app.config.ts:395`, `:504`; SDK behaviour, not observed); environment ID, signing
+  keys, link and tunnel requests to the relay; the tunnel hostname to Cloudflare's DNS; client
+  traffic to the environment goes through the Cloudflare tunnel; webhook requests for scheduled
+  tasks go through the relay ([C17](#c17-scheduled-task-webhooks-through-the-relay)); an outside MCP
+  client's authorize request at the tunnel hostname is redirected to the hosted app's
+  `/approve-agent` with its whole OAuth query and the environment ID in the URL
+  (`apps/server/src/auth/mcpOAuthHttp.ts:29`, `:87`, `:93`, `:150`).
+- **User's control:** signing in and linking; `T3CODE_RELAY_URL` and the Clerk variables pick
+  the deployment; a build without them has no Connect; `T3CODE_CLOUDFLARED_PATH` uses an
+  installed `cloudflared`, whose download is otherwise checked against a SHA-256 pinned in the
+  source. `cloudflared` runs with `--no-autoupdate`
+  (`apps/server/src/cloud/ManagedEndpointRuntime.ts:797`), so it makes no update checks of its
+  own. It does carry its own crash reporting: in the pinned `cloudflared` 2026.10.4's source
+  (read, not run), `tunnel run` initialises Sentry with a `sentry.io` DSN
+  (`cmd/cloudflared/tunnel/cmd.go:50`, `:330`) and reports some recovered panics
+  (`stream/stream.go:124`); its Sentry address is hard-coded, and `cloudflared` has no setting to
+  turn it off. What a report carries was not
+  read, and nothing was observed; it is a dependency's crash reporting, low risk, and sits behind
+  a Connect link.
+- **Category:** user-requested service (with a dependency's crash reporting).
+- **Risk:** low. Note that `.env.example` points source builds at upstream's production relay
+  and Clerk.
+- **Recommendation:** keep; whether the fork runs its own relay is outside this audit. Keeping
+  `cloudflared` keeps its Sentry reports; only patching or replacing it would stop them.
+
+#### C2. Clerk loaded at startup
+
+- **Component:** web, desktop renderer, mobile.
+- **Code:** `apps/web/src/main.tsx:25` (imports the Clerk shell whenever the build has a Clerk
+  key and relay URL), `apps/web/src/components/clerk/BrowserManagedAuthShell.tsx`,
+  `apps/web/src/components/clerk/ElectronManagedAuthShell.tsx`; desktop CSP allows Clerk and
+  `challenges.cloudflare.com` (Turnstile) at `apps/desktop/src/electron/ElectronProtocol.ts:73`.
+  Mobile mounts `ClerkProvider` in `apps/mobile/src/features/cloud/CloudAuthProvider.tsx:28`
+  when it has cloud config.
+- **Destination:** `clerk.t3.codes`, Clerk's Frontend API for upstream's instance (decoded from
+  the publishable key); the browser build also loads Clerk's script from it.
+- **Trigger:** every start of a build with the Connect config, before the user signs in: the
+  desktop app and mobile always; a browser only for the hosted web app on the Clerk key's domain
+  over HTTPS, since a production key is skipped on other origins
+  (`apps/web/src/cloud/publicConfig.ts:97`).
+- **Data sent:** Clerk's environment and client requests, with Clerk's client cookie.
+- **User's control:** none, short of a build without the config.
+- **Category:** other.
+- **Risk:** low: an account service contacted on every start by people who never use it.
+- **Recommendation:** remove under GEN-1: load Clerk only when the user starts a T3 Connect
+  sign-in.
+
+#### C3. Agent activity publishing and push notifications
+
+- **Component:** server, mobile, relay.
+- **Code:** `apps/server/src/relay/AgentAwarenessRelay.ts:508` (reads the preference), `:563`
+  (posts; publishes when `PUBLISH_AGENT_ACTIVITY_SECRET` is `"true"`,
+  `apps/server/src/cloud/config.ts:43`); on by default when linking from the web
+  (`apps/web/src/components/cloud/ConnectOnboardingDialog.tsx:117`, toggle `:381`, applied
+  `:222`) and always when linking from the mobile app
+  (`apps/mobile/src/features/cloud/linkEnvironment.ts:241`); payload
+  `packages/contracts/src/relay.ts:119`; mobile registration
+  `apps/mobile/src/features/agent-awareness/remoteRegistration.ts:324`,
+  `apps/mobile/src/features/agent-awareness/registrationPayload.ts:11`; Android
+  `apps/mobile/modules/t3-agent-notifications/android/build.gradle:22` (Firebase Messaging, with
+  a Google services file only when the build provides one, `apps/mobile/app.config.ts:310`).
+- **Destination:** the relay, which delivers through Apple Push Notification service and
+  Firebase Cloud Messaging.
+- **Trigger:** the user links an environment to T3 Connect; publishing is the linking default,
+  and from then on the server posts each active thread's state to the relay whether or not a
+  phone has registered. Notification permission on a phone governs only whether the relay
+  delivers on to Apple or Google. In builds with a Google services file, Firebase's
+  auto-init may register an FCM token with Google at app start (Firebase SDK behaviour, not
+  observed here).
+- **Data sent:** device ID, label, platform and OS version, app version, push tokens and
+  preferences; for each active thread, project and thread titles, phase, headline and detail,
+  model name and a deep link.
+- **User's control:** the Publish agent activity toggle; notification permission and
+  preferences on the phone.
+- **Category:** user-requested service.
+- **Risk:** low: titles and status go to the relay by default once linked, and on through Apple
+  or Google for registered phones; it stays behind a Connect sign-in.
+- **Recommendation:** keep.
+
+#### C4. Model providers
+
+- **Component:** server and provider packages; the provider CLIs and SDKs it runs
+  (`@anthropic-ai/claude-agent-sdk`, `@cursor/sdk`, `@muse-code/sdk`, Codex, OpenCode, Pi, Kiro,
+  fx, ACP agents).
+- **Code:** `apps/server/src/provider/` and `packages/provider-*/`; direct calls include
+  `apps/server/src/provider/CodexChatGptModels.ts:39` (`api.openai.com/v1/models`),
+  `apps/server/src/provider/CodexChatGptAuth.ts:39` (`auth.openai.com`),
+  `apps/server/src/provider/claudeResetCredits.ts:15` (`api.anthropic.com`),
+  `packages/provider-cursor/src/server/apiKey.ts:7`,
+  `packages/provider-cursor/src/server/CursorSdkCatalog.ts:111`,
+  `packages/provider-cursor/src/server/usageLimits.ts`,
+  `packages/provider-opencode/src/server/usageLimits.ts`,
+  `packages/provider-opencode/src/server/versionProbe.ts` (probes the OpenCode server the user
+  configured, with its password),
+  `apps/server/src/textGeneration/textGeneratorDrivers.ts` (OpenAI-compatible generators).
+- **Destination:** the providers the user configured (OpenAI, Anthropic, Cursor, Google, xAI,
+  Meta and others, or a base URL the user gives).
+- **Trigger:** using a provider; for each installed, enabled provider, the status check starts
+  its CLI or SDK (for Claude, `apps/server/src/provider/Drivers/ClaudeDriver.ts:297` and
+  `apps/server/src/provider/ClaudeProvider.ts:479`) and refreshes its model list at server start,
+  on settings changes and user refreshes, and every 5 minutes by default
+  (`packages/contracts/src/settings.ts:1146`) while a client is in the foreground
+  (`packages/provider-core/src/server/managedProvider.ts:641`,
+  `apps/server/src/provider/ProviderHostLive.ts:58`,
+  `apps/server/src/background/BackgroundPolicy.ts:254`); rate limits are read by default on
+  each status check, through the provider's own process for Claude (the SDK's usage request,
+  `apps/server/src/provider/ClaudeProvider.ts:550`,
+  `apps/server/src/provider/Drivers/ClaudeDriver.ts:338`), Codex (its CLI,
+  `apps/server/src/provider/CodexProvider.ts:796`, `:972`) and OpenCode v2 (its server,
+  `packages/provider-opencode/src/server/driver.ts:581`), and for Cursor with the user's API key
+  or a `CURSOR_AUTH_TOKEN` from the server's environment, which goes to a custom endpoint if one
+  is set (`packages/provider-cursor/src/server/usageLimits.ts:65`, `:71`, `:76`); for a Codex
+  instance signed in with ChatGPT through T3, each status check also reads the model list from
+  `api.openai.com/v1/models` with the ChatGPT access token
+  (`apps/server/src/provider/Drivers/CodexManagedProvider.ts:73`, `:148`, `:224`,
+  `apps/server/src/provider/CodexChatGptModels.ts:39`); usage access
+  (`packages/contracts/src/providerInstance.ts:85`,
+  `packages/provider-core/src/server/usageLimits.ts:146`) gates only T3's own reads of a
+  provider's sign-in files: Claude's organization ID and reset credits
+  (`apps/server/src/provider/Drivers/ClaudeDriver.ts:225`, `:388`) and OpenCode's legacy Go-key
+  usage (`packages/provider-opencode/src/server/driver.ts:567`); title generation sends the first
+  message to the selected text generation model.
+- **Data sent:** prompts, conversation and file content the agent reads, and the user's
+  credentials for that provider.
+- **User's control:** which providers are enabled and configured; the health refresh interval;
+  each instance's usage access, for T3's own reads of the provider's sign-in files.
+- **Category:** user-requested service.
+- **Risk:** low: status checks run in the background for every installed, enabled CLI with no
+  setting changed, on whatever sign-in it holds (including a `CURSOR_AUTH_TOKEN` from the
+  environment). Each provider CLI's own telemetry is outside this audit; the bundled Cursor
+  SDK's analytics are noted under Limits.
+- **Recommendation:** keep.
+
+#### C5. Usage-limit sources and usage pricing
+
+- **Component:** server.
+- **Code:** `apps/server/src/usage/UsageLimitSources.ts:275`, `:287` (polls on the provider health
+  interval while a client is in the foreground), `apps/server/src/usage/cliproxyApi.ts:121`
+  (`cli-chat-proxy.grok.com`), `:230` (`chatgpt.com/backend-api/wham`), `:374`
+  (`api.anthropic.com/api/oauth/usage`); `apps/server/src/usage/UsageService.ts:77`, `:79`, `:313`
+  (LiteLLM price table); the Usage screen (`apps/server/src/ws.ts:3015`, from
+  `apps/web/src/state/usage.ts:70` and `apps/mobile/src/state/usage.ts:68`) reads Cursor's billed
+  usage history for instances with usage access allowed
+  (`apps/server/src/usage/UsageService.ts:388`,
+  `packages/provider-cursor/src/server/CursorUsageAccounts.ts:269`), exchanging the API key at
+  `packages/provider-cursor/src/server/apiKey.ts:15` and paging `DashboardService` at
+  `packages/provider-cursor/src/server/accountUsage.ts:128`, `:190`.
+- **Destination:** a CLIProxyAPI hub the user configures and the providers' usage endpoints with
+  that hub's accounts; `raw.githubusercontent.com` (`BerriAI/litellm`), falling back to
+  `api.github.com`; `api2.cursor.sh` for Cursor's usage history.
+- **Trigger:** usage-limit sources only when the user adds one (`usageLimitSources` setting);
+  the price table when a usage report is read (the Usage screen) and the saved copy is over a day
+  old (`apps/server/src/usage/UsageService.ts:306`, `:985`; no background timer), and sooner when
+  the user refreshes the Usage screen
+  (`packages/client-runtime/src/state/usage.ts:101`, `apps/server/src/ws.ts:3016`) or a usage
+  report meets a model the table doesn't list (`apps/server/src/usage/UsageService.ts:340`,
+  `:1094`), at least a minute apart (`:84`); opening the Usage screen, for
+  each Cursor instance with usage access allowed.
+- **Data sent:** the hub's account tokens to their providers; a plain GET for the price table;
+  the Cursor API key, in exchange for a token that pages the account's billed usage events and
+  team membership.
+- **User's control:** the usage-limit sources setting; opening usage reports.
+- **Category:** user-requested service.
+- **Risk:** low: only usage-limit sources the user adds, and the Usage screen they open, send
+  account tokens; the price table is a plain GET.
+- **Recommendation:** keep.
+
+#### C6. ACP agent registry
+
+- **Component:** `packages/provider-acp-registry`, web, mobile.
+- **Code:** `packages/provider-acp-registry/src/server/AcpRegistrySupport.ts:53`, `:1023`;
+  refreshed at `packages/provider-acp-registry/src/server/driver.ts:888`, `:1007` (index kept
+  15 minutes, `:78`; reached from each enabled provider's status refresh,
+  `packages/provider-core/src/server/managedProvider.ts:210`); agent icons
+  fetched by the clients at `apps/web/src/components/settings/AcpRegistryIcon.tsx:54`,
+  `apps/web/src/components/chat/ProviderInstanceIcon.tsx:84`,
+  `apps/mobile/src/components/ProviderIcon.tsx:42`, `:59`.
+- **Destination:** `cdn.agentclientprotocol.com`, then the download URLs the registry lists for
+  the chosen agent (npm, PyPI via `uvx`, or binaries).
+- **Trigger:** adding, probing or installing an agent from the ACP registry; rendering a
+  registry agent's icon in a client; while a registry agent is configured and enabled (none is
+  by default), each provider status check (every 5 minutes by default) re-fetches the registry
+  index once it is over 15 minutes old: at server start, on settings changes and user refreshes,
+  and on the 5-minute check only while a client is in the foreground (as in C4); the provider
+  update checks setting does not stop it.
+- **Data sent:** plain GETs.
+- **User's control:** removing or disabling registry agents.
+- **Category:** user-requested service.
+- **Risk:** low; the registry decides what is downloaded for the agent the user picks.
+- **Recommendation:** keep.
+
+#### C7. Source control and issue trackers
+
+- **Component:** `packages/source-control-*`, `packages/issue-tracker-*`, server.
+- **Code:** `packages/source-control-github/src/server/GitHubRest.ts`,
+  `packages/source-control-github/src/server/gitHubMediaFetch.ts`,
+  `packages/source-control-github/src/server/gitHubPullRequestEvents.ts`,
+  `packages/source-control-bitbucket/src/server/BitbucketApi.ts`,
+  `packages/source-control-gitcafe/src/server/GitCafeApi.ts`,
+  `packages/source-control-tanstack-source/src/server/TanStackSourceApi.ts`,
+  `packages/source-control-cursor-origin/src/server/OriginCli.ts:31`,
+  `packages/source-control-forgejo/src/server/ForgejoCli.ts`, GitLab and Azure DevOps through their
+  CLIs, `packages/issue-tracker-linear/src/server/LinearApi.ts:57`,
+  `packages/issue-tracker-jira/src/server/JiraApi.ts`. Automatic fetch:
+  `apps/server/src/vcs/VcsStatusBroadcaster.ts:873`, `:899`,
+  `apps/server/src/vcs/GitVcsDriverCore.ts:3059`, `:1898` (`git fetch`), interval from
+  `apps/server/src/vcs/VcsAutomaticFetchInterval.ts:21`, default
+  `packages/contracts/src/settings.ts:1145` (30 s) and
+  `packages/shared/src/backgroundActivitySettings.ts:26`, `:37`, `:48` (15 s, 30 s, off by profile).
+  Auto-pull: `apps/server/src/serverRuntimeStartup.ts:191` (`autoPullProjects`), `:224` (pull),
+  `:581` (at startup and on each fetch interval); default off
+  (`packages/contracts/src/settings.ts:1490`). Storage cleanup's hourly sweep
+  `apps/server/src/storageCleanup.ts:2349`, `:1810` (`git ls-remote`), `:1831` (fetch), `:1870`,
+  `:1893` (`branchPullRequest` for the on-merge rule); its worktree rules default off
+  (`packages/contracts/src/settings.ts:1399`–`:1405`; gate
+  `apps/server/src/storageCleanup.ts:128`).
+  Automatic pull request lookups: `apps/server/src/orchestration-v2/ThreadPullRequestService.ts:612`
+  (backfill at start), `:617` (every minute while a client is in the foreground,
+  `apps/server/src/background/BackgroundPolicy.ts:114`), `ThreadPullRequestService.ts:337`
+  (`git.branchPullRequest` for each unsettled thread, reaching `provider.listChangeRequests` at
+  `apps/server/src/git/GitManager.ts:2385`, `:2420`);
+  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970` (re-reads linked pull requests
+  every minute); current-branch lookup in each remote status refresh
+  `apps/server/src/git/GitManager.ts:1829`, `:1733` (`lookupStatusPr`), cached `:297` (60 s with an
+  open pull request), `:298` (5 minutes otherwise, closed and merged included, `:1678`), `:1746` (a
+  turn's refresh clears the "no pull request" result), refreshed after each run by
+  `apps/server/src/orchestration-v2/RunFinalizationService.ts:196` through
+  `apps/server/src/vcs/VcsStatusBroadcaster.ts:843`, `:856`; forge discovery
+  `apps/server/src/ws.ts:3002`, `apps/server/src/sourceControl/SourceControlDiscovery.ts:140`
+  (uncached: the 10 s cache at `:86` covers only the login-shell `PATH` re-read; the probes run on
+  every request), `apps/server/src/sourceControl/SourceControlProviderRegistry.ts:370`: `gh auth
+  status` (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `GET
+  api.github.com/user` with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN` (`:215`,
+  `:264`, `:277`), `glab auth status`
+  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`), `az --version`
+  and `az account show`
+  (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:50`, `:51`),
+  the Forgejo CLI's probes, Bitbucket's `probeAuth`
+  (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`), TanStack
+  Source's `src auth status` and `GET /api/v1/user` to `source.tanstack.com` (only with
+  `T3CODE_FEATURE_FLAGS=tanstack_source`, off by default, `packages/shared/src/FeatureFlags.ts:17`,
+  `apps/server/src/sourceControl/builtInDrivers.ts:32`) with a saved token or `SRC_TOKEN`
+  (`packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts:74`,
+  `:79`, `:169`;
+  `packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts:103`), Cursor
+  Origin's `origin auth status --json` and, when signed in, `/v1/origin/namespaces` on
+  `api.cursor.com`
+  (`packages/source-control-cursor-origin/src/server/OriginSourceControlProvider.ts:28`,
+  `packages/source-control-cursor-origin/src/server/OriginCli.ts:512`), and GitCafe's `cafe auth
+  status --json` with a saved token or `CAFE_TOKEN`
+  (`packages/source-control-gitcafe/src/server/GitCafeSourceControlProvider.ts:73`,
+  `packages/source-control-gitcafe/src/server/GitCafeCredentials.ts:99`); triggered on mobile for
+  the selected thread (`apps/mobile/src/state/use-selected-thread-git-state.ts:27`), the Add project
+  screen (`apps/mobile/src/features/projects/AddProjectScreen.tsx:623`) and the source control
+  settings screens
+  (`apps/mobile/src/features/settings/SettingsSourceControlDetailRouteScreens.tsx:93`,
+  `apps/mobile/src/features/settings/components/SourceControlProvidersSection.tsx:116`), and on web
+  by hovering or opening Source control settings
+  (`apps/web/src/components/settings/useSettingsSectionPrefetch.ts:26`,
+  `apps/web/src/components/settings/SourceControlSettings.tsx:469`), the command palette
+  (`apps/web/src/components/CommandPalette.tsx:797`) and the Git actions row of a thread's details
+  panel, which mounts the publish dialog's discovery query whether or not the dialog is open
+  (`apps/web/src/components/GitActionsControl.tsx:459`, `:1984`; visible by default,
+  `apps/web/src/components/chat/threadDetailsItems.ts:11`); thread settlement sweep
+  `apps/server/src/orchestration-v2/ThreadSettlementService.ts:966` (every minute, started at
+  `apps/server/src/server.ts:684`, no client check), reading the forge at
+  `ThreadSettlementService.ts:609`, `:633`, `:661`, `:676`; on by default through
+  `sidebarAutoSettleOnMerge` and `sidebarAutoSettleAfterDays`
+  (`packages/contracts/src/settings.ts:1568`, `:1527`), branches without a pull request paced by
+  `apps/server/src/orchestration-v2/noPullRequestRechecks.ts:1`, `:4`;
+  `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and closed
+  pull requests).
+- **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket, Azure
+  DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or whose
+  credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`, `GITHUB_TOKEN`,
+  `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` and the `gh` login
+  (`packages/source-control-github/src/server/GitHubCredentials.ts:139`, `:141`); GitLab goes
+  through `glab`'s login or `GITLAB_TOKEN`/`GITLAB_ACCESS_TOKEN`/`OAUTH_TOKEN`, probing every host
+  it has one for (`packages/source-control-gitlab/src/server/GitLabCli.ts:503`,
+  `packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`); TanStack Source
+  (when its flag is on), Cursor Origin and GitCafe use `SRC_TOKEN`, `CAFE_TOKEN` and the `src`,
+  `origin` and `cafe` logins; Bitbucket uses a saved token, `T3CODE_BITBUCKET_ACCESS_TOKEN`, or
+  `T3CODE_BITBUCKET_EMAIL` with `T3CODE_BITBUCKET_API_TOKEN`, against `api.bitbucket.org` or
+  `T3CODE_BITBUCKET_API_BASE_URL`
+  (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:44`, `:51`); Forgejo or Gitea and
+  Azure DevOps work only through `fj`, `gt` and `az` logins made outside the app
+  (`packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:153`,
+  `packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:51`); the
+  GitHub app sign-in exists only with the `github_app_client_id` feature flag and names upstream's
+  "T3 Code for GitHub" app (`packages/source-control-github/src/server/GitHubAppSignIn.ts:105`);
+  each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
+  clones; and, where `git-lfs` is installed, the Git LFS endpoint the remote or a committed
+  `.lfsconfig` names, for LFS objects on clones and worktree checkouts (the app sets no
+  `GIT_LFS_SKIP_SMUDGE`; it expects LFS downloads,
+  `apps/server/src/sourceControl/SourceControlRepositoryService.ts:391`; `.lfsconfig` handling per
+  git-lfs's documentation).
+- **Trigger:** the user's repository, pull request and issue actions; watched pull requests poll for
+  events; `git fetch` of the current branch's upstream every 30 seconds while a client has the
+  project open, on by default; with auto-pull on (off by default, globally or per project), each
+  auto-pull project's remote is fetched and pulled at startup and on each fetch interval, whether or
+  not a client has it open; while the server holds credentials for a project's forge, it looks up
+  the pull request for each unsettled thread's branch at startup and every minute while a client is
+  in the foreground, and re-reads linked pull requests of unsettled threads every minute, with or
+  without a client (`apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:970`); each remote
+  status refresh (on opening a project, on each fetch interval, and after each agent turn on a
+  thread's branch) also asks the forge for the current branch's pull request, so turning automatic
+  fetch off still leaves the lookup on opening and after turns. Caches cut the real rate: a branch
+  with no open pull request is asked at most every 5 minutes in the background, and again after each
+  agent turn on that branch (closed and merged results count as no open pull request); linked pull
+  requests idle for 30 minutes are read every 5, and merged ones or ones closed over a day ago not
+  at all. The thread settlement sweep reads the forge every minute with no client connected, for
+  threads it may settle (on by default through the auto-settle settings), checking branches that had
+  no pull request at most 4 per sweep, each at least 30 minutes apart. With a worktree cleanup rule
+  on (off by default), the hourly storage cleanup contacts each project's remote for worktrees not
+  already due for removal and, for the on-merge rule, asks the forge for the branch's pull request.
+  With the beta workflows setting on (off by default, `packages/contracts/src/settings.ts:1558`),
+  workflow files in the T3 home that trigger on opened issues or pull requests, or wait on a pull
+  request, have the server read the forge or tracker about once a minute from a 15-second sweep,
+  client connected or not (`apps/server/src/workflows/WorkflowEngine.ts:82`, `:87`, `:499`, `:603`,
+  `:885`, `:1327`). Forge discovery runs each installed forge CLI's version and auth status (`gh`,
+  `glab`, `az`, the Forgejo CLI `fj` or `gt`, `origin`, `cafe`, and `src` when TanStack Source's
+  flag is on; a `gt` on the `PATH` may be another program, such as Graphite's CLI, and is started
+  with `gt version` to tell them apart,
+  `packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:80`,
+  `packages/source-control-core/src/server/discovery.ts:343`; only a CLI on the `PATH` is started,
+  `packages/source-control-core/src/server/discovery.ts:327`), Cursor Origin's API check and, with
+  the flag, TanStack Source's, with a Bitbucket token saved or in `T3CODE_BITBUCKET_*`, `GET /user`
+  on Bitbucket's API (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:1056`), and,
+  with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN`, `GET api.github.com/user`, on
+  every request with no server-side cache: whenever the mobile app opens a thread, the Add project
+  screen or its source control settings, and on web when the user hovers or opens Source control
+  settings or the command palette's remote browser, and whenever a thread's details panel shows its
+  Git actions row (on by default), with the publish dialog open or not. Azure DevOps is always
+  registered (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source
+  is flagged, `apps/server/src/sourceControl/builtInDrivers.ts:26`), so wherever `az` is installed
+  each discovery run starts `az --version` and `az account show`, Azure login or Azure DevOps remote
+  or not; GitLab is registered the same way, so wherever `glab` is installed each run starts `glab
+  --version` and `glab auth status`, then `auth status --all` or `--hostname` when signed out
+  (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:146`, `:150`, `:153`).
+  The GitLab and Azure DevOps drivers run `glab` and `az` for a project's pull requests
+  (`packages/source-control-gitlab/src/server/GitLabCli.ts:559`,
+  `packages/source-control-azure-devops/src/server/AzureDevOpsCli.ts:572`), including the background
+  lookups and the settlement sweep with no client connected. Wherever `gh` is installed, the GitHub
+  driver runs `gh config get http_unix_socket` when the server builds its source control services at
+  start, login or not (`packages/source-control-github/src/server/GitHubHttpClient.ts:20`, wired at
+  `packages/source-control-github/src/server/driver.ts:28`), `gh auth status` on discovery
+  (`packages/source-control-github/src/server/GitHubSourceControlProvider.ts:205`) and `gh auth
+  token` for its credential (`packages/source-control-github/src/server/GitHubCredentials.ts:168`).
+  The app's git commands use the user's own git credential helper, which may be `gh auth
+  git-credential`, whenever the remote asks for credentials; the background fetch's environment
+  turns off prompts and leaves git's credential helper in place
+  (`apps/server/src/vcs/GitVcsDriverCore.ts:153`, `:1898`). What these CLIs send by themselves is
+  outside this audit (see Limits). On web, hovering a pull request or issue link in rendered
+  Markdown fetches it from the forge for a preview card
+  (`apps/web/src/components/ChatMarkdown.tsx:1576`,
+  `apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx:60`,
+  `apps/web/src/components/issue/IssueLinkPreview.tsx:31`). On web, a sidebar row or thread details
+  panel showing a thread with linked issues reads each issue from its tracker with the user's
+  credentials, at most once per 30 seconds per issue on the server; a link is made by the user or by
+  an agent's `link_issue` tool (`apps/web/src/components/sidebar/SidebarThreadRow.tsx:1283`,
+  `apps/web/src/components/chat/ThreadDetailsIssueRows.tsx:45`, `apps/web/src/state/issues.ts:46`,
+  `apps/server/src/ws.ts:2093`, `apps/server/src/issue/IssueService.ts:66`, `:640`,
+  `apps/server/src/mcp/toolkits/issues/tools.ts:351`). Creating a worktree for a thread or a pull
+  request in a repository with submodules runs `git submodule init` and `git submodule update --init
+  --recursive` by default, cloning every submodule from the URLs its `.gitmodules` names with the
+  user's git credentials (`apps/server/src/vcs/GitVcsDriverCore.ts:6896`, `:6943`, `:6997`, from
+  `apps/server/src/git/GitManager.ts:1094`, `:4243`; default `recursive` at
+  `packages/contracts/src/t3ProjectFile.ts:161`).
+- **Data sent:** the user's credentials and the repository, PR and issue data they act on; the
+  user's git credentials for the remote on each fetch that needs them.
+- **User's control:** signing in, watching, acting; the background activity profile or the
+  automatic git fetch interval; the auto-pull settings; the storage cleanup settings; the
+  auto-settle settings; the workflows setting and workflow files; the worktree submodules setting
+  or `t3.json`
+  (`apps/web/src/components/settings/ProjectDefaultsSettings.tsx:557`); uninstalling a forge CLI
+  stops the app starting it.
+- **Category:** user-requested service.
+- **Risk:** low: besides what the user asks for, the server talks to forges in the background with
+  credentials the user may never have given the app (`GH_TOKEN`, `GITHUB_TOKEN`, the enterprise and
+  GitLab tokens, `CAFE_TOKEN`, `SRC_TOKEN` when TanStack Source's flag is on, and the `gh`, `glab`,
+  `fj`, `gt`, `az`, `origin`, `cafe` and `src` logins), including a settlement sweep and linked pull
+  request re-reads every minute with no client connected; and it starts whichever forge CLIs are
+  installed on every discovery run, whether or not a project uses that forge.
+- **Recommendation:** keep.
+
+#### C8. Speech
+
+- **Component:** server, desktop (`native/apple-speech`), mobile (iOS and Android voice input).
+- **Code:** `apps/server/src/speech/CloudSpeech.ts:31`, `:32`, `:33`, `:35` (OpenRouter's
+  transcription model list);
+  `apps/server/src/speech/SpeechModelStore.ts:300`; `native/apple-speech/AppleSpeechEngine.swift`;
+  `apps/mobile/modules/t3-voice-transcription/android/build.gradle:21` (ML Kit GenAI speech
+  recognition) and
+  `apps/mobile/modules/t3-voice-transcription/android/src/main/java/expo/modules/t3voicetranscription/GoogleVoiceTranscriber.kt:77`
+  (model download).
+- **Destination:** `api.openai.com`, `api.x.ai` or `openrouter.ai` for cloud transcription;
+  `huggingface.co` for local model downloads; Google Play services for the ML Kit model on
+  Android; Apple, for the on-device speech model's assets on macOS and iOS
+  (`native/apple-speech/AppleSpeechEngine.swift:54`,
+  `apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift`). Transcription itself
+  runs on device with Apple's `SpeechAnalyzer`; ML Kit's own usage logging is Google's and not
+  audited here.
+- **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or uses
+  voice input on Android; opening OpenRouter's speech settings has the server fetch OpenRouter's
+  public transcription catalog, cached 10 minutes, with or without a saved key
+  (`apps/web/src/components/settings/CloudVoiceConfiguration.tsx:182`,
+  `apps/mobile/src/features/settings/CloudVoiceSection.tsx:197`,
+  `apps/server/src/speech/http.ts:121`, `apps/server/src/speech/CloudSpeech.ts:149`). With Clean up
+  transcripts on (web, off by default, kept in the browser's local storage;
+  `apps/web/src/components/settings/VoiceSettingsPanel.tsx:1829`,
+  `apps/web/src/speech/voiceConsent.ts:125`), each transcript is sent through the server to the
+  cleanup model, which follows the text generation model unless one is set
+  ([C4](#c4-model-providers); `apps/web/src/speech/voiceInputSession.ts:214`,
+  `apps/server/src/speech/http.ts:245`, `apps/server/src/speech/postProcessing.ts:44`,
+  `packages/shared/src/serverSettings.ts:166`), even when transcription ran on device.
+- **Data sent:** voice audio to the cloud provider; plain GETs for models; with transcript
+  cleanup on, the transcript and nearby draft text (never audio) to the cleanup model's provider.
+- **User's control:** the speech settings; the Clean up transcripts switch and the cleanup model.
+- **Category:** user-requested service.
+- **Risk:** none beyond the choice of provider.
+- **Recommendation:** keep.
+
+#### C9. Preview browser
+
+- **Component:** server, desktop, mobile, `packages/shared`.
+- **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`; address-bar search templates
+  `packages/shared/src/preview.ts:102`; `t3 browser setup` (`apps/server/src/cli/browser.ts:106`)
+  runs `apt-get update` and `apt-get install` (`:218`, `:225`, `:235`); page loads through the
+  server's headless browser (`apps/server/src/preview/ServerBrowser.ts:2472`) or the desktop
+  app's Electron session (`apps/desktop/src/preview/Manager.ts:2254`), opened by the user or by
+  an agent's `preview_open` and `preview_navigate` tools
+  (`apps/server/src/mcp/toolkits/preview/tools.ts:78`, `:105`); a new tab defaults to the user's
+  browser profile (`packages/contracts/src/previewAutomation.ts:20`); agents get the browser
+  tools unless agent browser access is off (`packages/contracts/src/settings.ts:1468`, per
+  project `:1487`, applied at `apps/server/src/orchestration-v2/ProviderSessionManager.ts:580`);
+  the mobile app's preview webview
+  (`apps/mobile/src/features/browser/LocalPreviewRouteScreen.tsx:108`, address bar `:65`,
+  `:101`), which sends only loopback through the environment's tunnel
+  (`apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt:150`,
+  `apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift:277`).
+- **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
+  picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
+  package mirrors, when the user runs `t3 browser setup`; any site the user or an agent opens.
+- **Trigger:** the first preview or HTML render (O7) that needs a headless browser when none is
+  installed (`apps/server/src/htmlRender/HtmlRender.ts:667`, through
+  `apps/server/src/preview/PreviewBrowser.ts:306`); a search typed in the preview browser's
+  address bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`.
+- **Data sent:** a plain GET (the archive is checked against a pinned SHA-256,
+  `apps/server/src/preview/PreviewBrowser.ts:231`); the search text to the chosen engine; page
+  requests from the server's or the desktop's IP, with the chosen profile's cookies and saved
+  sessions, or from the phone's IP in the mobile webview.
+- **User's control:** using previews, or an agent's HTML render or preview tools; the agent
+  browser access setting (global and per project, default on); the search engine setting; the
+  profile a tab uses.
+- **Category:** user-requested service.
+- **Risk:** low: an agent's page loads go out with the user's browser sessions by default.
+- **Recommendation:** keep.
+
+#### C10. Device hosts
+
+- **Component:** server.
+- **Code:** `apps/server/src/device/ExpoApi.ts:26`, `apps/server/src/device/EasDeviceHost.ts:846`,
+  `apps/server/src/device/SshDeviceHost.ts`, `apps/server/src/device/SimlockDeviceHost.ts`; device
+  tools installed with `npm install` (`apps/server/src/device/DeviceToolchain.ts:15`, `:17`,
+  `:104`, `:128`; versions in `apps/server/src/device/deviceToolVersions.json`; on SSH hosts
+  `apps/server/src/device/sshDeviceScript.ts:110`, `:123`).
+- **Destination:** `api.expo.dev` (EAS), or the user's own SSH and device hosts;
+  `registry.npmjs.org` for `agent-device@0.21.41` and `expo-device-hub@0.26.1`, locally or on
+  the SSH host. A hub set to WebRTC transport (T3 doesn't choose it for hubs it launches) would
+  use `expo-device-hub`'s default STUN servers, `stun.l.google.com`, for the hub and the viewing
+  client (`packages/client-runtime/src/device/stream.ts:946`).
+- **Trigger:** the user opens a device on that host (Devices, a Labs feature); the tools install
+  on first use of each version.
+- **Data sent:** the user's Expo credentials and device requests; package downloads.
+- **User's control:** using devices.
+- **Category:** user-requested service.
+- **Risk:** low. The installs run without `--ignore-scripts`; neither package has install scripts
+  of its own, but `expo-device-hub` depends on `sharp` and `node-datachannel`, whose install
+  scripts run and were not audited.
+- **Recommendation:** keep.
+
+#### C11. Open VSX theme search
+
+- **Component:** web.
+- **Code:** `apps/web/src/openVsxThemes.ts:15`, `:281`.
+- **Destination:** `open-vsx.org`.
+- **Trigger:** the user searches for or installs an editor theme.
+- **Data sent:** the search text and the extension name.
+- **User's control:** using theme search.
+- **Category:** user-requested service.
+- **Risk:** none: the user's own search for a theme.
+- **Recommendation:** keep.
+
+#### C12. Peers, remote environments, Tailscale and SSH
+
+- **Component:** server, clients, `packages/ssh`, `packages/tailscale`.
+- **Code:** `apps/server/src/peer/`, `packages/ssh/src/tunnel.ts`,
+  `packages/tailscale/src/tailscale.ts`.
+- **Destination:** the user's own machines and their Tailscale network. The runtime an SSH
+  host downloads when it has none is [U7](#u7-ssh-host-runtime-download).
+- **Trigger:** the user adds or uses them.
+- **Data sent:** the user's own sessions.
+- **User's control:** adding and removing them.
+- **Category:** user-requested service.
+- **Risk:** none: traffic stays on the user's own machines and network. `tailscale serve
+  --https` (`packages/tailscale/src/tailscale.ts:483`) needs HTTPS certificates, which by
+  Tailscale's documentation puts the machine and tailnet names in public certificate
+  transparency logs; that is Tailscale's behaviour, not observed here.
+- **Recommendation:** keep.
+
+#### C13. OTLP export to a user's collector
+
+- **Component:** server, desktop.
+- **Code:** `apps/server/src/observability/Observability.ts:59`, `:91`;
+  `apps/desktop/src/app/DesktopObservability.ts:360`;
+  `apps/desktop/src/app/DesktopConfig.ts:48`;
+  `apps/web/src/components/settings/TelemetryExportSettings.tsx`; the endpoint check
+  `apps/server/src/observability/OtlpEndpointCheck.ts:62`, routed at `apps/server/src/ws.ts:3018`.
+- **Destination:** OTLP endpoints the user sets (`T3CODE_OTLP_*`, `OTEL_EXPORTER_OTLP_*`, or
+  Settings); no default.
+- **Trigger:** off until the user sets an endpoint; opening Diagnostics settings in the web client
+  makes the server POST an empty export to each endpoint in use or saved
+  (`apps/web/src/components/settings/TelemetryExportSettings.tsx:130`, `:164`, mounted from
+  `apps/web/src/components/settings/DiagnosticsSettings.tsx:1383`), and the Test button does the
+  same for a typed URL (`TelemetryExportSettings.tsx:264`); saved headers go only when the URL is
+  the one the server is exporting to.
+- **Data sent:** the app's traces, metrics and logs, which can hold paths and other local
+  detail.
+- **User's control:** the endpoint settings and variables.
+- **Category:** user-requested service.
+- **Risk:** none: the destination is the user's.
+- **Recommendation:** keep.
+
+#### C14. Managed provider installs
+
+- **Component:** server.
+- **Code:** `apps/server/src/provider/CodexInstallation.ts:40`, `:82` (Codex packages from
+  GitHub); `apps/server/src/provider/AntigravityInstallation.ts` with
+  `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (Antigravity from Google); the
+  Update provider action (`apps/server/src/ws.ts:2820`,
+  `apps/server/src/provider/providerMaintenanceRunner.ts:414`) for other providers runs bun,
+  pnpm, yarn, npm, Homebrew, mise, Vite+ or Volta
+  (`packages/provider-core/src/server/maintenanceResolver.ts:1018`, `:1038`, `:1052`, `:1078`,
+  `:1161`, `:801`, `:995`, `:1063`) or the vendor's updater, such as
+  `opencode upgrade --method curl` (`packages/provider-opencode/src/server/driver.ts:134`); the
+  Welcome page's install action types the vendor's install script for Claude or Codex into a
+  terminal on the server (`apps/web/src/onboarding/providerReadiness.logic.ts:48`,
+  `apps/web/src/components/onboarding/WelcomePage.tsx:552`, `:1491`).
+- **Destination:** `github.com/openai/codex` release downloads; the Antigravity manifest service
+  and `storage.googleapis.com`; the package registries and vendor download hosts those
+  package managers and updaters use; `claude.ai` and `chatgpt.com` install scripts, and whatever
+  they download.
+- **Trigger:** the user installs or updates a provider through T3, or presses Enter on the
+  command the Welcome page types in; no provider updates on its own.
+- **Data sent:** plain GETs; what the package managers and updaters send by themselves is outside
+  this audit (see Limits).
+- **User's control:** installing through T3, or installing the CLI another way.
+- **Category:** user-requested service.
+- **Risk:** low: the Welcome page's install scripts are piped to a shell with no checksum,
+  though only after the user presses Enter; the other installs are plain downloads.
+- **Recommendation:** keep.
+
+#### C15. 1Password secret lookups
+
+- **Component:** `packages/secret-provider-onepassword`.
+- **Code:** `packages/secret-provider-onepassword/src/server/driver.ts:13` (runs the `op` CLI).
+- **Destination:** 1Password, through the user's `op` CLI and its sign-in.
+- **Trigger:** a setting or MCP server secret that references a 1Password item. The web client
+  offers secret references, and lets the user add a secret provider, only with
+  `T3CODE_FEATURE_FLAGS=secret_providers`, off by default (`packages/shared/src/FeatureFlags.ts:16`;
+  `apps/web/src/components/chat/SecretRequestCard.tsx:88`); the mobile app offers references from a
+  provider already in settings either way
+  (`apps/mobile/src/features/threads/SecretRequestCard.tsx:99`), and the server resolves a reference
+  already in settings either way.
+- **Data sent:** the item reference; 1Password returns the secret.
+- **User's control:** using 1Password references.
+- **Category:** user-requested service.
+- **Risk:** none: the user's own `op` CLI reads items the user references.
+- **Recommendation:** keep.
+
+#### C16. MCP event webhooks
+
+- **Component:** server, web.
+- **Code:** `apps/server/src/mcp/McpHttpServer.ts:1859` (only an outside client signed in through
+  MCP OAuth may subscribe), `:1872`, `:1911` (`McpServer.layerEventWebhooks`);
+  `apps/server/src/mcp/McpWebhookTransport.ts:98` (refuses non-public addresses at subscribe),
+  `:102` (and at connect), `:13`
+  (`T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS` admits private or plain `http:` hosts); events in
+  `apps/server/src/milestones/MilestoneEvents.ts:52` and
+  `packages/contracts/src/milestones.ts:32`, `:59`, `:113`, `:130`, `:142`; the "Use in another
+  app" dialog's links (`apps/web/src/components/mcp/mcpApps.ts:57`, `:69`).
+- **Destination:** the webhook URL an outside MCP client registers; public addresses only unless the
+  environment variable allows others; `poke.com` and `claude.ai`, which receive the environment's
+  MCP URL in the link the user opens from the "Use in another app" dialog, and xAI's Grok Bot app,
+  which receives it in the prompt text of a `grokbot://` app link
+  (`apps/web/src/components/mcp/mcpApps.ts:98`, opened at
+  `apps/web/src/components/mcp/UseInAnotherAppDialog.tsx:712`, `:714`; the desktop app falls back to
+  `x.ai/bot`, and the toast offers it on desktop and in a browser); the dialog's other buttons
+  (`chatgpt.com/plugins`, `muse.ai`, `app.instinct.com`, `mcpApps.ts:82`, `:124`, `:136`) open plain
+  pages that carry nothing, with the MCP URL, or a message containing it, copied to the clipboard
+  instead.
+- **Trigger:** an outside MCP client the user authorized subscribes to milestone events; nothing
+  is sent until one does; the user opens the Poke, Claude or Grok Bot link from the "Use in
+  another app" dialog.
+- **Data sent:** POSTs with project, thread and run IDs, an actor label (a guest's name for
+  guest requests, `apps/server/src/milestones/OrchestrationMilestones.ts:102`), outcomes,
+  approval and question kinds, guest share IDs, pull request keys with a free-text summary
+  (`pr.watch_wake`), and workflow names, run titles, question text, pause reasons and run-ended
+  details; the environment's MCP URL, in the Poke or Claude link or the Grok Bot prompt.
+- **User's control:** authorizing or revoking outside MCP clients; not using the "Use in another
+  app" dialog.
+- **Category:** user-requested service.
+- **Risk:** low: workflow titles and questions, PR summaries and guest names go to the client's
+  endpoint.
+- **Recommendation:** keep.
+
+#### C17. Scheduled-task webhooks through the relay
+
+- **Component:** server, relay.
+- **Code:** `apps/server/src/scheduledTasks/ScheduledTaskService.ts:125` (relay hook URL),
+  `:398` (`webhookEndpoint`), wired at `apps/server/src/server.ts:618`; relay route
+  `packages/contracts/src/relay.ts:1298`; receiving side
+  `apps/server/src/scheduledTasks/webhookRoute.ts:21` (1 MiB cap), `:97` (relay delivery proof),
+  `apps/server/src/scheduledTasks/RelayDeliveryProof.ts:19` (24-hour hold); wake call
+  `apps/server/src/relay/HeldHooksWaker.ts:17` (`relay.ts:1279`), wired at `server.ts:744`,
+  gated by `apps/server/src/cloud/config.ts:98`; hold toggle
+  `apps/web/src/components/settings/SavedEnvironmentRows.tsx:868`; relay side, for context,
+  `infra/relay/src/hooks/HookForwarder.ts:341`.
+- **Destination:** the relay (`relay.t3.codes` in upstream's builds), which forwards to the
+  environment.
+- **Trigger:** an outside service calls the webhook of a webhook-triggered scheduled task, or a
+  workflow hook (hook IDs starting `wf-`, `apps/server/src/scheduledTasks/webhookRoute.ts:106`,
+  `apps/server/src/workflows/Workflows.ts:23`; workflows are a beta, off by default), in an
+  environment linked to T3 Connect with a managed tunnel; with "Hold webhook requests while this
+  environment is offline" on (off by default), the server asks the relay for held requests on
+  each tunnel connect.
+- **Data sent:** the outside service's request (headers, body up to 1 MiB, the URL's token)
+  passes through the relay; with the hold setting on, the relay stores it for up to 24 hours.
+- **User's control:** the choice of a webhook trigger or workflow hook; the hold toggle.
+- **Category:** user-requested service.
+- **Risk:** low: webhook payloads pass through, and may be held by, the relay operator.
+- **Recommendation:** keep.
+
+#### C18. Codex feedback upload
+
+- **Component:** server, web, mobile, `packages/client-runtime`.
+- **Code:** `/feedback` parsed at `packages/client-runtime/src/state/threadFeedback.ts:25` (toast
+  at `:39`); sent from `apps/web/src/components/chat/useComposerSend.ts:906`, `:920` and
+  `apps/mobile/src/state/use-thread-composer-state.ts:796`, `:809`; handled at
+  `apps/server/src/ws.ts:2772`, `:2803`; `feedback/upload` with `classification: "bug"` and
+  `includeLogs: true` at `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:9721`.
+- **Destination:** OpenAI, through the Codex CLI and its sign-in.
+- **Trigger:** the user types `/feedback [reason]` in a Codex thread; there is no confirmation
+  step.
+- **Data sent:** the reason text, the Codex thread and Codex's logs; what Codex puts in the
+  upload is its behaviour and was not observed.
+- **User's control:** not typing `/feedback`.
+- **Category:** user-requested service (crash or error reporting).
+- **Risk:** low: the upload includes the thread and logs without a preview.
+- **Recommendation:** keep.
+
+#### O1. Hosted web app links
+
+- **Component:** server, web, mobile, desktop.
+- **Code:** `packages/shared/src/connectAuth.ts:10`, `apps/server/src/auth/McpOAuth.ts:624`,
+  `apps/desktop/src/app/DesktopStartupRecovery.ts:23`, `apps/web/src/branding.ts:33`, `:35`,
+  `apps/web/src/legalLinks.ts:1`; mobile legal pages
+  `apps/mobile/src/features/settings/lib/legal-document-url.ts:1`, rendered in a `WebView` at
+  `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx:100`;
+  mobile associated domains and verified app links for `clerk.t3.codes` and `app.t3.codes`
+  (`apps/mobile/app.config.ts:268`, `:324`; hosts at `:86`, `:122`); thread links with the
+  environment and thread IDs in the path (`packages/shared/src/threadLinks.ts:177`; the
+  `formatThreadLink` fallback at `:267`; mobile "Copy thread link" at
+  `apps/mobile/src/features/threads/ThreadFeed.tsx:3635`); pairing
+  links and QR codes for HTTPS endpoints, `/pair?host=<environment URL>&label=…#token=<pairing
+  credential>` (`apps/web/src/hostedPairing.ts:13`, `:71`, `:77`, `:84`,
+  `apps/web/src/components/settings/pairingUrls.ts:10`, chosen at
+  `apps/web/src/components/settings/ConnectionsSettings.logic.ts:443` and
+  `apps/web/src/components/settings/AuthorizedClientsSettings.tsx:178`, `:217`; the token in the
+  fragment, `packages/shared/src/remote.ts:169`, read by the hosted app's script at
+  `apps/web/src/components/auth/PairingRouteSurface.tsx:145`); prompt links,
+  `/new?prompt=<text>&repo=<owner/name>&provider=…&model=…`
+  (`packages/shared/src/promptLinks.ts:194`, `:201`, `:202`, `:204`, from
+  `apps/web/src/components/promptLinks/copyPromptLink.ts:41`,
+  `apps/web/src/components/chat/TimelineUserMessageRow.tsx:361`,
+  `apps/web/src/components/CommandPalette.tsx:1595` and
+  `apps/mobile/src/features/prompt-links/prompt-link-actions.ts:49`); the boot-failure page's
+  link to upstream's new-issue form with version and platform (`apps/web/src/lib/bootError.ts:5`,
+  `:353`).
+- **Destination:** `app.t3.codes` (or `VITE_HOSTED_APP_URL`) thread, pairing and prompt links,
+  `t3.codes` pages (download, mobile app, privacy policy and other legal pages), upstream's GitHub
+  releases page and new-issue form, upstream's app store pages
+  (`apps/web/src/components/settings/MobileAppSettingsRow.tsx:14`, `:20`) and upstream's GitHub docs
+  (`apps/web/src/components/settings/MultipleAccountsNote.tsx:10`,
+  `apps/web/src/components/workflows/WorkflowRunsView.tsx:78`,
+  `packages/contracts/src/environmentHttp.ts:531`), opened in the user's browser; the mobile app
+  loads its legal pages from `t3.codes` inside the app; at install, iOS and Android verify the app's
+  link domains against those hosts through Apple's and Google's services, and a signed macOS desktop
+  build with passkeys declares `webcredentials:` for the Clerk host
+  (`scripts/build-desktop-artifact.ts:1364`, `:1388`), which macOS verifies the same way (documented
+  platform behaviour, not observed here).
+- **Trigger:** someone follows a link, scans a pairing QR code or opens a legal page; ChatGPT
+  sign-in from the hosted app, whose return address the desktop app or the server's callback page
+  redirects to (`packages/shared/src/codexAuthHandoff.ts:97`,
+  `packages/shared/src/codexAuthCallback.ts:47`, `apps/desktop/src/app/DesktopClerk.ts:173`,
+  `apps/server/src/provider/CodexAuthCallbackPage.ts:17`, read at
+  `apps/web/src/providerAuthDelivery.ts:20`); app install for the link verification.
+- **Data sent:** nothing until followed; then a page load from upstream's site, carrying in the
+  URL the environment and thread IDs (thread links), the environment's URL and label (pairing
+  links; the pairing credential stays in the fragment but upstream-served script reads it and
+  pairs), the prompt text, repository, provider and model (prompt links), or the version and
+  platform (the boot-failure issue link), or, for ChatGPT sign-in started from the hosted app,
+  the return address: on `/settings` returns the machine, project, checkout, environment and
+  instance IDs in its query (a `/welcome` return keeps only `#agents:<environment ID>`,
+  `packages/shared/src/providerAuthReturnUrl.ts:20`); on the desktop app's redirect only, the
+  one-time OAuth callback in its fragment, which the hosted app's script reads and hands to the
+  environment; the server's callback page consumes the code itself and sends the return address
+  alone (`apps/server/src/provider/CodexChatGptAuth.ts:527`).
+- **User's control:** sharing and following links. The hosted app URL is set in these places:
+  `VITE_HOSTED_APP_URL` at build time, for web and desktop; `T3CODE_HOSTED_APP_URL` at run time
+  for the server (`apps/server/src/cloud/publicConfig.ts:113`, `:124`), which governs the CLI's
+  Connect sign-in page (`apps/server/src/cloud/CliTokenManager.ts:514`), thread links for outside
+  MCP clients (`apps/server/src/auth/McpOAuth.ts:622`,
+  `apps/server/src/mcp/McpInvocationContext.ts:186`) and the approval redirect
+  (`apps/server/src/auth/mcpOAuthHttp.ts:83`); and the constant `DEFAULT_HOSTED_APP_URL`
+  (`packages/shared/src/connectAuth.ts:10`, `apps/mobile/src/App.tsx:147`), which mobile prompt and
+  thread links and the `formatThreadLink` fallback always use; the literal in the ChatGPT
+  sign-in return check (`packages/shared/src/providerAuthReturnUrl.ts:10`); the nightly approval
+  default `NIGHTLY_HOSTED_APP_URL` (`apps/server/src/cloud/publicConfig.ts:118`); and the mobile
+  app-link domain `HOSTED_APP_HOST` (`apps/mobile/app.config.ts:122`). The mobile composer also
+  recognises pasted `https://app.t3.codes/threads/` links by a literal (recognition only, no
+  request:
+  `apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ComposerEditorModule.kt:14`,
+  `apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorModule.swift:9`).
+- **Category:** other.
+- **Risk:** meaningful for a fork: a fork's pairing credentials are handled by code upstream
+  serves, and prompt text and environment URLs land in upstream's request logs.
+- **Recommendation:** remove under GEN-1: point the hosted app URL in every place above
+  (`VITE_HOSTED_APP_URL`, `T3CODE_HOSTED_APP_URL`, `DEFAULT_HOSTED_APP_URL`, the literal in
+  `providerAuthReturnUrl.ts`, `NIGHTLY_HOSTED_APP_URL`, `HOSTED_APP_HOST` and the mobile composer's
+  thread-link literals), and with them the thread, pairing, prompt and sign-in return links, at the
+  fork's own hosted app, or pair without a hosted page.
+
+#### O2. Favicons and remote images
+
+- **Component:** web, desktop, mobile, `packages/shared`.
+- **Code:** `packages/shared/src/favicon.ts:3`, `:18`;
+  `apps/mobile/src/features/threads/ThreadMarkdownImage.tsx:54`;
+  `apps/web/src/components/ChatMarkdown.tsx:1674` (Markdown images in web);
+  `apps/web/src/components/chat/TimelineToolActivityIcon.tsx:91` (tool favicons, sent with
+  `referrerPolicy="no-referrer"` at `:207`), `:105` (provider-supplied logos); provider logos
+  from Claude MCP connectors' `icon_url`
+  (`apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts:4986`,
+  `packages/provider-core/src/server/mcpToolPresentation.ts:52`) and Codex app logos and page
+  favicons (`apps/server/src/provider/CodexToolPresentation.ts:114`, `:159`); mobile tool icons
+  `apps/mobile/src/features/threads/thread-work-log.tsx:1700`, `:1713`; PR and issue author
+  avatars `apps/web/src/components/pullRequest/pullRequestPresentation.tsx:487`,
+  `apps/mobile/src/features/pull-requests/PullRequestPresentation.tsx:59`, with URLs from the
+  forge and tracker APIs (for example
+  `packages/source-control-bitbucket/src/server/bitbucketPullRequestJson.ts:191`,
+  `packages/issue-tracker-jira/src/server/JiraIssueTracker.ts:105`).
+- **Destination:** sites the agent visited (`<origin>/favicon.ico`), `github.githubassets.com`,
+  hosts of images in Markdown (agent output, PR and issue bodies, Markdown files the user
+  previews), any logo or favicon URL the
+  provider names for its tools and connectors, and the avatar hosts the forge or tracker names
+  (such as `avatars.githubusercontent.com`, or Gravatar for some Jira and GitLab accounts).
+- **Trigger:** rendering tool activity or Markdown that names them; rendering a PR or issue list
+  or view.
+- **Data sent:** GETs from the client, with its IP address and referrer policy.
+- **User's control:** none.
+- **Category:** other.
+- **Risk:** low: third-party sites learn when a client renders their content.
+- **Recommendation:** keep.
+
+#### O3. Triage playbook and issue filing
+
+- **Component:** CLI (`t3 triage`) and server (in-app triage).
+- **Code:** `apps/server/src/triage/triagePrompt.ts:37` (fetch a newer playbook from upstream's
+  `main` and follow it), `:101` (search upstream's issues), `:138` (file an issue on upstream's
+  repository with the user's `gh`); `apps/server/src/cli/triage.ts:172`; in-app triage
+  (`apps/server/src/ws.ts:3020`) has the server fetch upstream's source with `git`
+  (`apps/server/src/triage/TriageService.ts:19`, `:100`).
+- **Destination:** `raw.githubusercontent.com` and `github.com` / `api.github.com`, upstream's
+  `pingdotgg/t3code`.
+- **Trigger:** the user runs `t3 triage` or starts triage in the app; the agent asks before
+  filing.
+- **Data sent:** the issue text the user approves, which describes their machine and problem.
+- **User's control:** running triage; approving the issue.
+- **Category:** other.
+- **Risk:** meaningful: upstream's `main` can change the instructions an agent with shell access
+  follows on the user's machine, and fork bugs go to upstream's tracker.
+- **Recommendation:** remove under GEN-1, or point it at the fork's playbook and tracker.
+
+#### O4. Spellchecker dictionaries on Windows and Linux
+
+- **Component:** desktop (Electron).
+- **Code:** `apps/desktop/src/window/DesktopWindow.ts:808`,
+  `apps/desktop/src/preview/BrowserSession.ts:724` (set spellchecker languages on every
+  platform but macOS); the app never calls `setSpellCheckerDictionaryDownloadURL`.
+- **Destination:** Google's dictionary CDN, Electron's default wherever Chromium uses Hunspell
+  dictionaries.
+- **Trigger:** startup and language changes on Windows and Linux. From Electron's documented
+  defaults; not observed at runtime here, and Windows may use its native checker instead.
+- **Data sent:** the dictionary language.
+- **User's control:** none.
+- **Category:** other.
+- **Risk:** low: it names only a dictionary language, but goes to Google without the user
+  asking.
+- **Recommendation:** remove under GEN-1: bundle dictionaries or turn the download off.
+
+#### O5. Google favicon service
+
+- **Component:** web, desktop renderer, `packages/shared`.
+- **Code:** `packages/shared/src/favicon.ts:74` (`faviconUrlForOrigin` builds
+  `https://www.google.com/s2/favicons?domain=<host>`); called for each external link the web
+  client renders as Markdown, except known forge hosts, which get a built-in icon
+  (`apps/web/src/components/chat/MarkdownExternalLink.tsx:15`, `:25`), and links without text or
+  pull request autolinks (`apps/web/src/components/ChatMarkdown.tsx:1562`, rendered at `:1563`),
+  which
+  covers chat, Markdown file previews
+  (`apps/web/src/components/files/FileMarkdownPreview.tsx:30`) and PR and issue bodies
+  (`apps/web/src/components/pullRequest/PullRequestMarkdown.tsx:151`), and as the fallback icon
+  of preview-browser tabs (`apps/web/src/components/RightPanelTabs.tsx:666`).
+- **Destination:** `www.google.com` (`/s2/favicons`).
+- **Trigger:** rendering a chat message, a Markdown file preview, a PR or issue body, or a
+  preview tab with a public link; on by default.
+  Private hosts are filtered out (`isPublicFaviconHost`).
+- **Data sent:** the link's hostname, from the client.
+- **User's control:** none.
+- **Category:** other.
+- **Risk:** low: Google learns which sites the user's chats, files and PRs link to, and when.
+  Provider-supplied logos (O2) can point at the same service (a recorded Claude connector logo does,
+  `apps/server/src/orchestration-v2/testkit/fixtures/claude_mcp_tool_presentation/output.ts:42`),
+  so removing `faviconUrlForOrigin` does not stop every request to it.
+- **Recommendation:** remove under GEN-1: use `<origin>/favicon.ico` as O2 does, or no icon.
+
+#### O6. GitHub star check
+
+- **Component:** web, desktop renderer, `packages/source-control-github`.
+- **Code:** `apps/web/src/components/GitHubStarPrompt.tsx:17` (`pingdotgg/t3code`), `:149`,
+  `:161`, called after each sent prompt from
+  `apps/web/src/components/chat/useComposerSend.ts:1743`; the server asks GitHub with the
+  user's account (`packages/source-control-github/src/server/driver.ts:71`) and stars on the
+  user's say-so (`:88`).
+- **Destination:** `api.github.com` (`/user/starred/pingdotgg/t3code`).
+- **Trigger:** automatic, while the server has GitHub credentials (a sign-in, `GH_TOKEN`,
+  `GITHUB_TOKEN` or the `gh` login, as in C7; the code notes the account may not be the user's
+  on a shared server, `apps/web/src/components/GitHubStarPrompt.tsx:115`). The prompt count
+  persists in the browser (`:153`), so after the sixth prompt ever, the check runs once per
+  session, until the user dismisses it or GitHub reports the repository already starred
+  (`:161`, `dismiss()` at `:25`).
+- **Data sent:** the user's GitHub credentials and the question whether they starred upstream's
+  repository.
+- **User's control:** dismissing the prompt.
+- **Category:** other.
+- **Risk:** low: it asks GitHub about upstream's repository with whatever credentials the
+  server holds, without the user asking.
+- **Recommendation:** remove under GEN-1: a fork has no reason to ask about upstream's stars.
+
+#### O7. Agent-rendered HTML pages
+
+- **Component:** server, web, desktop renderer, mobile.
+- **Code:** `apps/server/src/mcp/toolkits/html/tools.ts:27` (`html_preview` and `html_render`:
+  "Remote URLs load as-is"); headless Chrome sends its traffic through a SOCKS proxy that
+  blocks only local networks (`apps/server/src/htmlRender/headlessChrome.ts:204`,
+  `apps/server/src/htmlRender/publicProxy.ts`) and intercepts only the page and document
+  navigations (`headlessChrome.ts:470`); clients show renders and HTML file previews under a
+  sandbox CSP with no network limits (`apps/server/src/http.ts:79`, `:142`) in
+  `apps/web/src/components/files/BrowserDocumentFrame.tsx:270`,
+  `apps/web/src/components/chat/HtmlRenderDialog.tsx` and
+  `apps/mobile/src/features/threads/HtmlRenderWebView.tsx:97`, and the mobile HTML file preview
+  `apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx:62`.
+- **Destination:** any host the page references (CDNs and the like).
+- **Trigger:** an agent calls `html_preview` or `html_render`, or the user opens an HTML file;
+  on by default.
+- **Data sent:** GETs from the server's IP and from each viewing client's IP.
+- **User's control:** none.
+- **Category:** other.
+- **Risk:** low: the page's hosts learn when it is rendered and viewed.
+- **Recommendation:** keep.
+
+#### O8. MCP app frames
+
+- **Component:** server, web, mobile.
+- **Code:** CSP builder `packages/shared/src/mcpApp.ts:168` (domain filter `:45`, `:60`);
+  snapshot `apps/server/src/mcpApps/McpAppSnapshot.ts:78`, `:82`, served at
+  `apps/server/src/http.ts:196`; web `apps/web/src/components/chat/McpAppFrame.tsx:84`, `:507`,
+  from `apps/web/src/components/chat/TimelineAssistantRows.tsx:392`; mobile
+  `apps/mobile/src/features/threads/McpAppWebView.tsx:499`, `:572`; providers
+  `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts:1136`, `:9669`,
+  `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:8678`.
+- **Destination:** the origins an MCP server declares for its app (`resourceDomains`,
+  `connectDomains`, `frameDomains`); with none declared, only inline, `data:` and `blob:`
+  resources load and `connect-src` is `'none'`.
+- **Trigger:** a tool of an MCP server connected to the user's provider returns a `ui://` HTML
+  resource and a client shows it; on by default.
+- **Data sent:** GETs for the app's resources, and whatever the app's script sends to its
+  declared origins, from each viewing client's IP.
+- **User's control:** which MCP servers the provider connects; no setting.
+- **Category:** other.
+- **Risk:** low: an MCP server the user connected decides what its app loads and sends.
+- **Recommendation:** keep.
+
+### Install-time
+
+#### I1. Installing the `t3` CLI
+
+- **Component:** the `t3` npm package and the install scripts.
+- **Code:** the published `t3` package is a launcher with no dependencies
+  (`scripts/build-npm-launcher.ts:34`); on first run it downloads `SHA256SUMS` and the platform
+  archive and checks one against the other (`scripts/npm-launcher/t3.mjs:79`).
+  `scripts/install.sh:20`, `:197`, `:202` and `scripts/install.ps1:20`, `:159`, `:164` do the
+  same; the app shows them as `curl -fsSL https://t3.codes/install.sh | sh` and
+  `irm https://t3.codes/install.ps1 | iex` (`apps/server/src/cli/install.ts:62`,
+  `apps/web/src/components/InstallT3Commands.tsx:20`).
+- **Destination:** the npm registry (the launcher); `t3.codes` (the install scripts, served by
+  upstream's site); `github.com` release downloads of `pingdotgg/t3code`, and the install scripts'
+  version lookup on `github.com` (stable, `scripts/install.sh:197`) or `api.github.com` (nightly
+  and preview, `:202`).
+- **Trigger:** `npm i -g t3` or `npx t3` and the launcher's first run of a version; running an
+  install script.
+- **Data sent:** package and release downloads.
+- **User's control:** `T3CODE_RELEASE_BASE_URL` repoints the launcher's and the install scripts'
+  downloads; the install scripts still look up the version on upstream's GitHub unless
+  `T3CODE_VERSION` is set (`scripts/install.sh:186`, `scripts/install.ps1:148`); the user's npm
+  configuration.
+- **Category:** install-time.
+- **Risk:** meaningful for a fork: every documented CLI install path fetches upstream's builds,
+  checked only against a checksum list from the same place. The launcher itself runs no install
+  scripts. A from-source install runs `node-pty`'s install script, which only reads its bundled
+  prebuilds unless none fits and `node-gyp` fetches Node headers from `nodejs.org`; of the
+  server's other runtime dependencies checked (`ffi-rs`, `@ff-labs/fff-node`, `transcribe-cpp`,
+  `@anthropic-ai/claude-agent-sdk`, `@cursor/sdk`, `@muse-code/sdk`, `playwright-core`,
+  `undici`), none has an install script.
+- **Recommendation:** remove under GEN-1, or point the launcher, the install scripts and the
+  commands the app shows at the fork's own releases. The desktop installs the README documents
+  (Homebrew, winget, scoop, Nix, and the AUR packages under `packaging/aur/`, which fetch
+  upstream's AppImages against pinned checksums) are third-party package channels outside this
+  audit; they too install upstream's builds.
+
+## Method
+
+- **Scope:** the list covers connections made by t3code-lite's own code and the dependencies it
+  ships, and is not exhaustive (see Limits). For third-party CLIs the server starts (provider CLIs,
+  forge CLIs, package managers), it records which ones and when; their own traffic is outside its
+  scope.
+- **Base:** `71f2b6a06f036abc794cb0bc51529a3f382a80c1`, read with `git grep` (no ripgrep here).
+  Nothing was built, installed or run.
+- **Hosts:** every `http(s)://host` literal in `apps/server`, `apps/web/src`, `apps/desktop`,
+  `apps/mobile`, `packages/*`, `native/*` and `scripts`, outside tests, fixtures, translations
+  and Markdown, counted and traced to its call site; documentation, schema and license URLs
+  dropped.
+- **Calls:** every file outside tests that builds an HTTP request (`HttpClientRequest.*`,
+  `fetch(`, `http(s).get/request`, `new WebSocket(`, `new EventSource(`, `net.fetch`) in the
+  server, packages and clients, read to find calls whose host comes from configuration.
+- **Telemetry:** every user of `AnalyticsService`, every `record(` call, the OTLP and relay
+  tracing layers, and the keywords PostHog, Sentry, Axiom, OTLP, OpenTelemetry, Firebase,
+  Segment, Amplitude, Mixpanel, Bugsnag, Datadog, Statsig and LaunchDarkly. The dependency
+  patches under `patches/` were not searched in the first pass; a reviewer found the Cursor SDK
+  item in Limits there.
+- **Defaults:** settings defaults in `packages/contracts/src/settings.ts`, environment variables
+  (including the `T3CODE_FEATURE_FLAGS` feature flags, `packages/shared/src/FeatureFlags.ts`),
+  managed policy, build-time values in the Vite configs and `.env.example`, and the release
+  workflow that injects them.
+- **Dependencies:** runtime dependencies of the server, web, desktop, mobile and shared packages
+  from their `package.json` files and `pnpm-lock.yaml`; `allowBuilds` in `pnpm-workspace.yaml`
+  and `.pnpmfile.cjs`. Package manifests and tarballs fetched from the npm registry into a
+  scratch folder outside the repository, read and never run: install scripts of the CLI's
+  runtime dependencies, `node-pty`'s install scripts, `@clerk/shared`'s telemetry collector,
+  and what `expo-observe` collects.
+  The translation libraries (`gt-*`) load committed catalogs through `loadTranslations` with no
+  project ID or API key (`apps/web/src/i18n/initializeI18n.ts`,
+  `apps/mobile/src/i18n/I18nProvider.tsx:12`, `apps/desktop/src/i18n/messages.ts:36`).
+
+### Limits
+
+- **Dependencies:** read one level deep, plus the SDKs named above. Transitive dependencies were not
+  audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase, `expo-observe`,
+  `electron-updater`) is described from their source or documentation, not observed. The Android
+  app's pairing QR scanner (`expo-camera` with `barcodeScannerEnabled`,
+  `apps/mobile/app.config.ts:425`, scanning on
+  `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:328`) links Google's ML Kit
+  barcode scanner (`com.google.mlkit:barcode-scanning`, per `expo-camera`'s Android build file),
+  whose usage logging, like C8's, is Google's documented SDK behaviour and was not audited; iOS
+  scans with Apple's AVFoundation, with no Google SDK. The provider CLIs and SDKs the app runs
+  (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
+  can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
+  doc records which ones the app starts and when, and what they send by themselves is outside this
+  audit. One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
+  (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
+  client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
+  `cloudflare-dns.com` for a DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback
+  resolver), as `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor
+  provider with the user's API key (C4); what its analytics send, and whether the entry point T3
+  loads reaches the Statsig code, was not traced.
+- **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
+  remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview browser
+  opens (C9) depend on the page, the MCP server or the user, so the searches above can't list their
+  hosts. The committed prebuilt binaries (libghostty for iOS and Android, the two `.wasm` files in
+  `apps/web/src/terminal/ghostty/vendor/`) were not audited beyond a string search; the iOS archive
+  links Sentry's native client code but contains no Sentry address, and its strings say sending
+  crash reports is unimplemented. The three committed package tarballs
+  (`apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.20-f4d92161.tgz`,
+  `apps/mobile/deps/react-native-screens-5.0.0-t3.63.tgz`,
+  `apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz`) are outside `git grep`; reviewers extracted
+  and string-searched them and found no runtime host beyond documentation links and
+  `react-native-enriched-markdown`'s Markdown image downloader (O2). Local-network and link-local
+  probes were left out: for example the background service connects to the cloud metadata address
+  `169.254.169.254:80` once per process, sending nothing
+  (`apps/server/src/environment/DirectEndpoints.ts:149`, `:183`).
+- **Left out:** the vendored references under `.repos/` (no shipped build imports them, per
+  `AGENTS.md`); the marketing site `apps/marketing`; the services under `infra/`, beyond what
+  the app sends them (C1, C3, T6); CI workflows, which a separate ticket replaces, except where
+  they set what release builds bake in; build and maintainer scripts that ship in no build
+  (`scripts/generate-release-notes.ts` calls OpenAI, `scripts/lib/third-party-licenses.ts`
+  fetches SPDX data, signing scripts call `timestamp.acs.microsoft.com`,
+  `packages/effect-codex-app-server/scripts/generate.ts` and
+  `apps/server/scripts/fetch-expo-schema.ts` fetch schemas); developer installs from source
+  (`ensure:electron` downloads Electron, `esbuild` and `sharp` install scripts, and the
+  `react-native-enriched-markdown` tarball's postinstall, allowed at `pnpm-workspace.yaml:26`,
+  which when pnpm first builds it (a fresh install, or after its pins change) downloads the
+  tree-sitter runtime from `github.com`, 19 grammars in 18 packages from `registry.npmjs.org`,
+  and RaTeX's prebuilt iOS framework and source archive (Swift sources, fonts) from `github.com`,
+  the runtime and both RaTeX archives against pinned SHA-256s, and compiles them into the mobile
+  app; read, not run); `evals/`.
