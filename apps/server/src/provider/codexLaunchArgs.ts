@@ -16,7 +16,97 @@ const codexLaunchArgv = (launchArgs?: string): ReadonlyArray<string> => tokenize
 export const codexUsesStrictConfig = (launchArgs?: string) =>
   codexLaunchArgv(launchArgs).includes("--strict-config");
 
-export const codexAppServerArgs = (launchArgs?: string, strictConfigVersion?: string | null) => {
+// Codex's own switch for the OpenAI analytics it sends by itself (Statsig metrics and events).
+const CODEX_ANALYTICS_OFF = ["-c", "analytics.enabled=false"];
+
+type MultilineQuote = '"""' | "'''";
+
+/** What a TOML line leaves open: a multi-line string, and inline tables or arrays. */
+interface TomlLineState {
+  readonly quote: MultilineQuote | undefined;
+  readonly depth: number;
+}
+
+const TOML_TOP_LEVEL: TomlLineState = { quote: undefined, depth: 0 };
+
+// TOML 1.1, which Codex parses, lets inline tables span lines too.
+const tomlStateAfter = (line: string, state: TomlLineState): TomlLineState => {
+  let { quote, depth } = state;
+  let index = 0;
+  while (index < line.length) {
+    const char = line[index];
+    if (quote !== undefined) {
+      if (quote === '"""' && char === "\\") {
+        index += 2;
+      } else if (char === quote[0]) {
+        let run = 1;
+        while (line[index + run] === char) run++;
+        // A delimiter may follow up to two quotes that belong to the string.
+        if (run >= 3) quote = undefined;
+        index += Math.min(run, 5);
+      } else {
+        index++;
+      }
+    } else if (char === "#") {
+      break;
+    } else if (char === "{" || char === "[") {
+      depth++;
+      index++;
+    } else if (char === "}" || char === "]") {
+      depth = Math.max(0, depth - 1);
+      index++;
+    } else if (line.startsWith('"""', index) || line.startsWith("'''", index)) {
+      quote = line.slice(index, index + 3) as MultilineQuote;
+      index += 3;
+    } else if (char === '"' || char === "'") {
+      index++;
+      while (index < line.length && line[index] !== char) {
+        index += char === '"' && line[index] === "\\" ? 2 : 1;
+      }
+      index++;
+    } else {
+      index++;
+    }
+  }
+  return { quote, depth };
+};
+
+/** Whether a Codex config.toml sets `analytics` at its top level, the only place Codex reads it. */
+export const codexConfigSetsAnalytics = (configToml: string) => {
+  let inTable = false;
+  let state = TOML_TOP_LEVEL;
+  for (const line of configToml.split("\n")) {
+    if (state.quote === undefined && state.depth === 0) {
+      const header = /^\s*\[\s*([^\]]*?)\s*\]/u.exec(line);
+      if (header) {
+        if (header[1] === "analytics") return true;
+        inTable = true;
+      } else if (!inTable && /^\s*analytics(?:\.enabled)?\s*=/u.test(line)) {
+        return true;
+      }
+    }
+    state = tomlStateAfter(line, state);
+  }
+  return false;
+};
+
+// A top-level key starts the -c value; anything later in it is nested in another key.
+const ANALYTICS_OVERRIDE = /^(?:--config=|-c=)?analytics(?:\.enabled)?\s*=/u;
+
+/** Turns Codex's analytics off unless the user set them, in config.toml or in launch args. */
+export const codexAnalyticsOffArgs = (
+  args: ReadonlyArray<string>,
+  configSetsAnalytics: boolean,
+): ReadonlyArray<string> =>
+  configSetsAnalytics || args.some((arg) => ANALYTICS_OVERRIDE.test(arg))
+    ? []
+    : CODEX_ANALYTICS_OFF;
+
+export const codexAppServerArgs = (
+  launchArgs?: string,
+  strictConfigVersion?: string | null,
+  configSetsAnalytics = false,
+) => {
   const args = codexLaunchArgv(launchArgs);
   // Strict config rejects this key before Codex 0.154. Leave unknown versions untouched.
   const setUnloadDelay =
@@ -24,7 +114,12 @@ export const codexAppServerArgs = (launchArgs?: string, strictConfigVersion?: st
     (strictConfigVersion != null &&
       parseSemver(strictConfigVersion) !== null &&
       compareSemverVersions(strictConfigVersion, "0.154.0") >= 0);
-  return ["app-server", ...(setUnloadDelay ? ["-c", "thread_unload_delay_secs=0"] : []), ...args];
+  return [
+    "app-server",
+    ...(setUnloadDelay ? ["-c", "thread_unload_delay_secs=0"] : []),
+    ...codexAnalyticsOffArgs(args, configSetsAnalytics),
+    ...args,
+  ];
 };
 
 interface LaunchArgFilter {

@@ -61,6 +61,8 @@ async function fixture(commands: ReadonlyArray<string>) {
               ...process.env,
               PATH: bin,
               TRIAGE_TEST_RECORD: record,
+              // An empty Codex home, so a developer's own config.toml can't change the launch.
+              CODEX_HOME: NodePath.join(root, "codex-home"),
             },
             stdio: ["ignore", "pipe", "pipe"],
           },
@@ -100,6 +102,7 @@ it.live.each([
       };
       expect(launch.command).toBe(command);
       expect(launch.args.slice(0, -1)).toEqual([
+        ...(command === "codex" ? ["-c", "analytics.enabled=false"] : []),
         ...(model === undefined ? [] : ["--model", model]),
         ...(command === "agy" ? ["--prompt-interactive"] : []),
       ]);

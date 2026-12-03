@@ -1,38 +1,62 @@
-# Product usage data and diagnostics
+# Telemetry and diagnostics
 
-T3 Code sends lightweight product usage events and relay connection traces to keep the app reliable and fast. Prompts, responses, file contents, and credentials are never included (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
+t3-lite collects no telemetry. Its server, desktop app, web app, and mobile app send no usage events, crash reports, connection traces, or agent feedback reports, and there is no setting or environment variable that turns any of it back on. Some tools and libraries t3-lite runs send their own; see [Tools t3-lite runs](#tools-t3-lite-runs).
 
-## Product usage events
+What was removed:
 
-The server sends usage events to `ingest.t3.codes` under a hashed random install ID (plus a hashed T3 Connect account ID when signed in, and random client device IDs). Events contain provider, catalog model name (non-catalog models report as custom), reasoning effort, permission mode, turn/request outcome, duration, release channel, and token counts.
+- **Product usage events.** The server no longer sends events to `ingest.t3.codes`, and clients no longer send install or device IDs with their connections. `T3CODE_TELEMETRY_ENABLED` does nothing.
+- **T3 Connect connection traces.** No client exports relay traces to a hosted collector. The mobile **Send connection traces** switch is gone.
+- **Mobile crash reports.** The app no longer reports errors or startup timings, and the **Send crash reports** switch is gone.
+- **Agent feedback.** Agents have no `t3_feedback` tool, the `t3 feedback` command is gone, and **Settings → Labs → Agent feedback** is gone. Threads that hold a past feedback card still open; the card is no longer shown.
 
-## Disable telemetry
+## Data left on your machine
 
-- **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` before starting (`DO_NOT_TRACK=1` takes precedence). CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`) disable telemetry by default unless `T3CODE_TELEMETRY_ENABLED=true`.
-- **Desktop app**: Export `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your shell profile (macOS/Linux) or user environment variables (Windows) and restart.
-- **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) for servers and desktop apps.
-- **Mobile app**: Toggle **Send crash reports** and **Send connection traces** separately in **Settings → About T3 Code → Diagnostics**.
+Removing telemetry did not delete what earlier versions stored. t3-lite no longer reads any of it, and you can delete it:
 
-## Relay connection diagnostics
+- The `anonymous-id` file in the server's state folder.
+- The browser's `t3code:analytics-device-id` local storage entry, and the mobile app's `t3code.analytics.device-id` secure storage entry.
+- The agent feedback tables in the server database, and the `agentFeedback` server setting.
 
-T3 Connect sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to Axiom. Disabled by the server telemetry opt-outs above or by `T3CODE_OTEL_SDK_DISABLED` / `OTEL_SDK_DISABLED`.
+A [managed policy](./managed-policy.md) that sets `limits.telemetry` still loads; the value is ignored.
 
-## Agent feedback
+## Tools t3-lite runs
 
-Optional tool for agents to report T3 Code bugs or missing capabilities. Configure in **Settings → Labs → Agent feedback**:
+Some command-line tools and agent providers the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If one of these variables is already set in the server's environment, its value is kept. The desktop app reads only a fixed set of variables from your login shell, so a value you export in your shell profile reaches its terminals but not the server:
 
-- **Off** (default): Feedback tools and `t3 feedback` are disabled.
-- **When I ask**: Agents submit a report only when you ask, shown as an interactive approval card before anything leaves your machine.
-- **Automatic**: Also sends minimal automated reports (problem kind + tool/command name only—no text or conversation) when an agent hits a T3 tool failure; enables `t3 feedback` CLI reporting (up to 10/hour).
+| Variable                          | Tool                                                            | What it stops                                     |
+| --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------- |
+| `AZURE_CORE_COLLECT_TELEMETRY=no` | Azure CLI (`az`)                                                | Usage data sent to Microsoft                      |
+| `GLAB_SEND_TELEMETRY=0`           | GitLab CLI (`glab`)                                             | Usage events sent to your GitLab host             |
+| `GH_TELEMETRY=0`                  | GitHub CLI (`gh`), also when Git uses it as a credential helper | Usage and sign-in refresh events                  |
+| `HOMEBREW_NO_ANALYTICS=1`         | Homebrew (`brew`)                                               | Analytics for provider version checks and updates |
+| `DISABLE_TELEMETRY=1`             | Claude Code (`claude`)                                          | Usage telemetry sent to Anthropic                 |
+| `DISABLE_ERROR_REPORTING=1`       | Claude Code (`claude`)                                          | Error reports sent to Anthropic                   |
+| `SRC_NO_TELEMETRY=1`              | TanStack Source CLI (`src`)                                     | The CLI's own telemetry                           |
 
-Approval cards show exact payloads (expected/actual/workaround, turn outline with no text, and optional **Include the conversation** up to 16 KB). File paths, usernames, hostnames, git remotes, and secret-like strings are scrubbed before saving, and reports use one-off random IDs. Inspect local reports with `t3 feedback list [--json]`.
+TanStack Source is in private beta and doesn't publish what the `src` CLI's telemetry contains. The two `src auth` commands its integration runs always get `SRC_NO_TELEMETRY=1`, even if you set another value.
 
-## Agent activity for mobile notifications
+`DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions and in a `claude` you start in its terminals, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**, and for the terminals, `export DISABLE_TELEMETRY=` in your shell profile. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
 
-**Settings → Sharing & access → Publish agent activity** sends project/thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is independent of telemetry—turn it off directly on the host if you don't want it.
+Codex has no variable for this. The server, and `t3 triage --agent codex`, start it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless the `config.toml` in your Codex home (`CODEX_HOME`, or `~/.codex`) or the provider's launch arguments set `analytics` at the top level themselves. A value in a profile, a project's `.codex/config.toml` or `/etc/codex/config.toml` is overridden.
+
+The sign-in components (Clerk) run with their telemetry off, including the native iOS and Android sign-in and profile screens in the mobile app.
+
+These have no switch the server can set when it starts them:
+
+- `cloudflared`, which T3 Connect runs for its tunnel, reports its own errors to Sentry.
+- The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, carries Cursor's analytics and a Statsig client.
+- Kiro CLI collects usage data and error reports by default for individual accounts. Its only switch is a saved setting: run `kiro-cli settings telemetry.enabled false`.
+- Antigravity keeps its **Enable Telemetry** choice with your Google account. Turn it off in `/config` in its CLI, or under **Settings → Account** in the app.
+- No telemetry switch was found for the fx and Muse agents. Agents you install from the ACP registry may have their own; see each vendor's documentation.
+
+Pi sends analytics only if you opt in (`enableAnalytics`, off by default). OpenCode has no usage reporting in its source; its OpenTelemetry export is off unless you set `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 
-Open **Settings → Maintenance → Diagnostics** (per environment) and enter OTLP HTTP endpoints (e.g. `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to verify connectivity.
+Logs, traces, and metrics stay on your machine unless you send them to a receiver you choose. Open **Settings → Maintenance → Diagnostics** (per environment) and enter OTLP HTTP endpoints (e.g. `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to verify connectivity.
 
 `T3CODE_OTLP_*_URL` and standard `OTEL_EXPORTER_OTLP_*` env vars override saved settings (use `T3CODE_OTLP_HEADERS` / `T3CODE_OTLP_PROTOCOL=http/protobuf` or the standard `OTEL_EXPORTER_OTLP_*` equivalents for auth and protobuf).
+
+## Agent activity for mobile notifications
+
+**Settings → Sharing & access → Publish agent activity** sends project/thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is a T3 Connect feature, not telemetry; turn it off on the host if you don't want it.

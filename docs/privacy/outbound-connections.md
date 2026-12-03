@@ -2,8 +2,9 @@
 
 What t3code-lite sends to third parties, when, and where to. This audit describes `main` at
 commit `71f2b6a06f036abc794cb0bc51529a3f382a80c1`; every `path:line` below refers to that commit.
-It changes no code. Telemetry is removed under GEN-4, other risky calls under GEN-1, and GEN-3
-adds checks that keep them out.
+It changes no code. Telemetry is removed under GEN-4
+([#2](https://github.com/horststaley/t3code-lite/pull/2) removed T1 to T7; each T entry ends with
+what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out.
 
 ## Summary
 
@@ -13,7 +14,7 @@ With no setting changed and no account signed in:
 
 - **Product analytics** go from every server (CLI, background service, the desktop app's
   backend) to `ingest.t3.codes` ([T1](#t1-server-product-analytics)). The host and its key are
-  hard-coded defaults, so a build of this fork reports to upstream's ingest too.
+  hard-coded defaults, so a build of this fork reports to upstream's ingest too. #2 removed them.
 - **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
   the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
 - **The model manifest** is fetched from upstream's GitHub repository, hourly at most once a fetch
@@ -62,18 +63,22 @@ With no setting changed and no account signed in:
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
   ([C2](#c2-clerk-loaded-at-startup)). The mobile app's performance metrics and crash reports
-  need only the relay URL ([T6](#t6-mobile-performance-metrics-and-crash-reports)).
+  need only the relay URL ([T6](#t6-mobile-performance-metrics-and-crash-reports)); #2 removed
+  them.
 - **In builds that also carry the tracing tokens** (upstream's release builds inject them;
   `.env.example` has none): T3 Connect operations are traced to the relay operator's trace
   collector ([T4](#t4-t3-connect-relay-tracing)), and the mobile app sends connection traces
-  ([T5](#t5-mobile-connection-traces)).
+  ([T5](#t5-mobile-connection-traces)). #2 removed both.
 - **In Android builds with a Google services file**, Firebase's auto-init may register an FCM token
   with Google at app start, before any sign-in or link (Firebase SDK behaviour, not observed here;
   [C3](#c3-agent-activity-publishing-and-push-notifications)).
 - **On Windows and Linux, the desktop app's spellchecker** fetches dictionaries from Google
   ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)).
 
-### Telemetry (remove under GEN-4)
+### Telemetry (removed under GEN-4)
+
+[#2](https://github.com/horststaley/t3code-lite/pull/2) removed all seven; the end of each entry
+says what it removed.
 
 - [T1](#t1-server-product-analytics) server product analytics, with the events in its table.
 - [T2](#t2-client-owner-and-device-ids) client owner and device IDs that clients hand the
@@ -92,6 +97,19 @@ Cursor provider (see Limits). ML Kit's usage logging during Android voice input 
 and in the Android pairing QR scanner (see Limits), and what the other provider CLIs and SDKs, and
 the forge CLIs and package managers the server starts, send by themselves (see Limits) were not
 audited.
+
+Where a tool it checked has a switch, #2 turns its reporting off. At start the server sets
+`AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0`, `GH_TELEMETRY=0`,
+`HOMEBREW_NO_ANALYTICS=1`, `SRC_NO_TELEMETRY=1`, and Claude Code's `DISABLE_TELEMETRY=1` and
+`DISABLE_ERROR_REPORTING=1`, each only when it is unset, so every command it starts, its terminals
+and its agent shells inherit them (`apps/server/src/cliTelemetryOptOuts.ts`; the two `src auth`
+commands always get `SRC_NO_TELEMETRY=1`). It starts Codex, for provider sessions, text generation
+and `t3 triage --agent codex`, with `-c analytics.enabled=false`, unless the user's Codex
+`config.toml` or launch arguments set `analytics` (`apps/server/src/provider/codexLaunchArgs.ts`).
+`cloudflared`, the Cursor SDK, Kiro, Antigravity, and the fx, Muse and ACP registry agents have no
+switch the server can set; `docs/user/telemetry.md` lists them with what the user can do. The
+other forge CLIs (`gt`, `fj`, `origin`, `cafe`) weren't checked for one; a follow-up ticket covers
+them.
 
 ### User-requested (keep)
 
@@ -115,6 +133,7 @@ checks are kept too: the desktop app's, against the fork's own releases
    hashes of the user's T3 Connect account ID and of each client device's random ID. The
    receiver can link a person's installs and devices, and can match the Connect hash to the
    account it hashes ([T1](#t1-server-product-analytics), [T2](#t2-client-owner-and-device-ids)).
+   #2 removed the analytics and the IDs.
 2. **Upstream controls content the fork's app trusts.** The model manifest comes from
    upstream's `main` branch; through it upstream can block provider sessions, refuse provider
    updates and pick the provider CLI version the app installs ([U2](#u2-model-manifest)).
@@ -209,7 +228,10 @@ its destination; entries don't repeat that.
 - **Risk:** meaningful. On by default, no in-app opt-out, upstream's ingest even in a fork's
   build, and a persistent install ID that `install.owner_observed` links to accounts and
   devices (T2).
-- **Recommendation:** remove under GEN-4, together with its call sites and the layer.
+- **Recommendation:** remove under GEN-4, together with its call sites and the layer. Removed by
+  #2: the analytics service, its layer, events and call sites, and the install ID. Nothing goes to
+  `ingest.t3.codes`, and `T3CODE_TELEMETRY_ENABLED`, `T3CODE_TELEMETRY_HOST` and
+  `T3CODE_TELEMETRY_KEY` do nothing.
 
 #### T2. Client owner and device IDs
 
@@ -231,7 +253,9 @@ its destination; entries don't repeat that.
 - **Category:** telemetry.
 - **Risk:** meaningful. Unsalted hashes of a stable account ID can be matched by whoever knows
   the account IDs (the Connect operator), and the device ID ties installs to devices.
-- **Recommendation:** remove under GEN-4.
+- **Recommendation:** remove under GEN-4. Removed by #2: clients no longer create or read the
+  device ID, and no longer add `clientOwner`, `clientDevice` or T1's client props to the connection
+  URL; the server no longer reads them.
 
 #### T3. Agent feedback reports
 
@@ -256,7 +280,10 @@ its destination; entries don't repeat that.
 - **Category:** telemetry.
 - **Risk:** low. Opt-in and scrubbed; conversation text leaves only when the user includes it in
   an approved report.
-- **Recommendation:** remove under GEN-4.
+- **Recommendation:** remove under GEN-4. Removed by #2: the `t3_feedback` tool, the
+  `t3 feedback` command, the feedback store and its delivery, the feedback cards and the agent
+  feedback setting. A saved setting and threads holding a past feedback card still load; the
+  setting is ignored and the card isn't shown.
 
 #### T4. T3 Connect relay tracing
 
@@ -291,7 +318,9 @@ its destination; entries don't repeat that.
 - **Category:** telemetry.
 - **Risk:** low. Scrubbed of content, and only around Connect, but on by default with no in-app
   switch on desktop and web, and the stable environment ID ties traces together.
-- **Recommendation:** remove under GEN-4.
+- **Recommendation:** remove under GEN-4. Removed by #2: the relay tracing in the server, CLI, web
+  and desktop, the shared exporter, and the build-time config (`T3CODE_RELAY_CLIENT_OTLP_*`,
+  `VITE_RELAY_OTLP_*`). Nothing goes to the relay operator's trace collector.
 
 #### T5. Mobile connection traces
 
@@ -314,7 +343,9 @@ its destination; entries don't repeat that.
 - **User's control:** the connection traces switch in the mobile app's diagnostics settings.
 - **Category:** telemetry.
 - **Risk:** low: content-free connection spans with an Expo session ID, and only around Connect.
-- **Recommendation:** remove under GEN-4.
+- **Recommendation:** remove under GEN-4. Removed by #2: the mobile tracing, its build-time URL,
+  dataset and token (`T3CODE_MOBILE_OTLP_TRACES_*`, `EXPO_PUBLIC_OTLP_TRACES_*`), and the
+  connection traces switch.
 
 #### T6. Mobile performance metrics and crash reports
 
@@ -339,7 +370,10 @@ its destination; entries don't repeat that.
   it off.
 - **Category:** telemetry (with crash or error reporting); removed with the rest under GEN-4.
 - **Risk:** low. On by default, and the install ID makes it a per-install record.
-- **Recommendation:** remove under GEN-4.
+- **Recommendation:** remove under GEN-4. Removed by #2: the `expo-observe` dependency,
+  `observe.ts`, its endpoint config and the crash reports switch. The app no longer calls the
+  relay's `/v1/mobile/observe`; the route in `packages/contracts/src/relay.ts` and `infra/relay`
+  is outside #2 and unchanged.
 
 #### T7. Clerk SDK telemetry
 
@@ -347,7 +381,7 @@ its destination; entries don't repeat that.
 - **Code:** `@clerk/shared@4.49.0`, `dist/_chunks/telemetry-*.mjs`: the collector posts to
   `https://clerk-telemetry.com` (`/v1/event`, `/v1/logs`) only when the publishable key is a
   development instance's; it is off for a production key (`pk_live_…`, as in `.env.example`).
-  The app never passes `telemetry: false`.
+  At that commit the app never passed `telemetry: false`.
 - **Destination:** `clerk-telemetry.com` (Clerk).
 - **Trigger:** only in a build whose Clerk key is a development instance's, for example a fork
   running its own test Clerk; off in upstream's release builds.
@@ -357,7 +391,10 @@ its destination; entries don't repeat that.
   app.
 - **Category:** telemetry.
 - **Risk:** low: only with a development Clerk key, and it sends SDK usage events, not user data.
-- **Recommendation:** remove under GEN-4 by passing `telemetry: false` to Clerk's providers.
+- **Recommendation:** remove under GEN-4 by passing `telemetry: false` to Clerk's providers. Done
+  in #2: the web, desktop and mobile `ClerkProvider`s pass `telemetry={false}`, and the patch to
+  `@clerk/expo-native-components` starts the native iOS and Android Clerk SDKs with
+  `telemetryEnabled: false`.
 
 ### Update checks
 

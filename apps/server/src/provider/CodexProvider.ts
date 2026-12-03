@@ -41,6 +41,7 @@ import {
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
   codexAppServerArgs,
+  codexConfigSetsAnalytics,
   codexUsesStrictConfig,
   resolveCodexLaunchArgs,
 } from "./codexLaunchArgs.ts";
@@ -868,6 +869,26 @@ const probeCodexCliVersion = Effect.fn("probeCodexCliVersion")(
   ),
 );
 
+/**
+ * Whether the Codex home's config.toml sets `analytics`, so t3-lite leaves the user's choice alone.
+ * A missing or unreadable file sets nothing.
+ */
+export const codexHomeConfigSetsAnalytics = Effect.fn("codexHomeConfigSetsAnalytics")(function* (
+  codexHome: string | undefined,
+) {
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const path = yield* Effect.serviceOption(Path.Path);
+  if (Option.isNone(fileSystem) || Option.isNone(path)) return false;
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  const home = codexHome?.trim()
+    ? expandHomePath(codexHome, homeDirectory)
+    : path.value.join(homeDirectory, ".codex");
+  const config = yield* fileSystem.value
+    .readFileString(path.value.join(home, "config.toml"))
+    .pipe(Effect.option);
+  return Option.isSome(config) && codexConfigSetsAnalytics(config.value);
+});
+
 export const resolveCodexAppServerArgs = Effect.fn("resolveCodexAppServerArgs")(function* (input: {
   readonly binaryPath: string;
   readonly homePath?: string | undefined;
@@ -878,7 +899,10 @@ export const resolveCodexAppServerArgs = Effect.fn("resolveCodexAppServerArgs")(
   const version = codexUsesStrictConfig(input.launchArgs)
     ? yield* probeCodexCliVersion(input)
     : undefined;
-  return codexAppServerArgs(input.launchArgs, version);
+  const configSetsAnalytics = yield* codexHomeConfigSetsAnalytics(
+    input.homePath ?? input.environment?.CODEX_HOME,
+  );
+  return codexAppServerArgs(input.launchArgs, version, configSetsAnalytics);
 });
 
 export const probeCodexSkillsForCwd = Effect.fn("probeCodexSkillsForCwd")(function* (input: {
