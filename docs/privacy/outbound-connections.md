@@ -21,7 +21,7 @@ With no setting changed and no account signed in:
   succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
   run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
   the model picker, and at once after a provider update or a provider refresh the user starts
-  ([U2](#u2-model-manifest)). #PRTWO removed the fetch: the app uses the bundled manifest.
+  ([U2](#u2-model-manifest)). #7 removed the fetch: the app uses the bundled manifest.
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on npm
   and the vendors' release endpoints, or through the package manager that installed it, and
   Antigravity's or a managed Codex install's release when its settings are open, installed or not
@@ -49,7 +49,7 @@ With no setting changed and no account signed in:
   Limits).
 - **The mobile app checks Expo's update service** for an over-the-air update on every launch
   and on each return after 15 minutes away, and installs what it finds
-  ([U6](#u6-mobile-over-the-air-updates)). #PRTWO removed over-the-air updates.
+  ([U6](#u6-mobile-over-the-air-updates)). #7 removed over-the-air updates.
 - **The hostname of public links in Markdown the web client renders** (chat, Markdown file
   previews, PR and issue bodies; known forge hosts and pull request autolinks excepted) goes to
   Google's favicon service
@@ -147,7 +147,7 @@ checks are kept too: the desktop app's, against the fork's own releases
    and follow it in place of the bundled one, and to file issues on upstream's repository
    ([O3](#o3-triage-playbook-and-issue-filing)). Pairing links open upstream's hosted app, whose
    code reads the environment's pairing credential from the link and pairs with it, and prompt
-   links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)). #PRTWO uses the
+   links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)). #7 uses the
    bundled manifest and playbook, files no issues, and points pairing, prompt and thread links at
    the environment's own origin.
 3. **Update paths point at upstream's releases.** `t3 update`, `t3 up`, `t3 service install`, server
@@ -157,7 +157,7 @@ checks are kept too: the desktop app's, against the fork's own releases
    host, and the `t3` npm launcher and install scripts all resolve upstream's builds, so following
    them would replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
    [U4](#u4-t3-cli-release-lookups-and-t3-update), [U5](#u5-mobile-environment-update-check),
-   [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)). #PRTWO points them
+   [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)). #7 points them
    at the fork's own releases, drops the npm lookups and removes over-the-air updates.
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
@@ -469,7 +469,7 @@ its destination; entries don't repeat that.
   refuses provider updates and names the version a targeted update installs
   (`apps/server/src/provider/providerMaintenanceRunner.ts:508`).
 - **Recommendation:** remove under GEN-1: use the bundled manifest, or point at the fork's own.
-  Done by #PRTWO, with the bundled manifest only: `ModelManifest.layer` serves the manifest built
+  Done by #7, with the bundled manifest only: `ModelManifest.layer` serves the manifest built
   into the release and fetches nothing, so models and the compatibility policy change with a
   release. The service keeps its refresh calls, which return the bundle, and a disk cache an
   earlier build wrote is no longer read. The provider update checks setting now covers only U3.
@@ -520,7 +520,7 @@ its destination; entries don't repeat that.
   `check_for_update_on_startup` covers only its interactive TUI, not the `app-server` the server
   runs. Muse already ran with `MUSE_NO_AUTO_UPDATE=1`; the Cursor SDK, Antigravity, fx and the ACP
   registry agents document no switch.
-  Forge CLIs the server starts (C7) check for their own updates too. Since #PRTWO, the server sets
+  Forge CLIs the server starts (C7) check for their own updates too. Since #7, the server sets
   Gitea's `gt` switch, `GITEA_CLI_NO_UPDATE_NOTIFIER=1` (its gt-environment(1) page and the
   `gitea/cli` README), in its own environment at start (`apps/server/src/cliUpdateCheckOptOuts.ts`),
   unless the user set it, so every command it runs, its terminals and agent shells inherit it.
@@ -570,7 +570,7 @@ its destination; entries don't repeat that.
 - **Category:** update check.
 - **Risk:** meaningful for a fork: they install or offer upstream's builds in place of the
   fork's.
-- **Recommendation:** remove under GEN-1, or point them at the fork's own releases. Done by #PRTWO,
+- **Recommendation:** remove under GEN-1, or point them at the fork's own releases. Done by #7,
   pointed at the fork: the one release-repository constant (`CLI_RELEASE_REPOSITORY`,
   `packages/shared/src/cliRelease.ts`) is `horststaley/t3code-lite`, so `t3 update`, the pinned
   runtime, server self-update and `t3 service install` resolve the fork's GitHub releases. The
@@ -594,7 +594,7 @@ its destination; entries don't repeat that.
 - **Risk:** meaningful for a fork: it offers upstream's versions, and accepting the offer makes a
   background-service server install upstream's build through U4's self-update (a desktop-served
   environment installs what its own feed offers, U1).
-- **Recommendation:** remove under GEN-1, or point it at the fork's releases. Done by #PRTWO: it
+- **Recommendation:** remove under GEN-1, or point it at the fork's releases. Done by #7: it
   reads `CLI_RELEASES_PAGE_URL`, now the fork's.
 
 #### U6. Mobile over-the-air updates
@@ -620,7 +620,7 @@ its destination; entries don't repeat that.
 - **Risk:** meaningful for a fork: a fork's build that keeps this config asks upstream's EAS
   project for JavaScript updates, and would download and run one whose runtime version matches.
 - **Recommendation:** remove under GEN-1, or point it at the fork's own EAS project; either way
-  `app-updates.ts` as well as the config. Done by #PRTWO, removed: `updates` is `{ enabled: false }`
+  `app-updates.ts` as well as the config. Done by #7, removed: `updates` is `{ enabled: false }`
   with no URL, and `app-updates.ts`, its start in `App.tsx` and the About screen's check are gone.
   The EAS project ID and owner stay, as build and push configuration.
 
@@ -641,7 +641,7 @@ its destination; entries don't repeat that.
 - **Category:** update check (a runtime install).
 - **Risk:** meaningful for a fork: the SSH host runs upstream's build, checked only against a
   checksum list from the same place.
-- **Recommendation:** remove under GEN-1, or point it at the fork's own releases. Done by #PRTWO: the
+- **Recommendation:** remove under GEN-1, or point it at the fork's own releases. Done by #7: the
   default base URL follows `CLI_RELEASE_REPOSITORY`, now the fork's.
 
 ### User-requested services and other connections
@@ -1424,7 +1424,7 @@ its destination; entries don't repeat that.
   `providerAuthReturnUrl.ts`, `NIGHTLY_HOSTED_APP_URL`, `HOSTED_APP_HOST` and the mobile composer's
   thread-link literals), and with them the thread, pairing, prompt and sign-in return links, at the
   fork's own hosted app, or pair without a hosted page.
-  Done by #PRTWO for the links a person shares:
+  Done by #7 for the links a person shares:
   - Pairing links and QR codes always open the environment's own `/pair` page
     (`apps/web/src/components/settings/pairingUrls.ts`); the hosted-link builder is gone.
   - Prompt and thread links use the web app's own origin, the page the environment serves
@@ -1493,7 +1493,7 @@ its destination; entries don't repeat that.
 - **Risk:** meaningful: upstream's `main` can change the instructions an agent with shell access
   follows on the user's machine, and fork bugs go to upstream's tracker.
 - **Recommendation:** remove under GEN-1, or point it at the fork's playbook and tracker. Done by
-  #PRTWO: the playbook (`.github/triage/PLAYBOOK.md`, bundled byte for byte) no longer fetches a
+  #7: the playbook (`.github/triage/PLAYBOOK.md`, bundled byte for byte) no longer fetches a
   newer copy, clones and searches the fork (`horststaley/t3code-lite`), and files nothing: the agent
   writes the report in the session and the user files it on the fork's form. In-app triage clones
   the fork's source (`apps/server/src/triage/TriageService.ts`).
@@ -1654,7 +1654,7 @@ its destination; entries don't repeat that.
   (Homebrew, winget, scoop, Nix, and the AUR packages under `packaging/aur/`, which fetch
   upstream's AppImages against pinned checksums) are third-party package channels outside this
   audit; they too install upstream's builds.
-  Done by #PRTWO for the fork's own paths: the install scripts, the npm launcher's download and
+  Done by #7 for the fork's own paths: the install scripts, the npm launcher's download and
   the commands the app shows (`apps/server/src/cli/install.ts`,
   `apps/web/src/components/InstallT3Commands.tsx`, the service preflight's reinstall hint) name
   the fork's releases and its scripts on GitHub (`CLI_INSTALL_SCRIPT_URL`), not `t3.codes`; the app
