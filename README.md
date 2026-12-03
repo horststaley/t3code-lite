@@ -56,16 +56,16 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 This installs the `t3` command. Run `t3` to start the server and open the web app.
 
 ```bash
-curl -fsSL https://t3.codes/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://t3.codes/install.ps1 | iex
+irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex
 ```
 
-To try it once without an install, run `npx t3@latest`.
+The scripts download `t3` from this repository's [releases](https://github.com/horststaley/t3code-lite/releases). (`npx t3` runs upstream T3 Code's npm package, not this fork.)
 
 ### Phone
 

@@ -15,6 +15,7 @@ import {
   threadLinkCandidates,
   threadLinkRefs,
 } from "./threadLinks.ts";
+import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
 import { relabelThreadLinks } from "./threadLinksCopy.ts";
 
 const ref = (environmentId: string, threadId = "chat-1") => ({
@@ -553,7 +554,7 @@ describe("thread links", () => {
 describe("hosted thread links", () => {
   it("escapes every id character a sentence or path could claim, and reads it back", () => {
     const thread = ref("env.1", "thread:delegated/mcp%3A1.");
-    const link = hostedThreadLink(thread);
+    const link = hostedThreadLink(thread, DEFAULT_HOSTED_APP_URL);
     expect(link).toBe("https://app.t3.codes/threads/env%2E1/thread%3Adelegated%2Fmcp%253A1%2E");
     expect(parseThreadLinkHref(link)).toEqual({ ...thread, hosted: true });
     expect(hostedThreadLink(thread, "https://preview.t3.codes/")).toMatch(
@@ -561,7 +562,7 @@ describe("hosted thread links", () => {
     );
 
     const literal = ref("local", "task%3A1");
-    const literalUrl = hostedThreadLink(literal);
+    const literalUrl = hostedThreadLink(literal, DEFAULT_HOSTED_APP_URL);
     expect(literalUrl).toBe("https://app.t3.codes/threads/local/task%253A1");
     expect(threadLinkCandidates(parseThreadLinkHref(literalUrl)!, local)).toEqual([literal]);
     expect(threadLinkRefs(literalUrl, local)).toEqual([literal]);
@@ -595,10 +596,17 @@ describe("hosted thread links", () => {
   });
 
   it("writes a copied link a reader can follow, labeled when it has a title", () => {
-    expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]")).toBe(
+    expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]", DEFAULT_HOSTED_APP_URL)).toBe(
       "[Fix ci](https://app.t3.codes/threads/e/t1)",
     );
-    expect(formatHostedThreadLink(ref("e", "t1"), " ")).toBe("https://app.t3.codes/threads/e/t1");
+    expect(formatHostedThreadLink(ref("e", "t1"), " ", DEFAULT_HOSTED_APP_URL)).toBe(
+      "https://app.t3.codes/threads/e/t1",
+    );
+  });
+
+  it("copies the in-app link where there is no web origin to open the thread", () => {
+    expect(formatHostedThreadLink(ref("e", "t1"), "Fix", null)).toBe("[Fix](t3-thread://v2/e/t1)");
+    expect(formatHostedThreadLink(ref("e", "t1"), " ", null)).toBe("t3-thread://v2/e/t1");
   });
 
   it("titles hosted links in every Markdown form and writes them as v2 links", () => {
@@ -718,7 +726,11 @@ describe("hosted thread links", () => {
     const thread = ref("local", "work item");
     const titles = titlesIn({ local: { "work item": "Review", "work%20item": "Encoded" } });
 
-    const relabeled = relabelThreadLinks(hostedThreadLink(thread), local, titles);
+    const relabeled = relabelThreadLinks(
+      hostedThreadLink(thread, DEFAULT_HOSTED_APP_URL),
+      local,
+      titles,
+    );
     expect(parseThreadLinkHref(linkUrl(relabeled) ?? "")).toEqual({ ...thread, hosted: true });
     expect(threadLinkRefs(relabeled, local)).toEqual([thread]);
 

@@ -2,11 +2,21 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId, type ComposerContextId } from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { parseNewThreadLink } from "@t3tools/shared/promptLinks";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 
 import { composerPromptLink, promptLinkFor } from "./copyPromptLink";
+
+// Links point at the page's own web origin.
+beforeEach(() => {
+  vi.stubGlobal("window", {
+    location: { protocol: "https:", origin: "https://host.example.test" },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("composerPromptLink", () => {
   it("shares a draft's context chips as their labels, as a sent message's link does", () => {
@@ -44,9 +54,15 @@ describe("promptLinkFor", () => {
 
   it("still offers a link for visible text mixed with hidden characters", () => {
     const mixed = promptLinkFor("Fix\u200B the bug");
+    expect(mixed).toMatch(/^https:\/\/host\.example\.test\/new\?/);
     expect(parseNewThreadLink(new URL(mixed!).search)).toMatchObject({
       ok: true,
       value: { prompt: { text: "Fix the bug", hiddenCharacters: 1 } },
     });
+  });
+
+  it("offers no link without a web origin, as in the desktop app", () => {
+    vi.stubGlobal("window", { location: { protocol: "t3code:", origin: "null" } });
+    expect(promptLinkFor("Fix the bug")).toBeNull();
   });
 });

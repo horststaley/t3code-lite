@@ -1,6 +1,6 @@
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
-import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
+import { getPairingTokenFromUrl } from "@t3tools/shared/remote";
 
 export interface HostedPairingRequest {
   readonly host: string;
@@ -10,8 +10,21 @@ export interface HostedPairingRequest {
 
 export type HostedAppChannel = "latest" | "nightly";
 
-export function configuredHostedAppUrl(): string {
+function configuredHostedAppUrl(): string {
   return import.meta.env.VITE_HOSTED_APP_URL?.trim() || DEFAULT_HOSTED_APP_URL;
+}
+
+/**
+ * Where links that open this app point: the origin of the page itself, which the environment (or
+ * a web app the user chose) serves. Null in the desktop app, whose pages no other device can open;
+ * links are then hidden or replaced with in-app links (GEN-1).
+ */
+export function shareableLinkOrigin(
+  location: Pick<Location, "protocol" | "origin"> | undefined = typeof window === "undefined"
+    ? undefined
+    : window.location,
+): string | null {
+  return location?.protocol === "http:" || location?.protocol === "https:" ? location.origin : null;
 }
 
 function configuredBackendUrl(): string {
@@ -66,22 +79,6 @@ export function readHostedPairingRequest(url: URL = new URL(window.location.href
 
 export function hasHostedPairingRequest(url: URL = new URL(window.location.href)): boolean {
   return readHostedPairingRequest(url) !== null;
-}
-
-export function buildHostedPairingUrl(input: {
-  readonly host: string;
-  readonly token: string;
-  readonly label?: string | null;
-}): string {
-  const url = new URL("/pair", configuredHostedAppUrl());
-  url.searchParams.set("host", input.host);
-
-  const label = input.label?.trim();
-  if (label) {
-    url.searchParams.set("label", label);
-  }
-
-  return setPairingTokenOnUrl(url, input.token).toString();
 }
 
 export function buildHostedChannelSelectionUrl(input: {

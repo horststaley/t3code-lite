@@ -15,7 +15,12 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
-import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
+import {
+  copiedThreadLinkPattern,
+  replaceThreadLinks,
+  threadLinkCandidates,
+  type ThreadLink,
+} from "./threadLinks.ts";
 
 const CONTEXT_PROTOCOL = "t3-context:";
 const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
@@ -113,7 +118,7 @@ export function threadLinkContextReferences(
     record.contextId,
 ): { readonly text: string; readonly records: ReadonlyArray<ThreadContextRecord> } {
   const records = new Map<ComposerContextId, ThreadContextRecord>();
-  const rewritten = replaceThreadLinks(text, (link, label) => {
+  const chip = (link: ThreadLink, label: string | undefined) => {
     if (link.environmentId === null) return undefined;
     const candidates = threadLinkCandidates(link, link.environmentId);
     const found =
@@ -144,7 +149,17 @@ export function threadLinkContextReferences(
     if (contextId === undefined) return undefined;
     records.set(record.contextId, record);
     return formatComposerContextReference({ ...record, contextId });
-  });
+  };
+  let rewritten = replaceThreadLinks(text, chip);
+  // A thread's link from any web origin pastes back as its chip when the copy carried its record.
+  for (const record of copied) {
+    if (record.kind !== "thread" || !("threadId" in record)) continue;
+    const link = { environmentId: record.environmentId, threadId: record.threadId, hosted: true };
+    rewritten = rewritten.replace(
+      copiedThreadLinkPattern(record),
+      (source) => chip(link, undefined) ?? source,
+    );
+  }
   return { text: rewritten, records: [...records.values()] };
 }
 
