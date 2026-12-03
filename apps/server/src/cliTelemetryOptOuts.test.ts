@@ -13,6 +13,8 @@ it("turns each CLI's own telemetry off unless the user set it", () => {
     SRC_NO_TELEMETRY: "1",
     DISABLE_TELEMETRY: "1",
     DISABLE_ERROR_REPORTING: "1",
+    ORIGIN_NO_TELEMETRY: "1",
+    GRAPHITE_DISABLE_TELEMETRY: "1",
     PATH: "/usr/bin",
   });
 });

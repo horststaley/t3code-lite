@@ -19,6 +19,11 @@ const CLI_TELEMETRY_OPT_OUTS = {
   // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, which also stops its update checks.
   DISABLE_TELEMETRY: "1",
   DISABLE_ERROR_REPORTING: "1",
+  // Cursor Origin CLI: usage events to Cursor.
+  ORIGIN_NO_TELEMETRY: "1",
+  // Graphite's CLI, the `gt` that forge discovery may find: command traces to Graphite. 1.7.20's
+  // code reads this variable and 1.8.7 still contains it; its docs don't name it.
+  GRAPHITE_DISABLE_TELEMETRY: "1",
 } as const;
 
 export function applyCliTelemetryOptOuts(env: NodeJS.ProcessEnv): void {
