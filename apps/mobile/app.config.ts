@@ -17,6 +17,7 @@ const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
   (APP_VARIANT === "development" ? "appVersion" : "fingerprint");
 
+const androidVersionCode = parseAndroidVersionCode(repoEnv.T3CODE_ANDROID_VERSION_CODE);
 const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
@@ -110,6 +111,16 @@ function resolveAppVariant(value: string | undefined): AppVariant {
     default:
       throw new Error("APP_VARIANT must be development, preview, or production.");
   }
+}
+
+// Sideloaded APKs update only to a higher versionCode; .github/workflows/android-apk.yml sets one.
+function parseAndroidVersionCode(value: string | undefined): number | undefined {
+  if (value === undefined || value === "") return undefined;
+  const code = Number(value);
+  if (!/^[1-9][0-9]*$/.test(value) || code > 2_100_000_000) {
+    throw new Error("T3CODE_ANDROID_VERSION_CODE must be a whole number from 1 to 2100000000.");
+  }
+  return code;
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
@@ -298,6 +309,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    ...(androidVersionCode === undefined ? {} : { versionCode: androidVersionCode }),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

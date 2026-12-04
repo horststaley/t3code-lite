@@ -561,6 +561,45 @@ jobs:
             cargo test --locked --manifest-path "native/$crate/Cargo.toml"
           done
 
+  # Swift and Kotlin lint, on macOS for SwiftLint, which also runs on GitHub's own runners.
+  mobile_lint:
+    name: Mobile Lint
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Install SwiftLint, ktlint and detekt
+        env:
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew bundle install --file apps/mobile/Brewfile
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      - name: Lint mobile native sources
+        run: vp run lint:mobile
+
+  # Builds the release APK unsigned, so mobile changes are built and not only typechecked.
+  android:
+    name: Android
+    uses: ./.github/workflows/android-apk.yml
+    with:
+      save_cache: ${{ github.event_name == 'push' }}
+
   # Exercises the release scripts on local fixtures; nothing is built for release or published.
   release_smoke:
     name: Release Smoke
@@ -601,6 +640,8 @@ jobs:
         test_web,
         test_server,
         rust,
+        mobile_lint,
+        android,
         release_smoke,
       ]
     runs-on: ubuntu-24.04
