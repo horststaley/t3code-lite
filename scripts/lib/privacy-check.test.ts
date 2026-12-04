@@ -1507,6 +1507,24 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         '!("uri" in item) || !galleryImageMayLoad(mayLoad, href, item.uri)',
       ],
       [
+        "web Markdown audio from another site behind the remote image gate",
+        "apps/web/src/components/ChatMarkdown.tsx",
+        'return imageSource._tag === "Direct" ? (',
+        'return imageSource._tag !== "Direct" ? (',
+      ],
+      [
+        "web Markdown images and videos from another site behind the remote image gate",
+        "apps/web/src/components/ChatMarkdown.tsx",
+        'if (imageSource._tag === "Direct") {\n      const mediaSrc',
+        'if (imageSource._tag !== "Direct") {\n      const mediaSrc',
+      ],
+      [
+        "web Markdown media falling back to the forge's site behind the remote image gate",
+        "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+        "return fallbackSrc === undefined ? (",
+        'return fallbackSrc === undefined || props.kind === "video" ? (',
+      ],
+      [
         "the web gallery opening a linked remote image only when the gate allows it",
         "apps/web/src/components/chat/markdownImageGallery.ts",
         "linkedTarget !== null && remoteImageMayLoad(linkedTarget) ? linkedTarget : null;",

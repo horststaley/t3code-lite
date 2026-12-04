@@ -1229,6 +1229,23 @@ export const GUARDS: ReadonlyArray<Guard> = [
         /^apps\/mobile\/src\//,
         /\breturn !\("uri" in item\) \|\| galleryImageMayLoad\(mayLoad, href, item\.uri\) \? \[item\] : \[\];/,
       ],
+      // Each pins the condition and the source it hands the gate; the gate counts hold the gate itself, so a
+      // wrapper component around it may take its place here.
+      [
+        "web Markdown audio from another site behind the remote image gate",
+        /^apps\/web\/src\//,
+        /\breturn imageSource\._tag === "Direct" \? \(\s*<\w+ src=\{imageSource\.uri\}/,
+      ],
+      [
+        "web Markdown images and videos from another site behind the remote image gate",
+        /^apps\/web\/src\//,
+        /\bif \(imageSource\._tag === "Direct"\) \{\s*const mediaSrc = resolveProtocolRelativeMediaUrl\(imageSource\.uri\);[\s\S]*?\breturn \(\s*<\w+ src=\{mediaSrc\}/,
+      ],
+      [
+        "web Markdown media falling back to the forge's site behind the remote image gate",
+        /^apps\/web\/src\//,
+        /\breturn fallbackSrc === undefined \? \(\s*media\s*\) : \(\s*<\w+ src=\{fallbackSrc\}/,
+      ],
       [
         "the web gallery opening a linked remote image only when the gate allows it",
         /^apps\/web\/src\//,
