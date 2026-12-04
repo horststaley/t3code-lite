@@ -387,6 +387,10 @@ export const WEB_IMAGE_GATE_USE_COUNT = 6;
 const MOBILE_IMAGE_GATE_USES =
   /(?<!function )\buseRemoteImageMayLoad\(\)|<RemoteImagesBar\b|(?<!function )\bremoteImageHost\(/g;
 const MOBILE_IMAGE_GATE_USE_COUNT = 17;
+// Where the mobile app hands the gate's answer, `mayLoad`, to a helper that decides with it.
+const MOBILE_IMAGE_GATE_HANDOFFS =
+  /\b(?:modelChipIcon|modelChipIconUri)\(model, mayLoad\)|\bresolvePreviewUri\(item, controller\.signal, mayLoad\)|\bpresentation\(url, \{[^}]*\}, mayLoad\)|\bmarkdownWithHeldBackVideoText\(markdown, mayLoad\)|\bmessageImageGallery\(\s*entry\.message,\s*\{[^}]*\},\s*mayLoad,?\s*\)/g;
+const MOBILE_IMAGE_GATE_HANDOFF_COUNT = 12;
 
 export const GUARDS: ReadonlyArray<Guard> = [
   // Telemetry, removed by #2.
@@ -1064,15 +1068,17 @@ export const GUARDS: ReadonlyArray<Guard> = [
   // The client's hold O2's and C9's location setting; the server's, O7's and C9's download setting.
   ...(
     [
-      ["ClientSettingsSchema", "O2"],
-      ["ServerSettings", "O7"],
+      ["DEFAULT_CLIENT_SETTINGS", "ClientSettingsSchema", "O2"],
+      ["DEFAULT_SERVER_SETTINGS", "ServerSettings", "O7"],
     ] as const
-  ).map(([schema, audit]): Guard => ({
+  ).map(([name, schema, audit]): Guard => ({
     kind: "present",
     audit,
-    what: `the default settings decoded from ${schema} alone, so they keep its defaults`,
+    what: `${name} decoded from ${schema} alone, so it keeps its defaults`,
     in: CONTRACTS,
-    pattern: new RegExp(`=\\s*Schema\\.decodeSync\\(${schema}\\)\\(\\{\\}\\);`),
+    pattern: new RegExp(
+      `\\b${name}(?::\\s*\\w+)?\\s*=\\s*Schema\\.decodeSync\\(${schema}\\)\\(\\{\\}\\);`,
+    ),
   })),
   {
     kind: "present",
@@ -1272,11 +1278,19 @@ export const GUARDS: ReadonlyArray<Guard> = [
     count,
   })),
   {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
+    in: /^apps\/mobile\/src\//,
+    pattern: MOBILE_IMAGE_GATE_HANDOFFS,
+    count: MOBILE_IMAGE_GATE_HANDOFF_COUNT,
+  },
+  {
     kind: "absent",
     audit: "O2",
     what: "an always-yes answer handed where the remote image gate's answer goes",
     pattern:
-      /\b(?:mayLoad|modelChipIcon|modelChipIconUri|galleryImageMayLoad|markdownWithHeldBackVideoText|resolvePreviewUri|messageImageGallery)\b.*=>\s*(?:true|!0)\b/,
+      /\b(?:mayLoad|modelChipIcon|modelChipIconUri|galleryImageMayLoad|markdownWithHeldBackVideoText|resolvePreviewUri|messageImageGallery|presentation)\b.*=>\s*(?:true|!0)\b/,
     code: true,
   },
   {
@@ -1400,6 +1414,35 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the headless render's proxy allowing remote hosts only with the setting",
     in: /^apps\/server\/src\//,
     pattern: /\bmakePublicProxy\(\{ allowRemote: input\.remoteContent \}\)/,
+  },
+  ...(
+    [
+      [
+        "both HTML renders passing the setting's answer on to the headless browser",
+        /\bremoteContent: allowRemote,/g,
+        2,
+      ],
+      [
+        "the headless browser passing the render's answer on to its page and its proxy",
+        /\bremoteContent: input\.remoteContent,/g,
+        2,
+      ],
+    ] as const
+  ).map(([what, pattern, count]): Guard => ({
+    kind: "present",
+    audit: "O7",
+    what,
+    in: /^apps\/server\/src\//,
+    pattern,
+    count,
+  })),
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the web and mobile apps reading an agent page's image request with the page's URL",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    pattern: /\breadHtmlRenderImageRequest\((?:event\.data, src|message, pageSrc)\)/g,
+    count: 2,
   },
   {
     kind: "present",
@@ -1535,6 +1578,13 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: /\bmanagedTunnel: exposeEnvironment,\s*publish: publishAgentActivity,/,
   },
   {
+    kind: "present",
+    audit: "C3",
+    what: "T3 Connect onboarding prefilling Publish agent activity only from the environment's own choice",
+    in: /^apps\/web\/src\//,
+    pattern: /\bsetPublishAgentActivity\(linkStateData\.publishAgentActivity\);/,
+  },
+  {
     kind: "absent",
     audit: "C3",
     what: "Publish agent activity turned on by the onboarding's code",
@@ -1627,10 +1677,13 @@ function withoutTrailingComment(line: string): string {
 // missing: a loud failure, never a silent pass.
 const blankComments = (text: string, comment: RegExp) =>
   text.replace(comment, (found) => found.replace(/[^\n]/g, ""));
+// A `/*` opens a comment only where code could start one, after a space, a line start or `(,;{[`; in a
+// string or glob such as `${origin}/*` or "*/*", it's text, so the code after it still counts.
+const BLOCK_COMMENT = /(?<![^\s(,;{[])\/\*[\s\S]*?\*\//g;
 const withoutXmlComments = (text: string) => blankComments(text, /<!--[\s\S]*?-->/g);
 
 const withoutComments = (path: string, text: string) =>
-  (path.endsWith(".xml") ? withoutXmlComments(text) : blankComments(text, /\/\*[\s\S]*?\*\//g))
+  (path.endsWith(".xml") ? withoutXmlComments(text) : blankComments(text, BLOCK_COMMENT))
     .split("\n")
     .filter((line) => !commentLine(path).test(line))
     .map(withoutTrailingComment)

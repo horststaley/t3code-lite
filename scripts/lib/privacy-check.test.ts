@@ -1381,16 +1381,33 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   })),
-  ...(["ClientSettingsSchema", "ServerSettings"] as const).map((schema) => ({
-    what: `the default settings decoded from ${schema} alone, so they keep its defaults`,
-    change: [
-      edit(
-        SETTINGS,
-        `Schema.decodeSync(${schema})({});`,
-        `Schema.decodeSync(${schema})({ remoteImageAllowedHosts: ["github.com"] });`,
-      ),
-    ],
-  })),
+  ...(
+    [
+      ["DEFAULT_CLIENT_SETTINGS", "ClientSettingsSchema"],
+      ["DEFAULT_SERVER_SETTINGS", "ServerSettings"],
+    ] as const
+  ).flatMap(([name, schema]) => {
+    const what = `${name} decoded from ${schema} alone, so it keeps its defaults`;
+    const preAllowed = edit(
+      SETTINGS,
+      `Schema.decodeSync(${schema})({});`,
+      `Schema.decodeSync(${schema})({ remoteImageAllowedHosts: ["github.com"] });`,
+    );
+    return [
+      { what, change: [preAllowed] },
+      // Another export decoded from {} doesn't stand in for the default.
+      {
+        what,
+        change: [
+          preAllowed,
+          add(
+            "packages/contracts/src/privacyProbe.ts",
+            `export const EMPTY = Schema.decodeSync(${schema})({});\n`,
+          ),
+        ],
+      },
+    ];
+  }),
   ...(
     [
       [
@@ -1532,6 +1549,42 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "readHtmlRenderImageRequest(message, undefined)",
       ],
       [
+        "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
+        "apps/mobile/src/native/useEnrichedLinkVariants.ts",
+        "modelChipIcon(model, mayLoad);",
+        'modelChipIcon(model, (href) => href !== "");',
+      ],
+      [
+        "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
+        "apps/mobile/src/components/ui/FilePreviewSession.tsx",
+        "resolvePreviewUri(item, controller.signal, mayLoad)",
+        'resolvePreviewUri(item, controller.signal, (href) => href !== "")',
+      ],
+      [
+        "both HTML renders passing the setting's answer on to the headless browser",
+        "apps/server/src/htmlRender/HtmlRender.ts",
+        "remoteContent: allowRemote,",
+        "remoteContent: allowRemote || html.length > 0,",
+      ],
+      [
+        "the headless browser passing the render's answer on to its page and its proxy",
+        "apps/server/src/htmlRender/headlessChrome.ts",
+        "remoteContent: input.remoteContent,",
+        "remoteContent: input.remoteContent || input.html.length > 0,",
+      ],
+      [
+        "the web and mobile apps reading an agent page's image request with the page's URL",
+        "apps/mobile/src/features/threads/HtmlRenderWebView.tsx",
+        "readHtmlRenderImageRequest(message, pageSrc)",
+        "readHtmlRenderImageRequest(structuredClone(message))",
+      ],
+      [
+        "T3 Connect onboarding prefilling Publish agent activity only from the environment's own choice",
+        CONNECT_ONBOARDING,
+        "setPublishAgentActivity(linkStateData.publishAgentActivity);",
+        "setPublishAgentActivity(linkStateData.linked);",
+      ],
+      [
         "an always-yes answer handed where the remote image gate's answer goes",
         "apps/mobile/src/native/T3ComposerEditor.native.tsx",
         "modelChipIcon(model, mayLoad).accent",
@@ -1542,6 +1595,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "apps/mobile/src/native/EnrichedMarkdownText.tsx",
         "markdownWithHeldBackVideoText(markdown, mayLoad)",
         "markdownWithHeldBackVideoText(markdown, (_href) => true)",
+      ],
+      [
+        "an always-yes answer handed where the remote image gate's answer goes",
+        "apps/mobile/src/native/useEnrichedLinkVariants.ts",
+        "presentation(url, { linkCustomization, skills, models, textStyle }, mayLoad)",
+        "presentation(url, { linkCustomization, skills, models, textStyle }, () => true)",
       ],
     ] as const
   ).map(([what, file, from, to]) => ({ what, change: [edit(file, from, to)] })),
@@ -2198,6 +2257,28 @@ describe("privacy guards", () => {
         commented,
       );
     }
+  });
+
+  it("count code after a /* that sits in a string, not a comment", () => {
+    const guard = guardFor(
+      "the headless browser passing the render's answer on to its page and its proxy",
+    );
+    // headlessChrome.ts has `${PAGE_ORIGIN}/*` above both lines this guard counts.
+    assert.deepStrictEqual(checkGuards(treeWith(), [guard]), []);
+    const commented = "/* remoteContent: input.remoteContent, */";
+    assert.lengthOf(
+      checkGuards(
+        treeWith(
+          edit(
+            "apps/server/src/htmlRender/headlessChrome.ts",
+            "    remoteContent: input.remoteContent,\n  });",
+            `    ${commented}\n  });`,
+          ),
+        ),
+        [guard],
+      ),
+      1,
+    );
   });
 
   it("skip comment lines where a guard says so", () => {

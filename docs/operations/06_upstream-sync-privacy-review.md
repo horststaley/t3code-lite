@@ -61,7 +61,8 @@ bundles for removed hosts that only a dependency would bring in. That scan runs 
    `HOSTED_APP_LITERAL_USES`), and `webPreferences` in the preview browser's files, fail on one more mention.
    Raise a count only once the new mention sends nothing to upstream, or makes no session with its
    spellchecker on, and say which in the description. The web and mobile apps' calls to the remote image
-   gate (`WEB_IMAGE_GATE_USE_COUNT`, `MOBILE_IMAGE_GATE_USE_COUNT`) fail on one fewer: lower a count only once
+   gate (`WEB_IMAGE_GATE_USE_COUNT`, `MOBILE_IMAGE_GATE_USE_COUNT`), and the places the mobile app hands the
+   gate's answer on to a helper (`MOBILE_IMAGE_GATE_HANDOFF_COUNT`), fail on one fewer: lower a count only once
    no view that showed remote images lost its gate. A view the sync adds needs its own call, which no count
    catches; the report's new lines are where to look for one.
 4. **For each item in the report,** say in the sync PR's description, on its line, one of:
