@@ -245,8 +245,10 @@ describe("rebrandCatalog", () => {
       english,
     );
     expect(keys.map((key) => renamed[key])).toEqual(translations);
-    const [, , connect] = keys;
-    expect(rebrandCatalog({ [connect]: sources[2] }, english)[connect]).toBe(
+    const untranslated = "Restart the T3 server, or sign in to T3 Connect.";
+    const untranslatedKey = hashContent(untranslated as never, { $format: "MESSAGE_TREE" });
+    const catalog = { [untranslatedKey]: untranslated };
+    expect(rebrandCatalog(catalog, catalog)[untranslatedKey]).toBe(
       "Restart the V3 Studio server, or sign in to T3 Connect.",
     );
     expect(mixedShorthandMessages({ ...english, a: "Create T3 threads", b: "T3 Connect" })).toEqual(
