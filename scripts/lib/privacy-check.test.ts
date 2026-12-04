@@ -735,6 +735,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
+    change: [
+      edit("pnpm-workspace.yaml", "  - packages/*\n", "  - packages/**\n"),
+      add(
+        "packages/nested/deeper/package.json",
+        `{ "name": "deeper", "dependencies": { "@statsig/js-client": "3.31.0" } }\n`,
+      ),
+    ],
+  },
+  {
     what: "a new Electron session, whose spellchecker is on by default",
     change: [
       add(
@@ -1367,6 +1377,22 @@ describe("host inventory", () => {
     );
   });
 
+  it("fails on a host a bundled third-party notice newly names", () => {
+    const findings = checkInventory(
+      treeWith(
+        edit(
+          "apps/mobile/assets/fonts/THIRD_PARTY_NOTICES.md",
+          "https://github.com/romkatv/powerlevel10k-media",
+          "https://fonts.newvendor.io/meslo",
+        ),
+      ),
+    );
+    assert.include(
+      findings.map((finding) => finding.message).join("\n"),
+      "fonts.newvendor.io is a new host",
+    );
+  });
+
   it("fails on a host it doesn't list", () => {
     const findings = checkInventory(
       treeWith(serverProbe(`await fetch("https://collect.tracker.io/v1/events");`)),
@@ -1630,7 +1656,9 @@ describe("isShippedSource", () => {
     assert.isFalse(isShippedSource("apps/mobile/modules/t3-highlights/Vendor/wasm2c/wasm-rt.h"));
     assert.isTrue(isShippedSource(".github/triage/PLAYBOOK.md"));
     assert.isFalse(isShippedSource("apps/mobile/modules/t3-terminal/README.md"));
-    assert.isFalse(isShippedSource("apps/mobile/assets/fonts/THIRD_PARTY_NOTICES.md"));
+    assert.isTrue(isShippedSource("apps/mobile/assets/fonts/THIRD_PARTY_NOTICES.md"));
+    assert.isTrue(isShippedSource("apps/mobile/modules/t3-terminal/THIRD_PARTY_NOTICES.md"));
+    assert.isFalse(isShippedSource(".repos/effect/packages/effect/THIRD_PARTY_NOTICES.md"));
     assert.isFalse(isShippedSource("apps/web/src/test-fixtures.ts"));
     assert.isFalse(isShippedSource("apps/mobile/src/lib/mobileTheme.test-support.ts"));
     assert.isFalse(isShippedSource("native/browser-secret/test.c"));
@@ -1689,6 +1717,10 @@ describe("scanBundle", () => {
       { path: "dist/d.js", text: "nothing to see" },
       { path: "dist/e.js", text: 'const css = "https://fonts.bunny.net/css?family=inter";' },
       { path: "dist/f.js", text: 'const google = "https://fonts.googleapis.com/css";' },
+      {
+        path: "dist/g.css",
+        text: `@import url("https://fonts.googleapis.com/css2?family=Inter");`,
+      },
     ]);
     assert.deepStrictEqual(
       findings.map((finding) => [finding.path, finding.line, finding.audit]),
@@ -1698,6 +1730,7 @@ describe("scanBundle", () => {
         ["dist/c.js", 1, "T1"],
         ["dist/e.js", 1, "O9"],
         ["dist/f.js", 1, "O9"],
+        ["dist/g.css", 1, "O9"],
       ],
     );
   });

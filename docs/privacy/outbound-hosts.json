@@ -23,7 +23,7 @@
       "notContacted": "ids and doc links in the ACP schema, never fetched"
     },
     "agents-vade-review.vercel.sh": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "altssh.bitbucket.org": {
       "audit": ["C7"]
@@ -65,10 +65,10 @@
       "audit": ["C4", "C8"]
     },
     "api.securityscorecards.dev": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "api.segment.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "api.x.ai": {
       "audit": ["C8"]
@@ -77,19 +77,19 @@
       "audit": ["C4", "C5"]
     },
     "app.codecov.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "app.instinct.com": {
       "audit": ["C16"]
     },
     "app.netlify.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "app.parameter.ai": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "app.roocode.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "app.t3.codes": {
       "audit": ["C1", "O1"]
@@ -125,7 +125,7 @@
       "audit": ["C4", "C5", "C14", "C16"]
     },
     "cla-assistant.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "claude.ai": {
       "audit": ["C14", "C16"]
@@ -152,22 +152,22 @@
       "audit": ["C7"]
     },
     "codescene.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "codspeed.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "cognition.ai": {
       "notContacted": "a namespace in ACP capability metadata, never fetched"
     },
     "cubic.dev": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "cursor.com": {
-      "audit": ["C7"]
+      "audit": ["C7", "O2"]
     },
     "dependabot-badges.githubapp.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "desktop.app": {
       "notContacted": "a span name in code, not a host"
@@ -176,7 +176,7 @@
       "audit": ["C7"]
     },
     "developer.mend.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "developers.openai.com": {
       "notContacted": "documentation the user opens from a link"
@@ -206,7 +206,7 @@
       "notContacted": "a placeholder in an input field"
     },
     "gemini.google.com": {
-      "audit": ["C16"]
+      "notContacted": "the link of the \"Use in another app\" dialog's Gemini entry, which the dialog hides"
     },
     "ghe.com": {
       "audit": ["C7", "O2"]
@@ -224,7 +224,7 @@
       "audit": ["U3", "C7"]
     },
     "github-app-statics.socket.dev": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "github.com": {
       "audit": ["U1", "U3", "U4", "U5", "U7", "C1", "C7", "C14", "O1", "O3", "I1"]
@@ -239,10 +239,10 @@
       "notContacted": "a source comment or generated doc string"
     },
     "greptile-static-assets.s3.amazonaws.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "gstatic.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "hermes-agent.nousresearch.com": {
       "notContacted": "documentation the user opens from a link"
@@ -260,7 +260,7 @@
       "notContacted": "a page the user opens from a link or button"
     },
     "img.shields.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "incubator.callstack.com": {
       "notContacted": "a page the user opens from a link or button"
@@ -296,7 +296,7 @@
       "notContacted": "a placeholder in an input field"
     },
     "new-codeant-butcket.s3.us-west-1.amazonaws.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "nightly.app.t3.codes": {
       "audit": ["C1"]
@@ -341,7 +341,7 @@
       "audit": ["C16"]
     },
     "pr-comments-assets.blacksmith.sh": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "private-user-images.githubusercontent.com": {
       "audit": ["C7", "O2"]
@@ -353,13 +353,13 @@
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
     "qodo.ai": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "qr.expo.dev": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "raster.shields.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "raw.githubusercontent.com": {
       "audit": ["C5", "C7", "O2", "I1"]
@@ -383,7 +383,7 @@
       "audit": ["U3"]
     },
     "res.cloudinary.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "rsms.me": {
       "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
@@ -404,7 +404,7 @@
       "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
     },
     "sonarsource.github.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "source.tanstack.com": {
       "audit": ["C7"]
@@ -422,19 +422,19 @@
       "audit": ["C7"]
     },
     "static.deepsource.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "static.devin.ai": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "static.graphite.dev": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "static.trunk.io": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "storage.googleapis.com": {
-      "audit": ["U3", "C9", "C14"]
+      "audit": ["U3", "C9", "C14", "O2"]
     },
     "support.google.com": {
       "notContacted": "documentation the user opens from a link"
@@ -458,10 +458,10 @@
       "notContacted": "a URL inside a bundled license text, shown as plain text in the open-source licenses view, never fetched or linked"
     },
     "user-images.githubusercontent.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "vercel.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "visualstudio.com": {
       "audit": ["C7"]
@@ -473,7 +473,7 @@
       "notContacted": "a source comment or generated doc string"
     },
     "workers.cloudflare.com": {
-      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+      "audit": ["O2"]
     },
     "www.apache.org": {
       "notContacted": "a URL inside a bundled license text, shown as plain text in the open-source licenses view, never fetched or linked"

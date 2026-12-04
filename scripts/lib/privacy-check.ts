@@ -75,7 +75,7 @@ export const NATIVE_MANIFEST =
   /^(apps|native|packages)\/(.+\.gradle(\.kts)?|.+\.podspec|(.+\/)?(Podfile|Package\.swift|Cargo\.toml))$/;
 
 // A vendored library's license is bundled as its notice even though its code is left out.
-const LICENSE_FILE = /(^|\/)(LICENSE|LICENCE|NOTICE|COPYING)(\.[\w.-]+)?$/;
+const LICENSE_FILE = /(^|\/)(LICENSE|LICENCE|NOTICE|COPYING|THIRD_PARTY_NOTICES)(\.[\w.-]+)?$/;
 
 export function isShippedSource(path: string): boolean {
   return (
@@ -947,9 +947,9 @@ export const BUNDLE_DENYLIST: ReadonlyArray<{ audit: string; what: string; patte
   {
     audit: "O9",
     what: "the font package's CDN or remote-font loaders",
-    // Google Fonts' first CSS API too; react-grab's `css2` import is O10's.
+    // Both Google Fonts CSS APIs; react-grab's `css2?family=Geist` import is O10's.
     pattern:
-      /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css|fonts\.googleapis\.com\/css(?!\w)/,
+      /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css|fonts\.googleapis\.com\/css(?!\w)|fonts\.googleapis\.com\/css2(?!\?family=Geist\b)/,
   },
   {
     audit: "O10",
@@ -1023,10 +1023,15 @@ export function workspaceManifests(paths: ReadonlyArray<string>, workspace: stri
     (match) => match[1]!,
   )
     .filter((glob) => !glob.startsWith("!"))
-    .map(
-      (glob) =>
-        new RegExp(`^${glob.replaceAll(".", "\\.").replaceAll("*", "[^/]+")}/package\\.json$`),
-    );
+    .map((glob) => {
+      // `**` spans any number of folders, `*` one name.
+      const source = glob
+        .replaceAll(".", "\\.")
+        .split("/**")
+        .map((part) => part.replaceAll("*", "[^/]+"))
+        .join("(?:/[^/]+)*");
+      return new RegExp(`^${source}/package\\.json$`);
+    });
   return paths.filter((path) => path === "package.json" || globs.some((re) => re.test(path)));
 }
 
