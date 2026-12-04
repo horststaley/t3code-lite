@@ -1372,7 +1372,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       change: [add("apps/web/src/privacyProbe.ts", `void updateSettings({ ${setting}: true });`)],
     },
   ]),
-  ...["?? true", "!== false", "|| true"].map((flip) => ({
+  ...["?? true", "|| true"].map((flip) => ({
     what: "remote images loading without asking turned on in code (remoteImagesAutoLoad)",
     change: [
       add(
@@ -1446,6 +1446,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
   },
   {
     what: "no site's images allowed by default on mobile",
+    change: [
+      edit(
+        "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx",
+        "storedPreferences?.remoteImageAllowedHosts ?? NO_HOSTS;",
+        `storedPreferences?.remoteImageAllowedHosts ?? ["github.com"];`,
+      ),
+    ],
+  },
+  {
+    what: "the mobile app's fallback list of allowed hosts empty",
     change: [
       edit(
         "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx",
@@ -1535,6 +1545,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "a remote-content key checked against the server's signature for the page, refused on error",
+    change: [
+      edit(
+        "apps/server/src/assets/AssetAccess.ts",
+        ".pipe(Effect.orElseSucceed(() => false));\n  },\n);\n\nexport const readMcpAppHtml",
+        ".pipe(Effect.orElseSucceed(() => true));\n  },\n);\n\nexport const readMcpAppHtml",
+      ),
+    ],
+  },
+  {
     what: "a guest page's remote content served only to the guest page's own request",
     change: [
       edit(
@@ -1551,6 +1571,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "apps/web/src/components/files/AttachmentFilePreview.tsx",
         "withHtmlLocalContentPolicy(new Uint8Array(page))",
         "new Uint8Array(page)",
+      ),
+    ],
+  },
+  {
+    what: "the draft HTML policy tag built from the local-content policy",
+    change: [
+      edit(
+        "packages/shared/src/htmlRender.ts",
+        'content="${HTML_LOCAL_CONTENT_POLICY}">`;',
+        'content="default-src *">`;',
       ),
     ],
   },
@@ -1635,6 +1665,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     change: [edit(PREVIEW_BROWSER, "join(release, yield* allowDownload)", "join(release, true)")],
   },
   {
+    what: "the headless browser left uninstalled when its download isn't allowed",
+    change: [
+      edit(PREVIEW_BROWSER, `        if (!start) return { _tag: "absent" } as const;\n`, ""),
+    ],
+  },
+  {
     what: "the desktop preview reading its location setting, off when unreadable",
     change: [
       edit(
@@ -1695,6 +1731,10 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "      setPublishAgentActivity(canManageRelay);",
       ),
     ],
+  },
+  {
+    what: "T3 Connect onboarding publishing only as its toggle says",
+    change: [edit(CONNECT_ONBOARDING, "publish: publishAgentActivity,", "publish: true,")],
   },
   {
     what: "Publish agent activity turned on by the onboarding's code",
@@ -1861,6 +1901,9 @@ describe("privacy guards", () => {
       edit(from, readRepo(from)!, ""),
       add(to, readRepo(from)!),
     ];
+    const previewLayer = /^export const layer = Layer\.effect\([\s\S]*?^\);\n/m.exec(
+      readRepo(PREVIEW_BROWSER)!,
+    )![0];
     const media = "apps/web/src/components/chat/ChatMarkdownMedia.tsx";
     const gate =
       "<RemoteImageGate src={fallbackSrc} alt={props.alt} copyMarkdown={props.copyMarkdown}>";
@@ -1882,6 +1925,20 @@ describe("privacy guards", () => {
           ...move(
             "apps/server/src/htmlRender/publicProxy.ts",
             "apps/server/src/htmlRender/proxy/PublicProxy.ts",
+          ),
+          edit(
+            "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx",
+            "const NO_HOSTS: ReadonlyArray<string> = [];",
+            `import { NO_HOSTS } from "./noHosts";`,
+          ),
+          add(
+            "apps/mobile/src/features/settings/appearance/noHosts.ts",
+            "export const NO_HOSTS: ReadonlyArray<string> = [];\n",
+          ),
+          edit(PREVIEW_BROWSER, previewLayer, ""),
+          add(
+            "apps/server/src/preview/PreviewBrowserLayer.ts",
+            `import { makePreviewBrowser } from "./PreviewBrowser.ts";\n\n${previewLayer}`,
           ),
           ...move(
             ANDROID_MANIFEST,

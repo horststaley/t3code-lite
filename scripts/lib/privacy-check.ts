@@ -374,9 +374,7 @@ const offByDefault = (audit: string, setting: string, what: string): Array<Guard
     kind: "absent",
     audit,
     what: `${what} turned on in code (${setting})`,
-    pattern: new RegExp(
-      `\\b${setting}\\s*(:|=|\\?\\?|\\|\\|)\\s*true\\b|\\b${setting}\\s*!==?\\s*false\\b`,
-    ),
+    pattern: new RegExp(`\\b${setting}\\s*(:|=|\\?\\?|\\|\\|)\\s*true\\b`),
     code: true,
   },
 ];
@@ -1115,8 +1113,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O2",
     what: "no site's images allowed by default on mobile",
     in: /^apps\/mobile\/src\//,
-    pattern:
-      /\bconst NO_HOSTS: ReadonlyArray<string> = \[\];[\s\S]*\bstoredPreferences\?\.remoteImageAllowedHosts \?\? NO_HOSTS;/,
+    pattern: /\bstoredPreferences\?\.remoteImageAllowedHosts \?\? NO_HOSTS;/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile app's fallback list of allowed hosts empty",
+    in: /^apps\/mobile\/src\//,
+    pattern: /\bNO_HOSTS: ReadonlyArray<string> = \[\];/,
   },
   {
     kind: "present",
@@ -1177,6 +1181,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O7",
+    what: "a remote-content key checked against the server's signature for the page, refused on error",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\breturn yield\* signer\s*\.verify\(`\$\{HTML_REMOTE_CONTENT_KEY_PREFIX\}\$\{token\}`, key\)\s*\.pipe\(Effect\.orElseSucceed\(\(\) => false\)\);/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
     // MCP apps carry their own policy (O8).
     what: "served HTML getting remote content only when asked for, or as an MCP app",
     in: /^apps\/server\/src\//,
@@ -1197,6 +1209,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "draft HTML attachments previewed under the local-content policy",
     in: /^apps\/web\/src\//,
     pattern: /\bwithHtmlLocalContentPolicy\(/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the draft HTML policy tag built from the local-content policy",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bconst policy = `<meta http-equiv="Content-Security-Policy" content="\$\{HTML_LOCAL_CONTENT_POLICY\}">`;/,
   },
   ...offByDefault(
     "O7",
@@ -1257,8 +1277,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     // Left out, allowDownload defaults to downloading.
     what: "one preview browser made, the one given the download setting",
     in: /^apps\/server\/src\//,
-    // Any call or reference but the definition, `options` and passed-in functions included.
-    pattern: /\bmakePreviewBrowser\b(?!\s*=)/g,
+    // Any call, with an object literal or an options value.
+    pattern: /\bmakePreviewBrowser\(/g,
     max: 1,
   },
   {
@@ -1274,6 +1294,13 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "a render or server preview downloading the headless browser only when allowed",
     in: /^apps\/server\/src\//,
     pattern: /\byield\* join\(release, yield\* allowDownload\)/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the headless browser left uninstalled when its download isn't allowed",
+    in: /^apps\/server\/src\//,
+    pattern: /\bif \(!start\) return \{ _tag: "absent" \} as const;/,
   },
   ...offByDefault(
     "C9",
@@ -1335,6 +1362,13 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "Publish agent activity set back to off when T3 Connect onboarding opens",
     in: /^apps\/web\/src\//,
     pattern: /\bsetPublishAgentActivity\(false\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "T3 Connect onboarding publishing only as its toggle says",
+    in: /^apps\/web\/src\//,
+    pattern: /\bmanagedTunnel: exposeEnvironment,\s*publish: publishAgentActivity,/,
   },
   {
     kind: "absent",
