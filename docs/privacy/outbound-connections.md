@@ -512,12 +512,13 @@ its destination; entries don't repeat that.
   `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`; until #17, the Muse driver
   also asked it on every fresh maintenance lookup, a provider refresh at startup included, Muse
   enabled and installed or not, as GEN-11's Connections job saw; since #17 only an enabled Muse
-  whose launcher was found, the one install with an update command, asks there,
-  `packages/provider-muse/src/server/driver.ts:155`). The other drivers' latest-version lookups
+  whose launcher was found asks there, since only the launcher's update needs Meta's channel (a
+  mise-owned Muse looks its latest version up through mise),
+  `packages/provider-muse/src/server/driver.ts:156`). The other drivers' latest-version lookups
   run only through the gated advisory, the update runner or the install-state subscriptions below.
   Install-state
   subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
-  `apps/server/src/ws.ts:2872`) runs `checkForUpdate`: for a T3-managed Codex install,
+  `apps/server/src/ws.ts:2739`) runs `checkForUpdate`: for a T3-managed Codex install,
   `apps/server/src/provider/CodexInstallation.ts:355`, `:328` (npm's latest and the release's
   checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`); for
   Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud Run
@@ -560,13 +561,14 @@ its destination; entries don't repeat that.
   `az --version` asks `azcliprod.blob.core.windows.net` for the newest release on every run, and its
   help pages weekly. Every `az` command, discovery's `az account show` included, also asks there (a
   HEAD on `/cli` and the `pyproject.toml` of `azure-cli-core` and `azure-cli-telemetry`) when
-  `versionCheck.json` in its config directory holds no versions: once after an install or update, or
-  on every run if that file can't be saved. az calls `handle_version_update()` as it starts, with no
-  setting read on the way (`azure-cli-core/azure/cli/core/__init__.py:105`, `util.py:1516`, `:357`,
-  `:328`); `auto-upgrade.enable`, off by default, gates only its post-command upgrade. Discovery
-  probed it with `az --version`; #15 probes `az version --output yaml`, which reads only what's
-  installed (an `az` older than 2.9.0, which has no `az version`, now shows as failing its probe in
-  discovery).
+  `versionCheck.json` in its config directory holds no versions: on the first run after an install,
+  on the second after an update (the first notices the new release and only empties the cache,
+  `util.py:1525`), or on every run if that file can't be saved. az calls `handle_version_update()`
+  as it starts, with no setting read on the way (`azure-cli-core/azure/cli/core/__init__.py:105`,
+  `util.py:1516`, `:357`, `:328`); `auto-upgrade.enable`, off by default, gates only its
+  post-command upgrade. Discovery probed it with `az --version`; #15 probes `az version --output
+  yaml`, which reads only what's installed (an `az` older than 2.9.0, which has no `az version`, now
+  shows as failing its probe in discovery).
   Graphite's `gt`, which forge discovery runs as `gt version` when it is the `gt` on the `PATH`,
   checks for upgrades in its command runner and documents no switch.
 

@@ -7,12 +7,14 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Sink from "effect/Sink";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { vi } from "vite-plus/test";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -250,6 +252,42 @@ it.layer(
       const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
       expect(maintenance.latestVersion).toBeUndefined();
       expect((yield* instance.snapshot.refresh).installed).toBe(false);
+    }),
+  );
+
+  it.effect("still asks for the latest version an installed launcher's update needs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "muse-launcher-" });
+      const binaryPath = `${directory}/muse`;
+      yield* fs.writeFileString(
+        binaryPath,
+        "#!/bin/sh\n# muse-code/launcher-2\n# MUSE_SYNC_UPDATE\n",
+      );
+      yield* fs.chmod(binaryPath, 0o755);
+      const requests: Array<string> = [];
+      const instance = yield* MuseDriver.create({
+        instanceId: ProviderInstanceId.make("muse-launcher"),
+        displayName: "Muse launcher",
+        enabled: true,
+        // No mise on this PATH, so the launcher is what owns the install.
+        environment: [{ name: "PATH", value: directory, sensitive: false }],
+        config: { ...MuseDriver.defaultConfig(), binaryPath },
+      }).pipe(
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            requests.push(request.url);
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(request, Response.json({ version: "1.4.25-R5100.1" })),
+            );
+          }),
+        ),
+      );
+      const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
+      expect(maintenance.update?.executable).toBe(binaryPath);
+      expect(maintenance.latestVersion).toBe("1.4.25-R5100.1");
+      expect(requests).toEqual(["https://api.meta.ai/muse-code/channels/muse-stable"]);
     }),
   );
 });
