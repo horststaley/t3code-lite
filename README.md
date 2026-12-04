@@ -20,20 +20,20 @@ All of this comes from T3 Code. What this fork changes is below.
 
 ## What this fork changes
 
-- **No telemetry.** The server, desktop app, web app and mobile app send no usage events, install or device IDs, crash reports, connection traces or agent feedback reports, and no setting turns them back on ([telemetry](./docs/user/telemetry.md)).
-- **The tools the app starts are asked not to report.** For the agent and forge CLIs it runs (Claude Code, Codex, `gh`, `glab`, `az` and others), the server sets their telemetry and update-check opt-outs where the tool has a switch the server can set, and in most cases leaves a value you set yourself alone. Some tools have no such switch: [telemetry](./docs/user/telemetry.md#tools-t3-lite-runs) lists those for telemetry, with what you can do, and the audit's [provider version checks](./docs/privacy/outbound-connections.md#u3-provider-version-checks) entry those for update checks.
+- **No telemetry.** The server, desktop app, web app and mobile app send no usage events, analytics install or device IDs, crash reports, connection traces or agent feedback reports, and no setting turns them back on ([telemetry](./docs/user/telemetry.md)).
+- **The tools the app starts are asked not to report.** For the agent and forge CLIs it runs (Claude Code, Codex, `gh`, `glab`, `az` and others), the server sets their telemetry opt-outs where the tool has a switch the server can set, and turns off the update checks of Claude Code, OpenCode, Pi, Kiro and Gitea's `gt`, in most cases leaving a value you set yourself alone. [Telemetry](./docs/user/telemetry.md#tools-t3-lite-runs) lists the tools with no telemetry switch the server can set, with what you can do, and the audit's [provider version checks](./docs/privacy/outbound-connections.md#u3-provider-version-checks) entry says which update checks are off.
 - **Three unasked-for calls removed.** Link favicons no longer come from Google's favicon service, the check whether you starred T3 Code on GitHub is gone, and the desktop app's spellchecker no longer downloads dictionaries from Google.
 - **Nothing fetched from upstream at run time.** The app uses the model manifest and triage playbook it ships with, and files no issues on T3 Code's repository.
-- **Pairing, prompt and thread links point at your own environment.** Pairing links open your environment's own pairing page, and prompt and thread links use your web app's own address, not T3 Code's hosted app. Some links still go to T3 Code's sites: legal, download and docs links, and T3 Connect's sign-in and approval pages ([hosted web app links](./docs/privacy/outbound-connections.md#o1-hosted-web-app-links)).
+- **Pairing, prompt and thread links point at your own environment.** Pairing links open your environment's own pairing page, and prompt and thread links copied from the web app use its own address, not T3 Code's hosted app. Some links still go to T3 Code's sites: legal, download and docs links, T3 Connect's sign-in and approval pages, and a thread link whose ids an in-app link can't hold ([hosted web app links](./docs/privacy/outbound-connections.md#o1-hosted-web-app-links)).
 - **Updates and installs come from this fork.** `t3 update`, `t3 service install`, the release lookups in Settings and the install scripts use this repository's releases, not T3 Code's.
 
 These changes reach the desktop and mobile apps' code too: the mobile app has no crash reports, performance metrics, connection traces or over-the-air updates, and the desktop and mobile apps load T3 Connect's sign-in only once you start a T3 Connect sign-in. **This fork has no desktop or mobile builds yet.** The desktop and phone apps on T3 Code's website and in the app stores are T3 Tools' own, which still send what this fork removed.
 
 ## What still connects
 
-The app still makes the connections its features need: to the agents and model providers you set up, to your Git remotes and forges (it runs `git fetch` for open projects and looks up their pull requests with the credentials you have), to npm and the agents' vendors to check for newer agent versions, to the sites that serve the favicons and images in what you read, to anything an HTML page an agent renders or an MCP app loads, and to the pages an agent opens in the preview browser. The first such render or preview downloads Chrome for Testing from Google without asking. The desktop app checks for updates against the releases of the repository it was built from.
+The app still makes the connections its features need: to the agents and model providers you set up, to your Git remotes and forges (it runs `git fetch` for open projects and looks up their pull requests with the credentials you have), to npm and the agents' vendors to check for newer agent versions, to the sites that serve the favicons and images in what you read, to anything an HTML page an agent renders or an MCP app loads, and to the pages an agent opens in the preview browser. The first render or server preview that needs a headless browser, when none is installed, downloads Chrome for Testing from Google without asking. The desktop app checks for updates against the releases of the repository it was built from.
 
-T3 Connect, the remote tunnel, is T3 Tools' hosted service. It's there only when a build or the server is given its settings, as `.env.example` does once copied to `.env`. Once you sign in to it, it connects through T3 Tools' servers.
+T3 Connect, the remote tunnel, is T3 Tools' hosted service. It's there only when a build or the server is given its settings, as `.env.example` does once copied to `.env`. Once you sign in to it, it connects through T3 Tools' servers, and linking an environment by default sends your threads' project and thread titles, model and status to T3 Tools' relay (**Settings → Sharing & access → Publish agent activity** turns that off).
 
 The [outbound connections audit](./docs/privacy/outbound-connections.md) lists every connection found, with what it sends and when. It was made by reading the code: no traffic was captured, so a connection built in a way its searches missed could remain, and it doesn't cover what the agent CLIs, SDKs and package managers the app starts send by themselves. [Telemetry](./docs/user/telemetry.md) says what was removed and what the tools the app runs still send.
 
@@ -68,7 +68,7 @@ You need one agent that is installed and signed in. For example, install [Claude
 
 ## Documentation
 
-The docs come from T3 Code. The pages about privacy, installing and updating describe this fork, but others may still describe T3 Code's own builds, apps and services.
+The docs come from T3 Code. The pages about privacy and installing describe this fork, but others may still describe T3 Code's own builds, apps and services.
 
 - [Remote access from a phone or another machine](./docs/user/remote-access.md)
 - [Permission modes](./docs/user/permission-modes.md)
