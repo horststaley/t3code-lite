@@ -22,6 +22,7 @@ import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import * as DesktopReleaseVerifier from "./DesktopReleaseVerifier.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { flushCallbacks, makeHarness } from "./updatesTestHarness.ts";
@@ -689,6 +690,8 @@ describe("DesktopUpdates", () => {
         const result = yield* updates.installPrepared("1.2.5");
         assert.isTrue(result.accepted);
         assert.equal(harness.downloadCount(), 1);
+        // The mock feed is a local test server the release key never signs.
+        assert.deepEqual(harness.verifiedReleases, []);
         assert.equal(installedVersion, "1.2.5");
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
@@ -1559,6 +1562,54 @@ describe("DesktopUpdates under a managed policy", () => {
         assert.deepEqual(state.releaseNotes, [
           { version: "1.2.4", items: ["Fix startup"], totalItems: 1 },
         ]);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect.each([
+    { action: "downloads", signed: true },
+    { action: "refuses", signed: false },
+  ])("checks the release key, then $action the mirror's update", ({ signed }) => {
+    const harness = makeHarness({
+      policy: managed({ feedUrl: "https://updates.example.com/t3code" }),
+      verifyRelease: (release) =>
+        signed
+          ? Effect.void
+          : Effect.fail(
+              new DesktopReleaseVerifier.DesktopReleaseVerificationError({
+                version: release.version,
+                reason: "its checksums are not signed by the V3 Studio release key",
+              }),
+            ),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-available", {
+          version: "1.2.4",
+          files: [{ url: "v3studio-1.2.4-arm64.zip", sha512: "c2hhNTEy", size: 6 }],
+        });
+        yield* flushCallbacks;
+
+        const result = yield* updates.download;
+        assert.deepEqual(harness.verifiedReleases, [
+          {
+            version: "1.2.4",
+            feedUrl: "https://updates.example.com/t3code",
+            checksumsUrl: "https://updates.example.com/t3code/v1.2.4",
+            files: [{ url: "v3studio-1.2.4-arm64.zip", sha512: "c2hhNTEy" }],
+          },
+        ]);
+        assert.equal(result.completed, signed);
+        assert.equal(harness.downloadCount(), signed ? 1 : 0);
+        if (!signed) {
+          const state = yield* updates.getState;
+          assert.equal(state.status, "available");
+          assert.equal(state.errorContext, "download");
+          assert.include(state.message, "not signed by the V3 Studio release key");
+        }
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
