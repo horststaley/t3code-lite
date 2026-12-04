@@ -9,7 +9,7 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import { acquireServiceSelectionLock } from "./cloud/serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./cloud/userManagerOom.ts";
-import { APP_SCHEME } from "@t3tools/shared/brand";
+import { APP_SCHEME, CLI_NAME } from "@t3tools/shared/brand";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { isNoCopyOnWrite, markNoCopyOnWrite } from "./noCopyOnWrite.ts";
 
@@ -78,7 +78,7 @@ interface ManagedChild {
 const runtimePaths = (baseDir: string, version: string) => {
   const versionDir = NodePath.join(baseDir, "runtime", "versions", version);
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
-  const executableName = process.platform === "win32" ? "t3.exe" : "t3";
+  const executableName = process.platform === "win32" ? `${CLI_NAME}.exe` : CLI_NAME;
   return {
     versionDir,
     entryPath: NodePath.join(versionDir, executableName),
@@ -258,9 +258,16 @@ async function serviceUnitFromEnvironment(
 // Only the version segment changes, so quoted or escaped paths stay as rendered.
 // The launch agent's PATH names a versions directory without the executable; leave it.
 const SERVICE_UNIT_PROGRAMS = [
-  /^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/]t3)(?=["\s])/m,
-  /(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/]t3<\/string>\s*<string>__service-launcher<\/string>)/,
-  /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]t3\.exe" "__service-launcher")/,
+  new RegExp(
+    String.raw`^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/]${CLI_NAME})(?=["\s])`,
+    "m",
+  ),
+  new RegExp(
+    String.raw`(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/]${CLI_NAME}<\/string>\s*<string>__service-launcher<\/string>)`,
+  ),
+  new RegExp(
+    String.raw`(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]${CLI_NAME}\.exe" "__service-launcher")`,
+  ),
 ] as const;
 
 /**

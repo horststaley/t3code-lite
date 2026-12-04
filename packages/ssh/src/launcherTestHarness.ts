@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - Executes the generated remote launcher in an isolated shell with fake commands and clock.
+import { CLI_NAME } from "@t3tools/shared/brand";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -195,7 +196,7 @@ await Effect.runPromise(Command.runWith(sshHelperCommand, { version: "1.2.3" })(
 `,
       );
       NodeFS.writeFileSync(
-        NodePath.join(version, "t3"),
+        NodePath.join(version, CLI_NAME),
         `#!/bin/sh
 set -eu
 if [ "$1" = --version ]; then printf 1.2.3; exit; fi

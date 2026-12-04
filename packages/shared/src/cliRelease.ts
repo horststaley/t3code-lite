@@ -1,3 +1,4 @@
+import { CLI_NAME } from "./brand.ts";
 import { compareSemverVersions } from "./semver.ts";
 
 export const CLI_RELEASE_REPOSITORY = "horststaley/t3code-lite";
@@ -39,7 +40,7 @@ export function cliArchiveTarCommand(
 }
 
 export function cliArchiveFileName(version: string, platformKey: CliArchivePlatformKey): string {
-  return `t3-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
+  return `${CLI_NAME}-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
 }
 
 const CLI_RELEASE_DEFAULT_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;

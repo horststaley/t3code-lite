@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import { Rolldown } from "vite-plus/pack";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { rebrandPlugin } from "./brand.ts";
@@ -17,11 +18,57 @@ afterEach(() => {
 describe("rebrandPlugin", () => {
   const plugin = rebrandPlugin();
 
-  it("renames the product in chunks and maps the result", () => {
-    const result = plugin.renderChunk('const a = "T3 Code"; const b = "T3\u00a0Code";');
-    expect(result?.code).toBe('const a = "V3 Studio"; const b = "T3\u00a0Code";');
-    expect(JSON.parse(result?.map ?? "{}").mappings).not.toBe("");
-    expect(plugin.renderChunk("const a = 1;")).toBeNull();
+  const bundle = async (source: string) => {
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-rebrand-"));
+    directories.push(directory);
+    const input = NodePath.join(directory, "input.js");
+    NodeFS.writeFileSync(input, source);
+    const { output } = await Rolldown.build({
+      input,
+      write: false,
+      output: { sourcemap: true },
+      plugins: [plugin],
+    });
+    return output[0];
+  };
+
+  it("renames the product in chunks and maps the result", async () => {
+    const chunk = await bundle('console.log("T3 Code", "T3\u00a0Code");');
+    // Rolldown writes the no-break space as an escape, which the rename never matches.
+    expect(chunk.code).toContain('console.log("V3 Studio", "T3\\xA0Code");');
+    expect(chunk.map?.mappings).not.toBe("");
+  });
+
+  it("renames upstream's command in strings and template text, never in identifiers", async () => {
+    const chunk = await bundle(
+      [
+        "const t3 = (value) => value;",
+        'console.log(t3("Run `t3 up`, or npx t3@latest"), `run t3.exe ${t3(1)} t3`);',
+        'console.log("t3", "t3.", "t3.json", "t3-thread://x", "refs/t3/a", "t3code", { t3: 1 });',
+        `console.log("tab\\t3", "f(t3)", "${"AAAA/t3+".repeat(10)}", "Run\\nt3 up");`,
+      ].join("\n"),
+    );
+    expect(chunk.code).toContain('t3("Run `v3studio up`, or npx v3studio@latest")');
+    expect(chunk.code).toContain("`run v3studio.exe ${t3(1)} v3studio`");
+    expect(chunk.code).toContain(
+      '"t3", "t3.", "t3.json", "t3-thread://x", "refs/t3/a", "t3code", { t3: 1 }',
+    );
+    // A tab before `3`, code inside a string and encoded data stay as they were.
+    expect(chunk.code).toContain('3", "f(t3)", "AAAA/t3+AAAA');
+    expect(chunk.code).not.toContain("v3studio+");
+    expect(chunk.code).toContain('"Run\\nv3studio up"');
+  });
+
+  it("renames a bare t3 only as an element's child", async () => {
+    const chunk = await bundle(
+      'const jsx = (type, props) => [type, props];\nconsole.log(jsx("code", { children: "t3" }), { owner: "t3" });',
+    );
+    expect(chunk.code).toContain('jsx("code", { children: "v3studio" })');
+    expect(chunk.code).toContain('{ owner: "t3" }');
+  });
+
+  it("leaves chunks without either name alone", () => {
+    expect(plugin.renderChunk.call({ parse: () => ({}) } as never, "const a = 1;")).toBeNull();
   });
 
   it("renames the product in the page shell", () => {

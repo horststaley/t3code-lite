@@ -2,7 +2,7 @@
 
 **An unofficial fork based on the T3 Code source code.** It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. [T3 Code](https://github.com/pingdotgg/t3code) is T3 Tools' project; this repository changes its code so that the app sends no telemetry and no longer makes the calls to T3 Tools' services, Google and GitHub listed below. It still connects to some services by itself; [what still connects](#what-still-connects) says which.
 
-Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. For now it keeps T3 Code's `t3` command, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says what is still shared and how to move your T3 Code data over.
+Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. Its command is `v3studio` where T3 Code's is `t3`, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says what it keeps apart from T3 Code and how to move your T3 Code data over.
 
 ## What it is
 
@@ -25,7 +25,7 @@ All of this comes from T3 Code. What this fork changes is below.
 - **Three unasked-for calls removed.** Link favicons no longer come from Google's favicon service, the check whether you starred T3 Code on GitHub is gone, and the desktop app's spellchecker, which downloaded its dictionaries from Google, is off on Windows and Linux (macOS keeps its own).
 - **Nothing fetched from upstream at run time.** The app uses the model manifest and triage playbook it ships with, and files no issues on T3 Code's repository.
 - **Pairing, prompt and thread links point at your own environment.** Pairing links open your environment's own pairing page, and prompt and thread links copied from the web app use its own address, not T3 Code's hosted app. Some links still go to T3 Code's sites: legal and docs links, T3 Connect's sign-in and approval pages, and a thread link whose ids an in-app link can't hold ([hosted web app links](./docs/privacy/outbound-connections.md#o1-hosted-web-app-links)).
-- **Updates and installs come from this fork.** `t3 update`, `t3 service install`, the release lookups in Settings and the install scripts use this repository's releases, not T3 Code's.
+- **Updates and installs come from this fork.** `v3studio update`, `v3studio service install`, the release lookups in Settings and the install scripts use this repository's releases, not T3 Code's.
 
 These changes reach the desktop and mobile apps' code too: the mobile app has no crash reports, performance metrics, connection traces or over-the-air updates, and the desktop and mobile apps load T3 Connect's sign-in only once you start a T3 Connect sign-in. **This fork has no desktop or mobile builds yet.** The desktop and phone apps on T3 Code's website and in the app stores are T3 Tools' own builds of T3 Code's code, which includes the telemetry and calls this fork removed.
 
@@ -33,7 +33,7 @@ These changes reach the desktop and mobile apps' code too: the mobile app has no
 
 The app still makes the connections its features need: to the agents and model providers you set up, to your Git remotes and forges (it runs `git fetch` for open projects and looks up their pull requests with the credentials you have), to npm and the agents' vendors to check for newer agent versions, to the sites that serve the favicons and images in what you read, to anything an HTML page an agent renders or an MCP app loads, and to the pages an agent opens in the preview browser. The first render or server preview that needs a headless browser, when none is installed, downloads Chrome for Testing from Google without asking. The desktop app checks for updates against the releases of the repository it was built from.
 
-T3 Connect, the remote tunnel, is T3 Tools' hosted service. It's there only when a build or the server is given its settings, as `.env.example` does once copied to `.env`. With those settings, signing in works from the web app and the `t3` command but not from this fork's desktop or mobile app, because T3 Tools' sign-in accepts only T3 Code's app links; those need a Clerk instance of your own ([setup](./docs/operations/02_connect-setup.md)). Once you sign in to it, it connects through T3 Tools' servers, and linking an environment by default sends your threads' project and thread titles, model and status to T3 Tools' relay (**Settings → Sharing & access → Publish agent activity** turns that off).
+T3 Connect, the remote tunnel, is T3 Tools' hosted service. It's there only when a build or the server is given its settings, as `.env.example` does once copied to `.env`. With those settings, signing in works from the web app and the `v3studio` command but not from this fork's desktop or mobile app, because T3 Tools' sign-in accepts only T3 Code's app links; those need a Clerk instance of your own ([setup](./docs/operations/02_connect-setup.md)). Once you sign in to it, it connects through T3 Tools' servers, and linking an environment by default sends your threads' project and thread titles, model and status to T3 Tools' relay (**Settings → Sharing & access → Publish agent activity** turns that off).
 
 The [outbound connections audit](./docs/privacy/outbound-connections.md) lists every connection found, with what it sends and when. It was made by reading the code: no traffic was captured, so a connection built in a way its searches missed could remain, and it doesn't cover what the agent CLIs, SDKs and package managers the app starts send by themselves. [Telemetry](./docs/user/telemetry.md) says what was removed and what the tools the app runs still send.
 
@@ -50,7 +50,7 @@ vp run dev
 
 Open the pairing URL it prints. `vp run dev:desktop` runs the desktop app. The [development runbook](./docs/operations/00_development.md#first-checkout) has the details. Without a `.env` file, or the T3 Connect settings in your environment, it has no T3 Connect (see above).
 
-Once this repository publishes releases, these scripts will install the `t3` command from them:
+Once this repository publishes releases, these scripts will install the `v3studio` command from them:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh

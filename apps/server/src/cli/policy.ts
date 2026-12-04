@@ -1,4 +1,5 @@
 import * as Console from "effect/Console";
+import { APP_SCHEME } from "@t3tools/shared/brand";
 import type { ManagedPolicyDocument } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -161,9 +162,9 @@ const templatesCommand = Command.make("templates", {
       }
       const outputDir = yield* expandHomePath(directory);
       const files = [
-        [path.join(outputDir, "windows", "t3code.admx"), windowsAdmx()],
-        [path.join(outputDir, "windows", "en-US", "t3code.adml"), windowsAdml()],
-        [path.join(outputDir, "macos", "t3code.mobileconfig"), profile.profile],
+        [path.join(outputDir, "windows", `${APP_SCHEME}.admx`), windowsAdmx()],
+        [path.join(outputDir, "windows", "en-US", `${APP_SCHEME}.adml`), windowsAdml()],
+        [path.join(outputDir, "macos", `${APP_SCHEME}.mobileconfig`), profile.profile],
       ] as const;
       for (const [file, contents] of files) {
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
