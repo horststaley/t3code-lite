@@ -140,15 +140,14 @@ export function PullRequestMarkdown(props: {
   // Images loaded straight from their site join the gallery only once the gate lets them load.
   const gallery: FilePreviewItem[] = markdownImageSources(
     props.imageGroupMarkdown ?? props.markdown,
-  )
-    .map((href) => (changeRequestUrl ? resolveChangeRequestMediaUrl(href, changeRequestUrl) : href))
-    .filter(
-      (uri) =>
-        /^https?:\/\//i.test(uri) &&
-        videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) === null,
-    )
-    .map((uri) => pullRequestImageSource(uri, mediaContext))
-    .filter((item) => !("uri" in item) || mayLoad(item.uri));
+  ).flatMap((href) => {
+    const uri = changeRequestUrl ? resolveChangeRequestMediaUrl(href, changeRequestUrl) : href;
+    if (!/^https?:\/\//i.test(uri)) return [];
+    if (videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) !== null) return [];
+    const item = pullRequestImageSource(uri, mediaContext);
+    // The gate knows the image by its href as written, which resolving may rewrite.
+    return !("uri" in item) || mayLoad(href) || mayLoad(item.uri) ? [item] : [];
+  });
   const segmentProps = {
     gallery,
     lineBreaks: props.lineBreaks,

@@ -1525,8 +1525,9 @@ its destination; entries don't repeat that.
   hosts and forge attachments the server fetches keep loading, and so do forge avatars. Since
   #12 the mobile app does the same: a message's held-back images keep their placeholder,
   with a bar naming the sites and offering "Load images" and "Always load from" the site (a tap
-  on a placeholder loads that image), a remote `<video>` shows the bar in its place (in a list
-  item or table, the native player gets an inert source and the message's bar lists it), and tool
+  on a placeholder loads that image), Markdown `<video>` tags don't play (the app
+  already dropped well-formed ones; a malformed one the native parser would still play stays
+  text unless its site may load), and tool
   favicons and provider logos show the generic icon. Swiping through a message's or a pull
   request's images in the viewer skips held-back ones, and a forge image the server can't fetch
   waits there too.

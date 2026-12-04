@@ -23,7 +23,8 @@ export function messageImageGallery(
   for (const href of markdownImageSources(message.text)) {
     const preview = resolveMarkdownMediaPreview(href, { ...context, imageEmbed: true });
     if (preview?.kind !== "image") continue;
-    if ("uri" in preview.source && !mayLoad(preview.source.uri)) continue;
+    // The gate knows the image by its href as written, which resolving may rewrite.
+    if ("uri" in preview.source && !mayLoad(href) && !mayLoad(preview.source.uri)) continue;
     images.push(preview.source);
   }
   return images;

@@ -190,4 +190,17 @@ describe("filePreviewName", () => {
     expect(shown).toContain("example.com/b.png");
     expect(shown).toContain("data:image/png");
   });
+
+  it("keeps a protocol-relative image the user loaded by its href as written", () => {
+    const gallery = messageImageGallery(
+      { text: "![a](//cdn.example/a.png)" },
+      {
+        environmentId: EnvironmentId.make("test"),
+        threadId: ThreadId.make("thread"),
+        workspaceRoot: null,
+      },
+      (href) => href === "//cdn.example/a.png",
+    );
+    expect(JSON.stringify(gallery)).toContain("cdn.example/a.png");
+  });
 });

@@ -1,9 +1,8 @@
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
-  heldBackVideoSource,
   hrefsStillInMarkdown,
   markdownForNativeRendering,
-  markdownWithHeldBackVideos,
+  markdownWithHeldBackVideoText,
   markdownWithFileEmbeds,
   markdownForNativeParsing,
   markdownWithInlineFileLinks,
@@ -418,7 +417,10 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [baseMarkdownStyle, linkVariants],
   );
   const mayLoad = useRemoteImageMayLoad();
-  const videos = useMemo(() => markdownWithHeldBackVideos(markdown, mayLoad), [markdown, mayLoad]);
+  const nativeMarkdown = useMemo(
+    () => markdownWithHeldBackVideoText(markdown, mayLoad),
+    [markdown, mayLoad],
+  );
   // Every image the resolver refused; the bar lists those still in the text (a stream may drop one).
   const [heldBackImages, setHeldBackImages] = useState<ReadonlyArray<string>>([]);
   const renderers = {
@@ -434,10 +436,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       });
       return isValidElement(element) ? element : undefined;
     },
-    video: (block: MarkdownVideoBlock) => {
-      const held = heldBackVideoSource(block.url);
-      return held === null ? undefined : heldBackVideo(held);
-    },
+    video: (block: MarkdownVideoBlock) =>
+      mayLoad(block.url) ? undefined : heldBackVideo(block.url),
     code: (block: MarkdownCodeBlock) =>
       codeBlockElement(
         block,
@@ -467,9 +467,6 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [mayLoad, renderImage, resolveImageSource, serverFetchesImage],
   );
   const resolveNativeImageSource = useRetryingImageSource(resolveAllowedImageSource);
-  const heldBackImagesShown = hrefsStillInMarkdown(markdown, heldBackImages).filter(
-    (href) => !mayLoad(href),
-  );
   const pressImage = props.onImagePress ?? props.onLinkPress;
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
@@ -498,7 +495,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         }}
       >
         <EnrichedMarkdownText
-          markdown={videos.markdown}
+          markdown={nativeMarkdown}
           markdownStyle={markdownStyle}
           writingDirection={props.writingDirection}
           onLinksChange={onLinksChange}
@@ -551,8 +548,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           accessibilityLabels={accessibilityLabels}
         />
         <RemoteImagesBar
-          kind={heldBackImagesShown.length > 0 ? "images" : "video"}
-          hrefs={[...heldBackImagesShown, ...videos.nested]}
+          kind="images"
+          hrefs={hrefsStillInMarkdown(markdown, heldBackImages).filter((href) => !mayLoad(href))}
         />
       </View>
     );

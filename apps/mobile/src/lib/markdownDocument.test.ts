@@ -2,9 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ENRICHED_INLINE_FILE_LINK_REGEX } from "./enrichedLinkPresentation";
 import {
-  heldBackVideoSource,
   hrefsStillInMarkdown,
-  markdownWithHeldBackVideos,
+  markdownWithHeldBackVideoText,
   markdownForNativeRendering,
   markdownWithFileEmbeds,
   markdownWithTextDirection,
@@ -95,61 +94,54 @@ describe("bare URLs next to CJK text", () => {
 describe("hrefsStillInMarkdown", () => {
   it("finds destinations written with entities or backslash escapes, and drops ones that left", () => {
     const markdown =
-      "![a](https://t.example/a?x=1&amp;y=2) ![b](https://t.example/b\\_c.png) ![d](https://t.example/d.png)";
+      "![a](https://t.example/a?x=1&amp;y=2) ![b](https://t.example/b\\_c.png) ![d](https://t.example/d.png) ![e](https:&sol;&sol;t.example/e.png)";
     expect(
       hrefsStillInMarkdown(markdown, [
         "https://t.example/a?x=1&y=2",
         "https://t.example/b_c.png",
         "https://t.example/d.png",
+        "https://t.example/e.png",
         "https://t.example/gone.png",
       ]),
     ).toEqual([
       "https://t.example/a?x=1&y=2",
       "https://t.example/b_c.png",
       "https://t.example/d.png",
+      "https://t.example/e.png",
     ]);
   });
 });
 
-describe("markdownWithHeldBackVideos", () => {
+describe("markdownWithHeldBackVideoText", () => {
   const mayLoad = (href: string) => !href.startsWith("https://tracker.example/");
-
-  it("makes held-back sources inert wherever the tag sits, and names the nested ones", () => {
-    const markdown = [
-      '<video src="https://tracker.example/root.mp4"></video>',
-      "",
-      "- Watch this:",
-      "  <video src='https://tracker.example/list.mp4?a=1&amp;b=2'></video>",
-      "",
-      '> <video src="https://tracker.example/quote.mp4"></video>',
-      "",
-      '<video src="https://allowed.example/ok.mp4"></video>',
-      "",
-      "```html",
-      '<video src="https://tracker.example/code.mp4"></video>',
-      "```",
-    ].join("\n");
-    const result = markdownWithHeldBackVideos(markdown, mayLoad);
-
-    expect(result.markdown).not.toMatch(/src=["']https:\/\/tracker\.example\/(root|list|quote)/);
-    expect(result.markdown).toContain('src="https://allowed.example/ok.mp4"');
-    expect(result.markdown).toContain('<video src="https://tracker.example/code.mp4"></video>');
-    expect(result.nested).toEqual(["https://tracker.example/list.mp4?a=1&b=2"]);
-    const sources = [...result.markdown.matchAll(/src="([^"]*)"/g)].map((match) =>
-      heldBackVideoSource(match[1]!),
+  const native = (markdown: string) =>
+    markdownWithHeldBackVideoText(
+      markdownForNativeRendering(markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
+      mayLoad,
     );
-    expect(sources).toEqual([
-      "https://tracker.example/root.mp4",
-      "https://tracker.example/list.mp4?a=1&b=2",
-      "https://tracker.example/quote.mp4",
-      null,
-      null,
-    ]);
+
+  it("leaves no well-formed video tag for the native parser", () => {
+    expect(native('<video src="https://tracker.example/a.mp4"></video>\n\ntext')).not.toContain(
+      "<video",
+    );
   });
 
-  it("leaves Markdown without held-back videos as it is", () => {
-    const markdown = '<video src="https://allowed.example/ok.mp4"></video>\n\ntext';
-    expect(markdownWithHeldBackVideos(markdown, mayLoad)).toEqual({ markdown, nested: [] });
-    expect(heldBackVideoSource("https://allowed.example/ok.mp4")).toBeNull();
+  it("escapes a malformed held-back tag wherever it sits, so it stays text", () => {
+    expect(native('<video src="https://tracker.example/a.mp4\n\ntext')).toBe(
+      '\\<video src="https://tracker.example/a.mp4\n\ntext',
+    );
+    expect(native('- Watch this:\n  <video src="https://tracker.example/b.mp4')).toContain(
+      '\\<video src="https://tracker.example/b.mp4',
+    );
+    expect(
+      native('<video src="https://allowed.example/a.mp4" src="https://tracker.example/b.mp4'),
+    ).toMatch(/^\\<video/);
+  });
+
+  it("keeps a malformed tag whose source may load, and code examples, as written", () => {
+    const allowed = '<video src="https://allowed.example/a.mp4\n\ntext';
+    expect(native(allowed)).toBe(allowed);
+    const code = '```html\n<video src="https://tracker.example/a.mp4"></video>\n```';
+    expect(markdownWithHeldBackVideoText(code, mayLoad)).toBe(code);
   });
 });

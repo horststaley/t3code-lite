@@ -51,16 +51,21 @@ function decodeCodePoint(codePoint: number, entity: string): string {
 }
 
 /**
- * The hrefs still written in `markdown`. The parser hands over image destinations with entities
- * and backslash escapes decoded, so this matches either spelling.
+ * The hrefs still in `markdown`, as written or as Markdown decodes an image destination
+ * (entities and backslash escapes), which is how the native parser hands them over.
  */
 export function hrefsStillInMarkdown(
   markdown: string,
   hrefs: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
-  if (hrefs.length === 0) return hrefs;
-  const decoded = decodeHtmlEntities(markdown).replace(/\\([!-/:-@[-`{-~])/g, "$1");
-  return hrefs.filter((href) => markdown.includes(href) || decoded.includes(href));
+  if (hrefs.every((href) => markdown.includes(href))) return hrefs;
+  const destinations = new Set<string>();
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "image" || node.type === "definition") destinations.add(node.url);
+    if ("children" in node) for (const child of node.children) visit(child);
+  };
+  visit(parser.parse(markdown));
+  return hrefs.filter((href) => markdown.includes(href) || destinations.has(href));
 }
 
 export function decodeHtmlEntities(value: string): string {
@@ -206,53 +211,39 @@ export function markdownHtmlTags(content: string): RegExpExecArray[] {
   );
 }
 
-const HELD_BACK_VIDEO = "t3-held-back-video:";
-const VIDEO_SRC = /(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/iu;
+const VIDEO_SRC = /\ssrc\s*=\s*["']?([^\s"'>]+)/giu;
 
 /**
- * Makes held-back remote `<video>` sources inert, since a native player fetches its source
- * wherever the tag sits. Outside lists and tables it becomes a block the renderer replaces;
- * `nested` lists the others. Only the container matters: remark keeps `<video>` in paragraphs.
+ * markdownWithHtml drops well-formed `<video>` tags, but a malformed one (an unclosed quote, say)
+ * stays text for remark while the native parser starts a video block that its player fetches.
+ * Escaping it keeps it text unless every source the line names may load.
  */
-export function markdownWithHeldBackVideos(
+export function markdownWithHeldBackVideoText(
   markdown: string,
   mayLoad: (href: string) => boolean,
-): { readonly markdown: string; readonly nested: ReadonlyArray<string> } {
-  if (!/<video\b/iu.test(markdown)) return { markdown, nested: [] };
-  const nested = new Set<string>();
+): string {
+  if (!/<video\b/iu.test(markdown)) return markdown;
+  const [, source] = splitLeadingBom(markdown);
   const edits: MarkdownEdit[] = [];
-  const visit = (node: MarkdownNode, inListOrTable: boolean) => {
-    if (node.type === "html") {
-      const offset = node.position?.start.offset;
-      if (offset === undefined) return;
-      for (const tag of markdownHtmlTags(node.value)) {
-        if (!/^<video\b/iu.test(tag[0])) continue;
-        const src = attribute(tag[0], "src");
-        const match = VIDEO_SRC.exec(tag[0]);
-        if (!src || !match || mayLoad(src)) continue;
-        if (inListOrTable) nested.add(src);
-        const start = offset + tag.index + match.index;
-        const content = `${match[1]}"${HELD_BACK_VIDEO}${encodeURIComponent(src)}"`;
-        edits.push({ start, end: start + match[0].length, content });
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "text" || node.type === "html") {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start === undefined || end === undefined) return;
+      for (const match of source.slice(start, end).matchAll(/<video\b/giu)) {
+        const at = start + match.index;
+        const lineEnd = source.indexOf("\n", at);
+        const line = source.slice(at, lineEnd === -1 ? undefined : lineEnd);
+        const sources = [...line.matchAll(VIDEO_SRC)].map((src) => decodeHtmlEntities(src[1]!));
+        if (sources.length > 0 && sources.every(mayLoad)) continue;
+        edits.push({ start: at, end: at, content: "\\" });
       }
       return;
     }
-    if (!("children" in node)) return;
-    const nestedChildren = inListOrTable || node.type === "listItem" || node.type === "table";
-    for (const child of node.children) visit(child, nestedChildren);
+    if ("children" in node) for (const child of node.children) visit(child);
   };
-  visit(parser.parse(markdown), false);
-  return { markdown: applyMarkdownEdits(markdown, edits), nested: [...nested] };
-}
-
-/** The source a held-back `<video>` had, or null for any other URL. */
-export function heldBackVideoSource(url: string): string | null {
-  if (!url.startsWith(HELD_BACK_VIDEO)) return null;
-  try {
-    return decodeURIComponent(url.slice(HELD_BACK_VIDEO.length));
-  } catch {
-    return null;
-  }
+  visit(parser.parse(markdown));
+  return applyMarkdownEdits(markdown, edits);
 }
 
 /**
