@@ -381,13 +381,14 @@ const offByDefault = (audit: string, setting: string, what: string): Array<Guard
   },
 ];
 
-// Where the web app and the mobile app ask the remote image gate, and how often: one fewer is a view that
-// may load remote images without asking. A new view needs its own call.
-const WEB_IMAGE_GATE_USES = /<RemoteImageGate\b|\bremoteImageMayLoad\(|\bremoteImageHost\(/g;
-export const WEB_IMAGE_GATE_USE_COUNT = 7;
+// Where the web app and the mobile app call the remote image gate (not where they define it), and how
+// often: one fewer is a view that may load remote images without asking. A new view needs its own call.
+const WEB_IMAGE_GATE_USES =
+  /<RemoteImageGate\b|(?<!function )\bremoteImageMayLoad\(|(?<!function )\bremoteImageHost\(/g;
+export const WEB_IMAGE_GATE_USE_COUNT = 6;
 const MOBILE_IMAGE_GATE_USES =
-  /\buseRemoteImageMayLoad\(\)|<RemoteImagesBar\b|\bremoteImageHost\(/g;
-const MOBILE_IMAGE_GATE_USE_COUNT = 18;
+  /(?<!function )\buseRemoteImageMayLoad\(\)|<RemoteImagesBar\b|(?<!function )\bremoteImageHost\(/g;
+const MOBILE_IMAGE_GATE_USE_COUNT = 17;
 
 export const GUARDS: ReadonlyArray<Guard> = [
   // Telemetry, removed by #2.
@@ -1088,6 +1089,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O2",
+    what: "no site's images allowed by default on mobile",
+    in: /^apps\/mobile\/src\//,
+    pattern:
+      /\bconst NO_HOSTS: ReadonlyArray<string> = \[\];[\s\S]*\bstoredPreferences\?\.remoteImageAllowedHosts \?\? NO_HOSTS;/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
     what: "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
     in: /^apps\/web\/src\//,
     pattern: WEB_IMAGE_GATE_USES,
@@ -1144,6 +1153,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O7",
+    // MCP apps carry their own policy (O8).
+    what: "served HTML getting remote content only when asked for, or as an MCP app",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bremoteContent: asset\.remoteContent === true \|\| asset\.renderIntent === "mcp-app",/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
     what: "a guest page's remote content served only to the guest page's own request",
     in: /^apps\/server\/src\//,
     pattern:
@@ -1178,6 +1196,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O7",
+    what: "both of the server's HTML renders (measure and screenshot) taking the setting",
+    in: /^apps\/server\/src\//,
+    pattern: /\bconst allowRemote = yield\* remoteContent;/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "O7",
     what: "the headless render's proxy refusing every remote host without the setting",
     in: /^apps\/server\/src\//,
     pattern:
@@ -1189,7 +1215,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "agent HTML's remote content turned on in code",
     // The always-open proxy publicProxy.ts exports for its tests may stay, but nothing may render through it.
     pattern:
-      /\bremoteContent:\s*true\b|(?<!export const publicProxy = makePublicProxy\(\{ )\ballowRemote:\s*true\b|\byield\* publicProxy\b/,
+      /\bremoteContent\s*[:=]\s*true\b|(?<!export const publicProxy = makePublicProxy\(\{ )\ballowRemote\s*[:=]\s*true\b|\byield\* publicProxy\b/,
     code: true,
   },
   ...offByDefault("C9", "allowHeadlessBrowserDownload", "the headless browser downloading unasked"),
@@ -1207,8 +1233,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
     // Left out, allowDownload defaults to downloading.
     what: "one preview browser made, the one given the download setting",
     in: /^apps\/server\/src\//,
-    pattern: /\bmakePreviewBrowser\(\{/g,
+    // Any call or reference but the definition, `options` and passed-in functions included.
+    pattern: /\bmakePreviewBrowser\b(?!\s*=)/g,
     max: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the preview browser's download gate reading the setting it's given",
+    in: /^apps\/server\/src\//,
+    pattern: /\bconst allowDownload = options\.allowDownload \?\? Effect\.succeed\((true|false)\);/,
   },
   {
     kind: "present",
@@ -1236,7 +1270,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "a preview site's location request refused without a prompt while the setting is off",
     in: /^apps\/desktop\/src\//,
     pattern:
-      /\bif \(enabled\) \{\s*confirmOriginPermission\(webContents, permission, requestingUrl, callback\);\s*return;\s*\}\s*callback\(false\);/,
+      /\bconst enabled = locationRequestsEnabled;\s*if \(enabled\) \{\s*confirmOriginPermission\(webContents, permission, requestingUrl, callback\);\s*return;\s*\}\s*callback\(false\);/,
   },
   {
     kind: "present",
@@ -1244,6 +1278,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "a preview site's location check refused while the setting is off",
     in: /^apps\/desktop\/src\//,
     pattern: /\(permission !== "geolocation" \|\| locationRequestsEnabled\) &&/,
+  },
+  {
+    kind: "absent",
+    audit: "C9",
+    what: "the desktop preview's location requests turned on in code",
+    in: /^apps\/desktop\/src\//,
+    except: /\.test\.ts$/,
+    pattern: /\bapplyLocationRequestsEnabled\(\s*true\b|\blocationRequestsEnabled\s*=\s*true\b/,
+    code: true,
   },
   {
     kind: "present",
@@ -1349,11 +1392,12 @@ function withoutTrailingComment(line: string): string {
 // Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks, then comment lines and
 // trailing `//` comments go. A `/*` inside a string can blank too much, which makes a required setting look
 // missing: a loud failure, never a silent pass.
+const blankComments = (text: string, comment: RegExp) =>
+  text.replace(comment, (found) => found.replace(/[^\n]/g, ""));
+const withoutXmlComments = (text: string) => blankComments(text, /<!--[\s\S]*?-->/g);
+
 const withoutComments = (path: string, text: string) =>
-  text
-    .replace(path.endsWith(".xml") ? /<!--[\s\S]*?-->/g : /\/\*[\s\S]*?\*\//g, (comment) =>
-      comment.replace(/[^\n]/g, ""),
-    )
+  (path.endsWith(".xml") ? withoutXmlComments(text) : blankComments(text, /\/\*[\s\S]*?\*\//g))
     .split("\n")
     .filter((line) => !commentLine(path).test(line))
     .map(withoutTrailingComment)
@@ -1461,8 +1505,10 @@ export function checkGuards(
           ? shipped
           : tree.paths.filter((p) => matchesPath(guard.in!, p))) {
           if (guard.except !== undefined && matchesPath(guard.except, path)) continue;
-          const text = tree.read(path);
-          if (text === undefined) continue;
+          const raw = tree.read(path);
+          if (raw === undefined) continue;
+          // An XML comment can span lines, so it's blanked first, keeping line numbers.
+          const text = guard.code && path.endsWith(".xml") ? withoutXmlComments(raw) : raw;
           const lines = text.split("\n");
           lines.forEach((line, index) => {
             if (guard.code && commentLine(path).test(line)) return;

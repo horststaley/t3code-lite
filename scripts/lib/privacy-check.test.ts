@@ -1412,6 +1412,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "no site's images allowed by default on mobile",
+    change: [
+      edit(
+        "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx",
+        "const NO_HOSTS: ReadonlyArray<string> = [];",
+        `const NO_HOSTS: ReadonlyArray<string> = ["github.com"];`,
+      ),
+    ],
+  },
+  {
     what: "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
     change: [
       edit(
@@ -1482,6 +1492,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "served HTML getting remote content only when asked for, or as an MCP app",
+    change: [
+      edit(
+        HTTP,
+        `remoteContent: asset.remoteContent === true || asset.renderIntent === "mcp-app",`,
+        `remoteContent: asset.remoteContent === true || asset.renderIntent !== "file-preview",`,
+      ),
+    ],
+  },
+  {
     what: "a guest page's remote content served only to the guest page's own request",
     change: [
       edit(
@@ -1531,7 +1551,18 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  ...["\n      const allowRemote", "\n    const allowRemote"].map((line) => ({
+    what: "both of the server's HTML renders (measure and screenshot) taking the setting",
+    change: [
+      edit(
+        "apps/server/src/htmlRender/HtmlRender.ts",
+        `${line} = yield* remoteContent;`,
+        `${line} = input.remote === true;`,
+      ),
+    ],
+  })),
   ...[
+    "const allowRemote = true;",
     "const page = serve({ remoteContent: true });",
     "const proxy = yield* makePublicProxy({ allowRemote: true });",
     "const proxy = yield* publicProxy;",
@@ -1549,9 +1580,22 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
-  {
+  ...[
+    "const browser = yield* makePreviewBrowser({ baseDir });",
+    "const browser = yield* makePreviewBrowser(options);",
+  ].map((line) => ({
     what: "one preview browser made, the one given the download setting",
-    change: [serverProbe(`const browser = yield* makePreviewBrowser({ baseDir });`)],
+    change: [serverProbe(line)],
+  })),
+  {
+    what: "the preview browser's download gate reading the setting it's given",
+    change: [
+      edit(
+        PREVIEW_BROWSER,
+        "const allowDownload = options.allowDownload ?? Effect.succeed(true);",
+        "const allowDownload = Effect.succeed(true);",
+      ),
+    ],
   },
   {
     what: "a render or server preview downloading the headless browser only when allowed",
@@ -1571,6 +1615,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "a preview site's location request refused without a prompt while the setting is off",
     change: [edit(BROWSER_SESSION, "if (enabled) {", "if (enabled || webContents.isFocused()) {")],
   },
+  {
+    what: "a preview site's location request refused without a prompt while the setting is off",
+    change: [
+      edit(BROWSER_SESSION, "const enabled = locationRequestsEnabled;", "const enabled = true;"),
+    ],
+  },
+  ...["applyLocationRequestsEnabled(true);", "locationRequestsEnabled = true;"].map((line) => ({
+    what: "the desktop preview's location requests turned on in code",
+    change: [add("apps/desktop/src/privacyProbe.ts", `${line}\n`)],
+  })),
   {
     what: "a preview site's location check refused while the setting is off",
     change: [
@@ -1824,6 +1878,39 @@ describe("privacy guards", () => {
       [
         `the web and desktop Markdown views, gallery and tool icons asking the remote image gate: found ${WEB_IMAGE_GATE_USE_COUNT - 1} times, at least ${WEB_IMAGE_GATE_USE_COUNT} needed`,
       ],
+    );
+  });
+
+  it("count calls to the remote image gate, not a definition of it", () => {
+    const findings = checkGuards(
+      treeWith(
+        edit(
+          "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+          "<RemoteImageGate src={fallbackSrc} alt={props.alt} copyMarkdown={props.copyMarkdown}>\n      {media}\n    </RemoteImageGate>",
+          "<>{media}</>",
+        ),
+        add(
+          "apps/web/src/components/chat/mediaGate.ts",
+          "export function remoteImageMayLoad(src: string) {\n  return false;\n}\n",
+        ),
+      ),
+      [
+        guardFor(
+          "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
+        ),
+      ],
+    );
+    assert.lengthOf(findings, 1);
+  });
+
+  it("skip a commented-out XML line where an absent guard reads XML", () => {
+    const line = `<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />`;
+    const on = line.replace(`"false"`, `"true"`);
+    assert.deepStrictEqual(
+      checkGuards(treeWith(edit(ANDROID_MANIFEST, line, `${line}\n    <!--\n    ${on}\n    -->`)), [
+        guardFor("Android's Firebase auto-init turned on"),
+      ]),
+      [],
     );
   });
 
