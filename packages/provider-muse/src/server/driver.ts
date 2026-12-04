@@ -146,8 +146,13 @@ export const MuseDriver: ProviderDriver<
       const capabilities = yield* resolveInstallation(options);
       // The maintenance runner requests fresh capabilities around an explicit update
       // and needs the native target version to verify that the command actually upgraded.
+      // Mise looks its own latest version up, and only the launcher's update reads Meta's channel,
+      // so a missing, disabled or standalone Muse asks nothing.
       const latestVersion =
-        options?.fresh && !capabilities.lookupLatestVersion
+        options?.fresh &&
+        effectiveConfig.enabled &&
+        capabilities.update !== null &&
+        !capabilities.lookupLatestVersion
           ? yield* latestMuseVersion(processEnvironment, { fresh: true }).pipe(
               Effect.provideService(HttpClient.HttpClient, httpClient),
               Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),

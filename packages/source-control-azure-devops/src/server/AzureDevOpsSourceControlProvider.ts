@@ -47,8 +47,9 @@ export const discovery = {
   kind: SourceControlProviderKind.make("azure-devops"),
   label: "Azure DevOps",
   executable: "az",
-  // `az --version` asks Microsoft for the newest release on every run; `az version` reads only what's
-  // installed. Sorted YAML puts `azure-cli: <version>` first, the line discovery shows.
+  // `az --version` asks Microsoft for the newest release on every run; `az version` makes no lookup
+  // of its own (like any `az` command, it still fetches release data while az's version cache is
+  // empty). Sorted YAML puts `azure-cli: <version>` first, the line discovery shows.
   versionArgs: ["version", "--output", "yaml"],
   authArgs: ["account", "show", "--query", "user.name", "-o", "tsv"],
   // `az` starts Python and takes ~6s on Windows, exceeding the default probe timeout.

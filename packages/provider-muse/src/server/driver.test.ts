@@ -7,12 +7,14 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Sink from "effect/Sink";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { vi } from "vite-plus/test";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -212,5 +214,104 @@ it.layer(layerTest)("MuseDriver usage", (it) => {
         expect(refreshed.usageLimits).toEqual(latest.usageLimits);
         expect(refreshed.auth.label).toBe("tier-2");
       }),
+  );
+});
+
+it.layer(
+  TestProviderHost.layer({
+    runBackgroundWork: false,
+    settings: { ...DEFAULT_SERVER_SETTINGS, enableProviderUpdateChecks: true },
+  }).pipe(
+    Layer.provideMerge(NodeServices.layer),
+    Layer.provideMerge(IdAllocator.layer),
+    Layer.provideMerge(McpProviderSessions.layer),
+    Layer.provideMerge(ProviderLatestVersions.layer),
+    Layer.provideMerge(
+      Layer.succeed(
+        ProviderEventLoggers.ProviderEventLoggers,
+        ProviderEventLoggers.NoOpProviderEventLoggers,
+      ),
+    ),
+    Layer.provideMerge(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make(() => Effect.die("Unexpected HTTP request")),
+      ),
+    ),
+  ),
+)("MuseDriver version checks", (it) => {
+  it.effect("asks Meta for Muse's latest version only when Muse is installed", () =>
+    Effect.gen(function* () {
+      const instance = yield* MuseDriver.create({
+        instanceId: ProviderInstanceId.make("muse-missing"),
+        displayName: "Muse missing",
+        enabled: true,
+        environment: [],
+        config: { ...MuseDriver.defaultConfig(), binaryPath: "/nonexistent/t3-test/muse" },
+      });
+      const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
+      expect(maintenance.latestVersion).toBeUndefined();
+      expect((yield* instance.snapshot.refresh).installed).toBe(false);
+    }),
+  );
+
+  it.effect("still asks for the latest version an installed launcher's update needs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "muse-launcher-" });
+      const binaryPath = `${directory}/muse`;
+      yield* fs.writeFileString(
+        binaryPath,
+        "#!/bin/sh\n# muse-code/launcher-2\n# MUSE_SYNC_UPDATE\n",
+      );
+      yield* fs.chmod(binaryPath, 0o755);
+      const requests: Array<string> = [];
+      const instance = yield* MuseDriver.create({
+        instanceId: ProviderInstanceId.make("muse-launcher"),
+        displayName: "Muse launcher",
+        enabled: true,
+        // No mise on this PATH, so the launcher is what owns the install.
+        environment: [{ name: "PATH", value: directory, sensitive: false }],
+        config: { ...MuseDriver.defaultConfig(), binaryPath },
+      }).pipe(
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            requests.push(request.url);
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(request, Response.json({ version: "1.4.25-R5100.1" })),
+            );
+          }),
+        ),
+      );
+      const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
+      expect(maintenance.update?.executable).toBe(binaryPath);
+      expect(maintenance.latestVersion).toBe("1.4.25-R5100.1");
+      expect(requests).toEqual(["https://api.meta.ai/muse-code/channels/muse-stable"]);
+    }),
+  );
+
+  it.effect("asks nothing for a disabled Muse, its launcher installed or not", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "muse-disabled-" });
+      const binaryPath = `${directory}/muse`;
+      yield* fs.writeFileString(
+        binaryPath,
+        "#!/bin/sh\n# muse-code/launcher-2\n# MUSE_SYNC_UPDATE\n",
+      );
+      yield* fs.chmod(binaryPath, 0o755);
+      // The layer's HTTP client fails the test on any request.
+      const instance = yield* MuseDriver.create({
+        instanceId: ProviderInstanceId.make("muse-disabled"),
+        displayName: "Muse disabled",
+        enabled: false,
+        environment: [{ name: "PATH", value: directory, sensitive: false }],
+        config: { ...MuseDriver.defaultConfig(), binaryPath },
+      });
+      const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
+      expect(maintenance.update?.executable).toBe(binaryPath);
+      expect(maintenance.latestVersion).toBeUndefined();
+    }),
   );
 });

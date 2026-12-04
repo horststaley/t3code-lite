@@ -170,6 +170,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the Cursor SDK's analytics events dropped (its require and import builds)",
+    change: [
+      edit(
+        "patches/@cursor__sdk@1.5.3.patch",
+        "function tt(t,r,e){}async function rt(",
+        "function tt(t,r,e){const n=(0,V.Lc)(t);}async function rt(",
+      ),
+    ],
+  },
+  {
+    what: "the Cursor SDK's analytics events dropped (its Bun build)",
+    change: [
+      edit(
+        "patches/@cursor__sdk@1.5.3.patch",
+        "function e0e(e,t,r){}async function ADe(",
+        "function e0e(e,t,r){let n=Eg(e);}async function ADe(",
+      ),
+    ],
+  },
+  {
     what: "an analytics or crash-reporting SDK",
     change: [lockfileWith("'@sentry/browser@9.0.0'")],
   },

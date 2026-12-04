@@ -55,17 +55,18 @@ Kiro CLI collects usage data and error reports by default for individual account
 
 Codex has no variable for this. The server, and `v3studio triage --agent codex`, start it with `-c analytics.enabled=false`, which stops the analytics it sends to OpenAI, unless the `config.toml` in your Codex home (`CODEX_HOME`, or `~/.codex`) or the provider's launch arguments set `analytics` at the top level themselves. A value in a profile, a project's `.codex/config.toml` or `/etc/codex/config.toml` is overridden.
 
+The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, would send Cursor its own usage events: when a run starts and ends, with the model, the prompt's length and a fingerprint (SHA-256 hash) of the prompt, error codes, timings, and pull requests a run opened. It has no switch for this, so t3-lite patches the SDK it bundles (1.5.3) to drop them before they are queued; none is sent. The SDK still fetches its feature settings from Cursor for its Statsig client, which contacts no Statsig server.
+
 The sign-in components (Clerk) run with their telemetry off, including the native iOS and Android sign-in and profile screens in the mobile app.
 
 These have no switch the server can set when it starts them:
 
 - `cloudflared`, which T3 Connect runs for its tunnel, reports crashes and some tunnel errors to Sentry, with your machine's name. Its Sentry address is built in, and nothing turns it off (checked at 2026.10.4, the release t3-lite installs).
-- The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, sends Cursor its own usage events: when a run starts and ends, with the model, the prompt's length and a fingerprint (SHA-256 hash) of the prompt, error codes, timings, and pull requests a run opened. It also carries a Statsig client, which takes its feature settings from Cursor and contacts no Statsig server.
 - Antigravity keeps its **Enable Telemetry** choice with your Google account. Turn it off in `/config` in its CLI, or under **Settings → Account** in the app (checked at 1.5.24).
 - Muse Code 1.4.25 has a `telemetry.enabled` setting in its `settings.json`, which Muse's docs don't describe; the server doesn't change it.
 - No telemetry switch or reporting service was found in fx 0.0.18. Agents you install from the ACP registry may have their own; see each vendor's documentation.
 
-The server also turns off the update checks of the forge CLIs it runs, in the same way: `GH_NO_UPDATE_NOTIFIER=1` and `GH_NO_EXTENSION_UPDATE_NOTIFIER=1` for GitHub's `gh`, `GLAB_CHECK_UPDATE=0` for GitLab's `glab` (unless you set it, or its other name `CHECK_UPDATE`), and `GITEA_CLI_NO_UPDATE_NOTIFIER=1` for the Gitea CLI. To find the Azure CLI's version it runs `az version`, not `az --version`, which asks Microsoft for the newest release every time. The Azure CLI has no switch for the checks it makes by itself: `az --version` and its help pages in your terminal, and its first run after an install or update.
+The server also turns off the update checks of the forge CLIs it runs, in the same way: `GH_NO_UPDATE_NOTIFIER=1` and `GH_NO_EXTENSION_UPDATE_NOTIFIER=1` for GitHub's `gh`, `GLAB_CHECK_UPDATE=0` for GitLab's `glab` (unless you set it, or its other name `CHECK_UPDATE`), and `GITEA_CLI_NO_UPDATE_NOTIFIER=1` for the Gitea CLI. t3-lite's terminals inherit these too; a value your shell profile sets for one of them wins there. To find the Azure CLI's version it runs `az version`, not `az --version`, which asks Microsoft for the newest release every time. The Azure CLI has no switch for the checks it makes by itself: `az --version` and its help pages in your terminal, and any `az` command, the server's version and sign-in checks included, whenever its saved version check is empty: its first run after an install, its second after an update, or every run if it can't save that check (checked at 2.94.0).
 
 Pi sends analytics only if you opt in (`enableAnalytics`, off by default). OpenCode has no usage reporting in its source; its OpenTelemetry export is off unless you set `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
@@ -95,7 +96,7 @@ The Android app no longer lets Firebase register a push token with Google when i
 
 ## Google's ML Kit on Android
 
-The Android app scans pairing QR codes and transcribes voice input with Google's ML Kit, which sends Google its own usage data: device and app details and performance measurements, by Google's [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure). Google offers no switch for it. On iOS the app uses Apple's own frameworks instead.
+The Android app scans pairing QR codes and transcribes voice input with Google's ML Kit, which sends Google its own usage data. By Google's [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) (last updated 14 May 2025), it sends the device's make, model and Android version, the app's package name and version, an identifier for the app's installation, the ML Kit feature and its version, its settings (such as the camera image's format and size), the size of its input and output, how long it took, and events and error codes. For voice input, which uses ML Kit's on-device speech model, Google also lists user or device identifiers and the language it's set to recognize. The disclosure lists no images, audio, QR code contents or transcripts. Google offers no switch for it, so t3-lite keeps it and lists it here; this will be looked at again once t3-lite builds its own Android app. On iOS the app uses Apple's own frameworks instead.
 
 ## Safe Browsing on Android
 
