@@ -560,16 +560,17 @@ its destination; entries don't repeat that.
   gitlab.com daily after any command but a few machine-run ones, terminal or not), kept unset when
   the user set its other name, `CHECK_UPDATE`. The Azure CLI has no switch: in az 2.94.0,
   `az --version` asks `azcliprod.blob.core.windows.net` for the newest release on every run, and its
-  help pages weekly. Every `az` command, discovery's `az account show` included, also asks there (a
-  HEAD on `/cli` and the `pyproject.toml` of `azure-cli-core` and `azure-cli-telemetry`) when
-  `versionCheck.json` in its config directory holds no versions: on the first run after an install,
-  on the second after an update (the first notices the new release and only empties the cache,
-  `util.py:1525`), or on every run if that file can't be saved. az calls `handle_version_update()`
-  as it starts, with no setting read on the way (`azure-cli-core/azure/cli/core/__init__.py:105`,
-  `util.py:1516`, `:357`, `:328`); `auto-upgrade.enable`, off by default, gates only its
-  post-command upgrade. Discovery probed it with `az --version`; #15 probes `az version --output
-  yaml`, which reads only what's installed (an `az` older than 2.9.0, which has no `az version`, now
-  shows as failing its probe in discovery).
+  help pages weekly. Every `az` command, discovery's `az version` and `az account show` included,
+  also asks there (a HEAD on `/cli` and the `pyproject.toml` of `azure-cli-core` and
+  `azure-cli-telemetry`) when `versionCheck.json` in its config directory holds no versions: on the
+  first run after an install, on the second after an update (the first notices the new release and
+  only empties the cache, `util.py:1525`), or on every run if that file can't be saved. az calls
+  `handle_version_update()` as it starts, with no setting read on the way
+  (`azure-cli-core/azure/cli/core/__init__.py:105`, `util.py:1516`, `:357`, `:328`);
+  `auto-upgrade.enable`, off by default, gates only its post-command upgrade. Discovery probed it
+  with `az --version`; #15 probes `az version --output yaml`, which makes no release lookup of its
+  own, only the startup check above when the cache is empty (an `az` older than 2.9.0, which has no
+  `az version`, now shows as failing its probe in discovery).
   Graphite's `gt`, which forge discovery runs as `gt version` when it is the `gt` on the `PATH`,
   checks for upgrades in its command runner and documents no switch.
 

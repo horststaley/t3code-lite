@@ -15,7 +15,7 @@ import * as AzureDevOpsSourceControlProvider from "./AzureDevOpsSourceControlPro
 
 const { parseAuth } = AzureDevOpsSourceControlProvider.discovery;
 
-it("reads az's installed version without asking Microsoft for the newest", () => {
+it("reads az's installed version with `az version`, which makes no release lookup of its own", () => {
   const { versionArgs } = AzureDevOpsSourceControlProvider.discovery;
   assert.deepStrictEqual(versionArgs, ["version", "--output", "yaml"]);
   // `az version --output yaml` as az 2.94.0 prints it: keys sorted, azure-cli first.
