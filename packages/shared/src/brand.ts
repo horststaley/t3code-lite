@@ -24,21 +24,28 @@ export const UPSTREAM_DISPLAY_NAME = "T3\u00a0Code";
 export const UNOFFICIAL_NOTICE = `${PRODUCT_NAME} is an unofficial fork based on the ${UPSTREAM_DISPLAY_NAME} source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.`;
 
 /**
- * Upstream's command as text names it: `t3 up`, `` `t3` ``, `t3.exe`, `npx t3@latest`, `~/.local/bin/t3`.
- * Only between spaces, quotes, slashes and sentence ends, so never inside a word, id or path
- * (`t3code`, `t3.json`, `t3-thread`, `refs/t3/`, `t3:`) or code a string holds (`f(t3)`).
+ * Upstream's command as text names it: `t3 up`, `` `t3` ``, `t3.exe`, `npx t3@latest`, `~/.local/bin/t3`,
+ * `(t3 service protect)`, `install t3: …`. Only between spaces, quotes, slashes, an opening
+ * parenthesis and punctuation that ends a phrase, so never inside a word, id or path (`t3code`,
+ * `t3.json`, `t3-thread`, `refs/t3/`, `{t3:1}`) or code a string holds (`f(t3)`).
  */
-export const UPSTREAM_COMMAND = /(?<=^|[\s`'"/\\])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|\.(?!\w)))/g;
+export const UPSTREAM_COMMAND =
+  /(?<=^|[\s`'"/\\(])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|[.,:;!?](?!\w)))/g;
 
 // Encoded data, where `/t3` can occur by chance.
 export const ENCODED = /^(?:data:[^,]*,)?[\w+/=-]{64,}$/;
 
+// Text where `t3` is upstream's branch prefix (`t3/add-search`) or T3 Chat, not the command.
+export const NOT_COMMAND = /(?<![\w./-])t3\/[\w-]|\bt3 chat\b/i;
+
 /**
  * Text with upstream's command renamed, unless the text is only `t3`, which names ids (git branch
- * prefixes, credential owners), or is encoded data.
+ * prefixes, credential owners), is encoded data or names the branch prefix or T3 Chat.
  */
 function rebrandCommand(text: string): string {
-  return text === "t3" || ENCODED.test(text) ? text : text.replace(UPSTREAM_COMMAND, CLI_NAME);
+  return text === "t3" || ENCODED.test(text) || NOT_COMMAND.test(text)
+    ? text
+    : text.replace(UPSTREAM_COMMAND, CLI_NAME);
 }
 
 export function rebrandText(text: string): string {

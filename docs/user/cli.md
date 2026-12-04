@@ -26,11 +26,11 @@ See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL h
 
 ## Threads, projects, and workflows
 
-| Command             | Description                                                                                                                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v3studio thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-t3-thread). |
-| `v3studio project`  | Manage projects on the host (e.g. `v3studio project add <path> --track <folder>`).                                                                                                                            |
-| `v3studio workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                        |
+| Command             | Description                                                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v3studio thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-v3studio-thread). |
+| `v3studio project`  | Manage projects on the host (e.g. `v3studio project add <path> --track <folder>`).                                                                                                                                  |
+| `v3studio workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                              |
 
 ## Environments, auth, themes, and policy
 

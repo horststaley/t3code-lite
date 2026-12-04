@@ -28,6 +28,11 @@ describe("rebrandText", () => {
     expect(rebrandText("npx t3@latest, t3.exe and t3.cmd")).toBe(
       "npx v3studio@latest, v3studio.exe and v3studio.cmd",
     );
+    expect(
+      rebrandText("on (t3 service protect). Could not install t3: denied. Another t3, which"),
+    ).toBe(
+      "on (v3studio service protect). Could not install v3studio: denied. Another v3studio, which",
+    );
   });
 
   it("keeps ids, paths and words that only contain t3", () => {
@@ -45,7 +50,9 @@ describe("rebrandText", () => {
       "fusermount3",
       "T3CODE_HOME",
       "f(t3)",
-      "Another t3,",
+      "f(t3,x)",
+      "For example, t3 or t3/ produces t3/add-search.",
+      "remote tunnels limit t3 chat",
       `data:font/woff2;base64,${"AAAA/t3+".repeat(10)}`,
     ]) {
       expect(rebrandText(text)).toBe(text);

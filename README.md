@@ -2,7 +2,7 @@
 
 **An unofficial fork based on the T3 Code source code.** It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. [T3 Code](https://github.com/pingdotgg/t3code) is T3 Tools' project; this repository changes its code so that the app sends no telemetry and no longer makes the calls to T3 Tools' services, Google and GitHub listed below. It still connects to some services by itself; [what still connects](#what-still-connects) says which.
 
-Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. Its command is `v3studio` where T3 Code's is `t3`, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says what is still shared and how to move your T3 Code data over.
+Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. Its command is `v3studio` where T3 Code's is `t3`, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says what it keeps apart from T3 Code and how to move your T3 Code data over.
 
 ## What it is
 
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/script
 irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex
 ```
 
-`npx v3studio` runs T3 Code's own npm package, not this fork.
+`npx t3` runs T3 Code's own npm package, not this fork.
 
 ### Sign in to an agent
 

@@ -4,14 +4,15 @@
 // Upstream's name stays only where it is written with a no-break space (`T3\u00a0Code`).
 const UPSTREAM_NAME = /T3\x20Code/g;
 const PRODUCT_NAME = "V3 Studio";
-const UPSTREAM_COMMAND = /(?<=^|[\s`'"/\\])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|\.(?!\w)))/g;
+const UPSTREAM_COMMAND = /(?<=^|[\s`'"/\\(])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|[.,:;!?](?!\w)))/g;
 const ENCODED = /^(?:data:[^,]*,)?[\w+/=-]{64,}$/;
+const NOT_COMMAND = /(?<![\w./-])t3\/[\w-]|\bt3 chat\b/i;
 const CLI_NAME = "v3studio";
 
 // A bare `t3` names an id, except as JSX text, where it is the command shown.
 const rename = (value, jsxText = false) => {
   const named = value.replace(UPSTREAM_NAME, PRODUCT_NAME);
-  if ((named === "t3" && !jsxText) || ENCODED.test(named)) return named;
+  if ((named === "t3" && !jsxText) || ENCODED.test(named) || NOT_COMMAND.test(named)) return named;
   return named.replace(UPSTREAM_COMMAND, CLI_NAME);
 };
 
@@ -44,4 +45,11 @@ module.exports = function rebrand({ types }) {
   };
 };
 
-module.exports.swaps = { UPSTREAM_NAME, PRODUCT_NAME, UPSTREAM_COMMAND, ENCODED, CLI_NAME };
+module.exports.swaps = {
+  UPSTREAM_NAME,
+  PRODUCT_NAME,
+  UPSTREAM_COMMAND,
+  ENCODED,
+  NOT_COMMAND,
+  CLI_NAME,
+};

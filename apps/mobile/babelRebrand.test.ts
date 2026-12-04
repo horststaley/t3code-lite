@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test";
 import {
   CLI_NAME,
   ENCODED,
+  NOT_COMMAND,
   PRODUCT_NAME,
   UPSTREAM_COMMAND,
   UPSTREAM_NAME,
@@ -51,5 +52,12 @@ it("renames upstream's command in text but keeps ids", () => {
 
 it("makes the same swaps as the shared brand module", () => {
   const { swaps } = rebrand as { swaps: Record<string, unknown> };
-  expect(swaps).toEqual({ UPSTREAM_NAME, PRODUCT_NAME, UPSTREAM_COMMAND, ENCODED, CLI_NAME });
+  expect(swaps).toEqual({
+    UPSTREAM_NAME,
+    PRODUCT_NAME,
+    UPSTREAM_COMMAND,
+    ENCODED,
+    NOT_COMMAND,
+    CLI_NAME,
+  });
 });
