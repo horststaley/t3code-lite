@@ -1577,7 +1577,8 @@ its destination; entries don't repeat that.
   bodies and comments wait behind the same placeholder. Workspace files, `data:` images, loopback
   hosts and forge attachments the server fetches keep loading, and so do forge avatars; a forge
   image or video the server can't fetch waits behind the placeholder, since the client would
-  load it straight from the forge's site. Since
+  load it straight from the forge's site, and a forge attachment whose kind only the server's
+  copy shows (such as GitHub's `user-attachments` links) shows a link instead. Since
   #12 the mobile app does the same: a message's held-back images keep their placeholder,
   with a bar naming the sites and offering "Load images" and "Always load from" the site (a tap
   on a placeholder loads that image), Markdown `<video>` tags don't play (the app
