@@ -968,7 +968,7 @@ its destination; entries don't repeat that.
   `apps/server/src/orchestration-v2/PullRequestSyncReactor.ts:50`, `:51`, `:54` (quiet and closed
   pull requests).
 - **Destination:** the forge or tracker the user signed in to (GitHub, GitLab, Bitbucket, Azure
-  DevOps, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or whose
+  DevOps at `dev.azure.com` or an organization's older `<org>.visualstudio.com`, Forgejo or Gitea, GitCafe, TanStack Source, Cursor Origin, Linear, Jira), or whose
   credentials the environment already holds: the GitHub driver also uses `GH_TOKEN`, `GITHUB_TOKEN`,
   `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` and the `gh` login
   (`packages/source-control-github/src/server/GitHubCredentials.ts:139`, `:141`); GitLab goes

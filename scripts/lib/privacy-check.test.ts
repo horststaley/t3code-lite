@@ -376,6 +376,8 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     "npm install --silent=true -g t3",
     "pnpm --silent dlx t3",
     "npm exec t3 -- serve",
+    "npm exec --package=t3 -- t3",
+    "npm x --package=t3 t3",
     "bun x t3 serve",
   ].map((hint) => ({
     what: "a hint to run upstream's `t3` npm package",
@@ -687,6 +689,37 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   })),
+  ...[
+    "the native Clerk SDKs started with telemetry off (Android)",
+    "the native Clerk SDKs started with telemetry off (iOS)",
+  ].map((what) => ({
+    what,
+    change: [
+      add("patches/@clerk__expo-native-components@0.4.9.patch", "+export const version = 9;\n"),
+      edit(
+        "pnpm-workspace.yaml",
+        `  "@clerk/expo-native-components@0.4.8": patches/@clerk__expo-native-components@0.4.8.patch\n`,
+        `  "@clerk/expo-native-components@0.4.8": patches/@clerk__expo-native-components@0.4.8.patch\n` +
+          `# The next release, pinned while it settles.\n` +
+          `  "@clerk/expo-native-components@0.4.9": patches/@clerk__expo-native-components@0.4.9.patch\n`,
+      ),
+    ],
+  })),
+  {
+    what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
+    change: [
+      edit(
+        "pnpm-workspace.yaml",
+        "  - oxlint-plugin-t3code\n  - packages/*\n",
+        "  - oxlint-plugin-t3code\n\n  # Shared code.\n  - packages/*\n",
+      ),
+      edit(
+        "packages/shared/package.json",
+        `"dependencies": {`,
+        `"dependencies": {\n    "@statsig/js-client": "3.31.0",`,
+      ),
+    ],
+  },
   {
     what: "a new Electron session, whose spellchecker is on by default",
     change: [
@@ -878,6 +911,25 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "thread, prompt or outside-MCP links falling back to the hosted app",
     change: [add(path!, `${code}\n`)],
   })),
+  {
+    what: "upstream's releases, install scripts or npm package",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        'const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "pingdotgg/t3code";\n',
+      ),
+    ],
+  },
+  {
+    what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
+    change: [
+      edit(
+        "apps/server/src/mcp/McpInvocationContext.ts",
+        "    !copyableThreadLink(ref, null)\n",
+        "    false\n",
+      ),
+    ],
+  },
   {
     what: "upstream's analytics ingest",
     change: [
@@ -1095,6 +1147,13 @@ describe("hostsIn", () => {
     );
   });
 
+  it("doesn't read four numbers that can't be an IPv4 address, such as a version", () => {
+    assert.deepStrictEqual(
+      hostsIn(`const VERSION = "158.0.812.88", url = "http://300.1.2.3/x", ok = "8.8.4.4";`),
+      ["8.8.4.4"],
+    );
+  });
+
   it("reads IPv6 addresses in URLs and quoted, not times", () => {
     assert.deepStrictEqual(
       hostsIn(
@@ -1105,6 +1164,15 @@ describe("hostsIn", () => {
     assert.deepStrictEqual(
       hostsIn(`connect({ host: "::ffff:8.8.8.8" }); const doh = "//[2606:4700:4700::64]/dns";`),
       ["::ffff:8.8.8.8", "2606:4700:4700::64"],
+    );
+  });
+
+  it("reads the literal domain after a first label built at run time", () => {
+    assert.deepStrictEqual(
+      hostsIn(
+        "const org = `https://${organization}.visualstudio.com`, ingest = `https://${region}.${zone}.ingest.vendor.io/v1`;",
+      ),
+      ["visualstudio.com", "ingest.vendor.io"],
     );
   });
 
@@ -1355,7 +1423,7 @@ describe("syncReport", () => {
       NodeFS.rmSync(NodePath.join(dir, "apps/server/src/c.ts"));
       write(
         "apps/server/src/d.ts",
-        'export const relay = process.env.DEFAULT_RELAY_URL;\nconst DSN = "https://k3y@o2.ingest.newsentry.io/4";\nconst DNS = "[2620:fe::fe]:53";\n',
+        'export const relay = process.env.DEFAULT_RELAY_URL;\nconst DSN = "https://k3y@o2.ingest.newsentry.io/4";\nconst DNS = "[2620:fe::fe]:53";\nconst ping = HttpClientRequest.post(`${endpoint}/v1`);\n',
       );
       write(
         "apps/server/src/b.ts",
@@ -1418,6 +1486,7 @@ describe("syncReport", () => {
       assert.include(report, "**o2.ingest.newsentry.io** (not listed yet)");
       assert.notInclude(report, "oldsentry");
       assert.include(report, "**2620:fe::fe** (not listed yet)");
+      assert.include(report, "`apps/server/src/d.ts:4` const ping = HttpClientRequest.post(");
       assert.notInclude(report, "2606:4700");
       assert.include(report, "**T3CODE_PS_MIRROR** `scripts/install.ps1:1`");
       assert.include(

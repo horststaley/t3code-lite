@@ -448,6 +448,9 @@
     "vercel.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
+    "visualstudio.com": {
+      "audit": ["C7"]
+    },
     "vs-ssh.visualstudio.com": {
       "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
     },

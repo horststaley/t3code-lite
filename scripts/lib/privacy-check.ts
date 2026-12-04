@@ -77,9 +77,10 @@ export function isShippedSource(path: string): boolean {
 }
 
 // An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one, with or
-// without a user part (`https://<key>@o1.ingest.sentry.io/2`, `http://user:pass@proxy.example.org`).
+// without a user part (`https://<key>@o1.ingest.sentry.io/2`, `http://user:pass@proxy.example.org`); a first label
+// built at run time (`https://${org}.visualstudio.com`) leaves the literal domain after it.
 const HOST_IN_URL =
-  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?(?:\$\{[^}]*\}\.)*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
 // A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
 // listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
@@ -95,6 +96,9 @@ const IPV6_IN_URL =
   /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
 const BARE_IPV6 =
   /["'`]\[?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:\.\d{1,3}){0,3})\]?(?::\d+)?(?=["'`/])/gi;
+
+// Four numbers that can't be an IPv4 address, such as the version `"158.0.812.88"`, aren't a host.
+const isDottedQuad = (host: string) => /^\d+(\.\d+){3}$/.test(host);
 
 /** An IPv6 address's eight groups, or undefined for a string that isn't one (a time such as `12:30:45`). */
 function ipv6Groups(host: string): Array<number> | undefined {
@@ -133,7 +137,11 @@ function hostMatches(text: string): Array<{ host: string; index: number }> {
   const ipv6 = [...text.matchAll(IPV6_IN_URL), ...text.matchAll(BARE_IPV6)]
     .map((match) => ({ host: match[1]!.toLowerCase(), index: match.index }))
     .filter(({ host }) => ipv6Groups(host) !== undefined);
-  return [...urls, ...bare, ...addresses, ...ipv6].sort((a, b) => a.index - b.index);
+  return [...urls, ...bare, ...addresses, ...ipv6]
+    .filter(
+      ({ host }) => !isDottedQuad(host) || host.split(".").every((octet) => Number(octet) <= 255),
+    )
+    .sort((a, b) => a.index - b.index);
 }
 
 /** The hosts `text` names, lowercased, in order of appearance: absolute URLs' hosts and quoted bare host names. */
@@ -561,7 +569,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "U4",
     what: "upstream's releases, install scripts or npm package",
     pattern:
-      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|(registry\.npmjs\.org|npmjs\.com\/package)\/t3(?![\w.-])/,
+      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|\b\w*(REPOSITORY|REPO|[Rr]epository|[Rr]epo)\w*\s*=\s*["'`]pingdotgg\/t3code["'`]|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|(registry\.npmjs\.org|npmjs\.com\/package)\/t3(?![\w.-])/,
   },
   {
     kind: "present",
@@ -589,7 +597,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "I1",
     what: "a hint to run upstream's `t3` npm package",
     pattern:
-      /\b(npx|bunx|(pnpm|yarn)( -{1,2}[\w-]+(=\S+)?)* dlx)( -{1,2}[\w-]+(=\S+)?)* t3\b|\b(npm|pnpm|bun|yarn)( -{1,2}[\w-]+(=\S+)?)* (install|i|add|global add)( -{1,2}[\w-]+([= ](\$\{[^}]*\}+\)?|[^\s$-]\S*))?)* t3\b|\b(npm exec|npm x|bun x)( -{1,2}[\w-]+)* t3\b|\bsuggestedPackageSpec\b|\$\{\w*[Rr]unner\w*\} t3@/,
+      /\b(npx|bunx|(pnpm|yarn)( -{1,2}[\w-]+(=\S+)?)* dlx)( -{1,2}[\w-]+(=\S+)?)* t3\b|\b(npm|pnpm|bun|yarn)( -{1,2}[\w-]+(=\S+)?)* (install|i|add|global add)( -{1,2}[\w-]+([= ](\$\{[^}]*\}+\)?|[^\s$-]\S*))?)* t3\b|\b(npm exec|npm x|bun x)( -{1,2}[\w-]+(=\S+)?)* t3\b|--package[= ]t3\b|\bsuggestedPackageSpec\b|\$\{\w*[Rr]unner\w*\} t3@/,
     code: true,
   },
   {
@@ -620,6 +628,13 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O1",
     what: "pairing links through the hosted app",
     pattern: /\bbuildHostedPairingUrl\b|\bresolveHostedPairingUrl\b/,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
+    in: "apps/server/src/mcp/McpInvocationContext.ts",
+    pattern: /!copyableThreadLink\(ref, null\)/,
   },
   {
     kind: "absent",
@@ -790,7 +805,8 @@ function lineOf(text: string, index: number): number {
 
 /** The patch files pnpm-workspace.yaml's patchedDependencies applies to `name`, at any version. */
 export function patchFiles(workspace: string, name: string): Array<string> {
-  const block = /^patchedDependencies:\n((?:[ \t]+.*\n|[ \t]*\n)*)/m.exec(workspace)?.[1] ?? "";
+  const block =
+    /^patchedDependencies:\n((?:[ \t]+.*\n|[ \t]*\n|#.*\n)*)/m.exec(workspace)?.[1] ?? "";
   return Array.from(block.matchAll(/^[ \t]+["']?([^"'\s#]+?)["']?:[ \t]*["']?([^"'\s#]+)["']?/gm))
     .filter(([, spec]) => spec === name || spec!.startsWith(`${name}@`))
     .map(([, , file]) => file!);
@@ -798,7 +814,7 @@ export function patchFiles(workspace: string, name: string): Array<string> {
 
 /** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */
 export function workspaceManifests(paths: ReadonlyArray<string>, workspace: string): Array<string> {
-  const block = /^packages:\n((?:[ \t]+-.*\n?)*)/m.exec(workspace)?.[1] ?? "";
+  const block = /^packages:\n((?:[ \t]+-.*\n?|[ \t]*\n|[ \t]*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
   const globs = Array.from(
     block.matchAll(/^[ \t]+-\s*["']?([^"'\s]+)["']?/gm),
     (match) => match[1]!,

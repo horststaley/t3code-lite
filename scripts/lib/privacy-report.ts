@@ -71,7 +71,7 @@ function diffLines(diff: string, sign: "+" | "-"): Array<AddedLine> {
 export const addedLines = (diff: string) => diffLines(diff, "+");
 
 const NETWORK_CALL =
-  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient\b|\bHttpClientRequest\.\w+\(|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
@@ -211,7 +211,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       "-i",
       "-o",
       "-E",
-      "[a-z][a-z0-9+.-]*://([^/@[:space:]\"'`]*@)?[a-z0-9.-]+|[\"'`(=]//([^/@[:space:]\"'`]*@)?[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]|([a-z][a-z0-9+.-]*:|[\"'`(=])//([^/@[:space:]\"'`]*@)?\\[[0-9a-f:.]+\\]|[\"'`]\\[?[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(\\.[0-9]{1,3}){0,3}\\]?(:[0-9]+)?[\"'`/]",
+      "[a-z][a-z0-9+.-]*://([^/@[:space:]\"'`]*@)?(\\$\\{[^}]*\\}\\.)*[a-z0-9.-]+|[\"'`(=]//([^/@[:space:]\"'`]*@)?(\\$\\{[^}]*\\}\\.)*[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]|([a-z][a-z0-9+.-]*:|[\"'`(=])//([^/@[:space:]\"'`]*@)?\\[[0-9a-f:.]+\\]|[\"'`]\\[?[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(\\.[0-9]{1,3}){0,3}\\]?(:[0-9]+)?[\"'`/]",
       base,
       "--",
     ]);
