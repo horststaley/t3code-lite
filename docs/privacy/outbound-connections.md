@@ -1663,12 +1663,13 @@ its destination; entries don't repeat that.
 - **Trigger:** an agent calls `html_preview` or `html_render`, or the user opens an HTML file;
   since #10 the server loads remote content only with "Agent HTML may load remote content"
   on, and the clients only for a page whose "Load remote content" button the user
-  presses (a draft HTML attachment carries the same policy in a `<meta>` tag, since no server
-  serves it). The policy can't stop everything: a page can still navigate its own frame to another
+  presses (on web and desktop, a draft HTML attachment carries the same policy in a `<meta>`
+  tag, since no server serves it; on mobile, a draft not yet sent opens from a local `file://`
+  URI with no policy, a known limit of #12). The policy can't stop everything: a page can still navigate its own frame to another
   site (a link, a script or a meta refresh), and the client's browser may still resolve or connect
   to hosts named in `dns-prefetch` or `preconnect` hints, or reach a STUN server through WebRTC,
   which no CSP directive covers. The server's render refuses all of these at its proxy. The
-  mobile app shows pages under the same policy; #12 adds its "Load remote content" button
+  mobile app shows pages the server serves under the same policy; #12 adds its "Load remote content" button
   to inline renders, full-screen renders and HTML file previews
   (`apps/mobile/src/features/files/useHtmlRemoteContent.ts`).
 - **Data sent:** GETs from the server's IP and from each viewing client's IP.

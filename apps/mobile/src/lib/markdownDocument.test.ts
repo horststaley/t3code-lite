@@ -148,6 +148,10 @@ describe("markdownWithHeldBackVideoText", () => {
   });
 
   it("keeps a malformed tag whose source may load, and code examples, as written", () => {
+    for (const query of ["?t=1&s=2", "?t=1&amp;s=2"]) {
+      const withQuery = `<video src="https://allowed.example/a.mp4${query}`;
+      expect(native(withQuery)).toBe(withQuery);
+    }
     // A blank line ends the HTML block, so the next tag's source doesn't count against this one.
     const allowed =
       '<video src="https://allowed.example/a.mp4\n\n<video src="https://tracker.example/z.mp4"';

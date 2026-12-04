@@ -243,9 +243,12 @@ export function markdownWithHeldBackVideoText(
     if (code.some((range) => at >= range.start && at < range.end)) continue;
     const blockEnd = /\n[ \t>]*\n/u.exec(source.slice(at));
     const block = source.slice(at, blockEnd === null ? undefined : at + blockEnd.index);
-    const sources = [...block.matchAll(VIDEO_SRC)].map((src) => decodeHtmlEntities(src[1]!));
-    // A named reference left undecoded here may still decode to a remote URL natively.
-    const allowed = sources.every((src) => !src.includes("&") && mayLoad(src));
+    const sources = [...block.matchAll(VIDEO_SRC)].map((src) => src[1]!);
+    // Native reads the src as written; a reference this decoder leaves may decode elsewhere.
+    const allowed = sources.every((src) => {
+      const decoded = decodeHtmlEntities(src);
+      return !/&[a-z#][a-z0-9]*;/iu.test(decoded) && mayLoad(src) && mayLoad(decoded);
+    });
     if (sources.length > 0 && allowed) continue;
     edits.push({ start: at, end: at, content: "\\" });
   }
