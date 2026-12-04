@@ -19,9 +19,10 @@ const NOT_SHIPPED = /\.test\.|\/test\/|\/__tests__\/|testkit|\/fixtures\//;
 const UNCHECKED = new Set([
   // The swap itself, which spells the names it replaces.
   "packages/shared/src/brand.ts",
-  // Code the server writes into Pi's extension folder; its comments are never shown.
-  "packages/provider-pi/src/server/mcpExtensionSource.ts",
 ]);
+// Code a string holds, which the server writes into Pi's extension folder: its strings reach the
+// agent, its line comments never do.
+const EMBEDDED_CODE = new Set(["packages/provider-pi/src/server/mcpExtensionSource.ts"]);
 // Shipped as written, with no rename pass, so its text may not say "T3" for the app at all.
 const NOT_RENAMED = "apps/desktop/gnome-extension/";
 
@@ -61,7 +62,9 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
     const visit = (node: ts.Node): void => {
       if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
-        const { text } = node;
+        const text = EMBEDDED_CODE.has(path)
+          ? node.text.replaceAll(/^[ \t]*\/\/.*$/gm, "")
+          : node.text;
         const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
         if (text.includes("T3")) strings.push({ at: `${path}:${line}`, text });
       }
