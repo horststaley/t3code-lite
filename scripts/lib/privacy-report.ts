@@ -67,33 +67,46 @@ export function addedLines(diff: string): Array<AddedLine> {
 }
 
 const NETWORK_CALL =
-  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
   /process\.env\??\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|import\.meta\.env\??\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\??\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\[["']([A-Z][A-Z0-9_]+)["']\]|\bConfig\.\w+\(([A-Z][A-Z0-9_]+)\)|\b\w+\(["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/g;
+// Shell's `${NAME:-default}` and PowerShell's `$env:NAME`, only in those scripts: in JS, `${NAME}` is a template.
+const SHELL_ENV_READ = /\$\{([A-Z][A-Z0-9_]+)(?::?[-=+?][^}]*)?\}|\$env:([A-Za-z_][A-Za-z0-9_]*)/g;
+const SHELL_SCRIPT = /\.(sh|bash|ps1|psm1)$/;
 // `const { A, B: b, C = "x" } = process.env`, and the same from import.meta.env or an `env` object.
 const ENV_DESTRUCTURE =
   /\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|env|environment|\w*Env)\b/g;
 
-/** The environment variables `text` reads. */
-function envNames(text: string): Array<string> {
+/** The environment variables `text` reads; `shell` adds shell's and PowerShell's forms. */
+function envNames(text: string, shell: boolean): Array<string> {
   return [
     ...Array.from(text.matchAll(ENV_READ), (match) => match.slice(1).find(Boolean)!),
-    ...Array.from(text.matchAll(ENV_DESTRUCTURE), (match) => match[1]!).flatMap((names) =>
-      names
-        .split(",")
-        .map((name) => name.trim().split(/[:=\s]/)[0]!)
-        .filter((name) => /^[A-Z][A-Z0-9_]+$/.test(name)),
-    ),
+    ...(shell
+      ? Array.from(text.matchAll(SHELL_ENV_READ), (match) => match.slice(1).find(Boolean)!)
+      : []),
+    ...destructured(text).map(({ name }) => name),
   ];
 }
 
+/** The names `text` destructures from an environment object, with the index of the `{` each is in. */
+function destructured(text: string): Array<{ name: string; index: number }> {
+  return Array.from(text.matchAll(ENV_DESTRUCTURE)).flatMap((match) =>
+    match[1]!
+      .split(",")
+      .map((name) => name.trim().split(/[:=\s]/)[0]!)
+      .filter((name) => /^[A-Z][A-Z0-9_]+$/.test(name))
+      .map((name) => ({ name, index: match.index })),
+  );
+}
+
 function allowedBuilds(workspace: string): Set<string> {
-  const block = /^allowBuilds:\n((?: {2}.*\n|\s*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
+  // The block runs to the next top-level key; entries may be indented any amount, with blank lines between.
+  const block = /^allowBuilds:\n((?:[ \t]+.*\n|[ \t]*\n|#.*\n)*)/m.exec(workspace)?.[1] ?? "";
   return new Set(
     Array.from(
-      block.matchAll(/^ {2}(?:'([^']+)'|"([^"]+)"|([^\s:'"]+)):\s*true\s*(#.*)?$/gm),
+      block.matchAll(/^[ \t]+(?:'([^']+)'|"([^"]+)"|([^\s:'"#]+)):\s*true\s*(#.*)?$/gm),
       (match) => match[1] ?? match[2] ?? match[3]!,
     ),
   );
@@ -236,16 +249,38 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   );
 
   // A name on a removed line too was moved, not added.
-  const seenEnv = new Set(
-    Array.from(diff.matchAll(/^-.*$/gm), (line) => line[0]).flatMap(envNames),
-  );
+  const seenEnv = new Set([
+    ...Array.from(diff.matchAll(/^-.*$/gm), (line) => line[0]).flatMap((text) =>
+      envNames(text, true),
+    ),
+    // A destructuring that spans lines.
+    ...destructured(Array.from(diff.matchAll(/^-(.*)$/gm), (line) => line[1]).join("\n")).map(
+      ({ name }) => name,
+    ),
+  ]);
   const envItems: Array<string> = [];
+  const addEnv = (name: string, entry: AddedLine) => {
+    if (seenEnv.has(name)) return;
+    seenEnv.add(name);
+    envItems.push(`- [ ] **${name}** \`${entry.path}:${entry.line}\``);
+  };
   for (const entry of shippedAdded) {
-    for (const name of envNames(entry.text)) {
-      if (seenEnv.has(name)) continue;
-      seenEnv.add(name);
-      envItems.push(`- [ ] **${name}** \`${entry.path}:${entry.line}\``);
-    }
+    for (const name of envNames(entry.text, SHELL_SCRIPT.test(entry.path))) addEnv(name, entry);
+  }
+  // A destructuring that spans lines: read each run of consecutive added lines as one text.
+  for (let start = 0; start < shippedAdded.length;) {
+    let end = start + 1;
+    while (
+      end < shippedAdded.length &&
+      shippedAdded[end]!.path === shippedAdded[start]!.path &&
+      shippedAdded[end]!.line === shippedAdded[end - 1]!.line + 1
+    )
+      end++;
+    const run = shippedAdded.slice(start, end);
+    const text = run.map((entry) => entry.text).join("\n");
+    for (const { name, index } of destructured(text))
+      addEnv(name, run[text.slice(0, index).split("\n").length - 1]!);
+    start = end;
   }
   section(
     "New environment variables read",

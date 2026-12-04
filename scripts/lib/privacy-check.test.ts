@@ -745,6 +745,45 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   })),
   {
+    what: "the web app loading Clerk only with cloud public config",
+    change: [
+      edit(
+        "apps/web/src/main.tsx",
+        "clerkPublishableKey && hasCloudPublicConfig()",
+        "clerkPublishableKey",
+      ),
+    ],
+  },
+  {
+    what: "Clerk's native instance attached on mobile only in the gated branches",
+    change: [
+      edit(
+        "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+        "} else {\n  // Without cloud config",
+        "  attach();\n} else {\n  // Without cloud config",
+      ),
+    ],
+  },
+  {
+    what: "Clerk's managed auth shells loaded outside main.tsx's gate",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        `void import("./components/clerk/BrowserManagedAuthShell");\n`,
+      ),
+    ],
+  },
+  {
+    what: "an analytics or crash-reporting SDK",
+    change: [
+      edit(
+        "pnpm-lock.yaml",
+        "packages:\n\n  2g@1.0.1:",
+        "packages:\n\n  safe-events@npm:posthog-js@1.300.0:\n    resolution: {integrity: sha512-x}\n\n  2g@1.0.1:",
+      ),
+    ],
+  },
+  {
     what: "expo-updates used by the app",
     change: [add("apps/mobile/src/privacyProbe.ts", `import "expo-updates";`)],
   },
@@ -954,6 +993,12 @@ describe("hostsIn", () => {
     );
   });
 
+  it("reads quoted host names under less common top-level domains", () => {
+    assert.deepStrictEqual(hostsIn(`const collector = "collector.newvendor.online";`), [
+      "collector.newvendor.online",
+    ]);
+  });
+
   it("reads quoted host names in any case, lowercased", () => {
     assert.deepStrictEqual(hostsIn(`const HOST = "COLLECTOR.Tracker.IO";`), [
       "collector.tracker.io",
@@ -979,6 +1024,10 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/global.css"));
     assert.isTrue(isShippedSource("apps/web/vercel.ts"));
     assert.isTrue(isShippedSource(".env.example"));
+    assert.isFalse(isShippedSource("apps/web/src/test-fixtures.ts"));
+    assert.isFalse(isShippedSource("apps/mobile/src/lib/mobileTheme.test-support.ts"));
+    assert.isFalse(isShippedSource("native/browser-secret/test.c"));
+    assert.isFalse(isShippedSource("native/kde-snap-shot/src/transport_tests.rs"));
     assert.isFalse(isShippedSource("apps/server/src/testUtils/processProbe.ts"));
     assert.isFalse(isShippedSource("apps/server/src/provider/testUtils/providerRegistryMock.ts"));
     assert.isTrue(isShippedSource("scripts/npm-launcher/t3.mjs"));
@@ -994,6 +1043,19 @@ describe("lockfilePackages", () => {
     const packages = lockfilePackages(readRepo("pnpm-lock.yaml")!);
     assert.isTrue(packages.has("@pnpm/exe"));
     assert.isTrue(packages.has("effect"));
+  });
+
+  it("reads an alias as its real package too", () => {
+    const packages = lockfilePackages(
+      "packages:\n\n  safe-events@npm:posthog-js@1.300.0:\n    resolution: {}\n\n  'quiet@npm:@sentry/node@9.1.0':\n    resolution: {}\n",
+    );
+    assert.deepStrictEqual([...packages.keys()].sort(), [
+      "@sentry/node",
+      "posthog-js",
+      "quiet",
+      "safe-events",
+    ]);
+    assert.deepStrictEqual([...packages.get("@sentry/node")!], ["9.1.0"]);
   });
 });
 
@@ -1103,17 +1165,29 @@ describe("syncReport", () => {
           "const token = Config.String(NEW_OUTBOUND_TOKEN);",
           "const { NEW_SWITCH_URL, OTHER_NAME: other, THIRD_FLAG = '1' } = process.env;",
           "const optional = process.env?.OPTIONAL_HOST;",
+          "await File.downloadFileAsync(input.url, cached.file);",
+          "const {",
+          "  T3CODE_MULTILINE_URL,",
+          "} = process.env;",
           "",
         ].join("\n"),
       );
       write('apps/server/src/caf\u00e9 "q".ts', 'void fetch("https://collector.newvendor.io/");\n');
+      write(
+        "scripts/install.sh",
+        'base="${T3CODE_MIRROR_URL:-https://github.com/x/releases/download}"\nwget -q "$1" -O "$2"\n',
+      );
+      write(
+        "scripts/install.ps1",
+        "$base = if ($env:T3CODE_PS_MIRROR) { $env:T3CODE_PS_MIRROR } else { 'x' }\n(New-Object System.Net.WebClient).DownloadFile($u, $o)\n",
+      );
       write(
         "apps/mobile/modules/x/android/build.gradle",
         "dependencies {\n  // a comment\n  implementation 'io.sentry:sentry-android:8.0.0'\n}\n",
       );
       write(
         "pnpm-workspace.yaml",
-        'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n',
+        'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
       write("package.json", '{"scripts":{"privacy:check":"true"}}\n');
@@ -1121,6 +1195,8 @@ describe("syncReport", () => {
         "apps/server/src/a.ts",
         'apps/server/src/caf\u00e9 "q".ts',
         "apps/mobile/modules/x/android/build.gradle",
+        "scripts/install.sh",
+        "scripts/install.ps1",
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
         "package.json",
@@ -1157,12 +1233,22 @@ describe("syncReport", () => {
       assert.include(report, "**OTHER_NAME** `apps/server/src/a.ts:14`");
       assert.include(report, "**THIRD_FLAG** `apps/server/src/a.ts:14`");
       assert.include(report, "**OPTIONAL_HOST** `apps/server/src/a.ts:15`");
+      assert.include(report, "`apps/server/src/a.ts:16` await File.downloadFileAsync(");
+      assert.include(report, "**T3CODE_MULTILINE_URL** `apps/server/src/a.ts:17`");
+      assert.include(report, "**T3CODE_MIRROR_URL** `scripts/install.sh:1`");
+      assert.include(report, "`scripts/install.sh:2` wget -q");
+      assert.include(report, "**T3CODE_PS_MIRROR** `scripts/install.ps1:1`");
+      assert.include(
+        report,
+        "`scripts/install.ps1:2` (New-Object System.Net.WebClient).DownloadFile(",
+      );
       assert.include(report, '`apps/server/src/caf\u00e9 "q".ts:1` void fetch(');
       assert.include(
         report,
         "**new-package@file:packages/new.tgz** may now run its install script",
       );
       assert.include(report, "**new-native-package** may now run its install script");
+      assert.include(report, "**deeper-package** may now run its install script");
       assert.notInclude(report, "**esbuild** may now");
       assert.include(report, "### Checks changed (2)");
       assert.include(

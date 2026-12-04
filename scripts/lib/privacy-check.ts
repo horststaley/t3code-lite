@@ -50,6 +50,9 @@ const NOT_SHIPPED = [
   /\/(test|tests|__tests__|__mocks__|testkit|testing|testUtils|fixtures|__fixtures__|Vendor)\//,
   /\.setup\.[cm]?[jt]s$/,
   /^packages\/[^/]+-testing\//,
+  /(^|\/)test-fixtures\.[jt]sx?$/,
+  /\.test-support\.[jt]sx?$/,
+  /(^|\/)(test\.c|[^/]*_tests?\.rs)$/,
   /^native\/libghostty-vt\//,
   /(^|\/)Cargo\.lock$/,
 ];
@@ -65,11 +68,12 @@ export function isShippedSource(path: string): boolean {
 const HOST_IN_URL =
   /(?:\b(?:https?|wss?):|(?<=["'`(=]))\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
-// A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only common
-// top-level domains count, so names in code such as `"cli.update.run"` or `"libtranscribe.so"` don't, and
-// reverse-DNS ids such as `"com.t3tools.t3code"` are skipped.
+// A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
+// listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
+// `.store`, `.info`, `.email`, `.top`, `.at`, `.cc`), so `"cli.update.run"` or `"user.email"` don't; reverse-DNS
+// ids such as `"com.t3tools.t3code"` are skipped.
 const BARE_HOST =
-  /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse))(?::\d+)?(?=["'`/])/gi;
+  /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse|biz|online|live|pro|eu|ca|au|in|nl|ru|br|cn|ch|se|no|es|it|pl|be|dk|fi|nz|kr|tw|hk|sg|ws|is|im|network|systems|services|space|world|zone|works|digital|tools|software|ninja|club|blog|news|team|studio|land|social|global|one|icu|vip|fun|art))(?::\d+)?(?=["'`/])/gi;
 const REVERSE_DNS = /^(com|org|net|io)\./;
 // A whole quoted string that is an IPv4 address, such as `"8.8.8.8"` or `"9.9.9.9:53"`.
 const BARE_ADDRESS = /["'`](\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?=["'`/])/g;
@@ -411,6 +415,31 @@ export const GUARDS: ReadonlyArray<Guard> = [
       /const attach = \(\) => cloudAccountService\.attach\(getClerkInstance\([^)]*\)\);\s*if \(isT3ConnectStarted\(\)\) \{\s*attach\(\);\s*\} else \{\s*const unsubscribe = subscribeT3ConnectStarted\(/,
   },
   {
+    kind: "present",
+    audit: "C2",
+    what: "the web app loading Clerk only with cloud public config",
+    in: "apps/web/src/main.tsx",
+    pattern:
+      /const managedAuthShellModule =\s*clerkPublishableKey && hasCloudPublicConfig\(\)\s*\?\s*isElectron\s*\?\s*import\("\.\/components\/clerk\/ElectronManagedAuthShell"\)\s*:\s*import\("\.\/components\/clerk\/BrowserManagedAuthShell"\)\s*:\s*null;/,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's native instance attached on mobile only in the gated branches",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern: /\battach\(\)/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "absent",
+    audit: "C2",
+    what: "Clerk's managed auth shells loaded outside main.tsx's gate",
+    pattern: /["']\.{1,2}\/[^"']*clerk\/(Electron|Browser)ManagedAuthShell["']/,
+    except: "apps/web/src/main.tsx",
+    code: true,
+  },
+  {
     kind: "absent",
     audit: "C2",
     what: "Clerk's native instance created outside the gated attach",
@@ -731,9 +760,13 @@ export function lockfilePackages(lockfile: string): Map<string, Set<string>> {
     if (!inPackages) continue;
     const match = /^ {2}'?((?:@[^/@\s]+\/)?[^@\s']+)@([^':\s(]+)/.exec(line);
     if (!match) continue;
-    const versions = packages.get(match[1]!) ?? new Set<string>();
-    versions.add(match[2]!);
-    packages.set(match[1]!, versions);
+    // An alias, `name@npm:real@1.0.0`, is also the real package under its own name.
+    const alias = /@npm:((?:@[^/@\s]+\/)?[^@\s']+)@([^':\s(]+)/.exec(line);
+    for (const [name, version] of [match, ...(alias ? [alias] : [])].map((m) => [m[1]!, m[2]!])) {
+      const versions = packages.get(name!) ?? new Set<string>();
+      versions.add(version!);
+      packages.set(name!, versions);
+    }
   }
   return packages;
 }
