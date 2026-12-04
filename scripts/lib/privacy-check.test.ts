@@ -1585,6 +1585,48 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "setPublishAgentActivity(linkStateData.linked);",
       ],
       [
+        "a signed HTML asset served with remote content only for the key in its own request",
+        HTTP,
+        "remoteContent: yield* Option.match(",
+        "remoteContent: asset.path.length > 0 || yield* Option.match(",
+      ],
+      [
+        "a guest render served with remote content only as its own request asks",
+        "apps/server/src/guest/http.ts",
+        "fileName: htmlRenderFileName(title),\n          remoteContent,",
+        "fileName: htmlRenderFileName(title),\n          remoteContent: remoteContent || itemId.length > 0,",
+      ],
+      [
+        "the headless browser's unasked-for install reached only from the user's request",
+        "apps/server/src/htmlRender/HtmlRender.ts",
+        "const executable = yield* previewBrowser.installed;",
+        "yield* previewBrowser.install;\n      const executable = yield* previewBrowser.installed;",
+      ],
+      [
+        "the web gate loading an image only from its Load button",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "    loadedRemoteImages.add(props.src);\n    rerender();\n  };",
+        "    rerender();\n  };\n  loadedRemoteImages.add(props.src);",
+      ],
+      [
+        "the web gate allowing a site only from its Always load button",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "if (!allowedHosts.includes(host)) {",
+        "if (allowedHosts.length >= 0) {",
+      ],
+      [
+        "the mobile gate loading images only from its buttons or a tap on a held-back image",
+        "apps/mobile/src/native/EnrichedMarkdownText.tsx",
+        "if (!mayLoad(url)) loadRemoteImages([url]);",
+        "loadRemoteImages([url]);",
+      ],
+      [
+        "the mobile gate allowing a site only from its Always load button",
+        "apps/mobile/src/native/remoteImageGate.tsx",
+        "onPress={() => {\n            allowRemoteImageHosts(hosts);",
+        "onPress={() => {\n            void hosts;",
+      ],
+      [
         "an always-yes answer handed where the remote image gate's answer goes",
         "apps/mobile/src/native/T3ComposerEditor.native.tsx",
         "modelChipIcon(model, mayLoad).accent",
@@ -1604,9 +1646,39 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ],
     ] as const
   ).map(([what, file, from, to]) => ({ what, change: [edit(file, from, to)] })),
+  ...(
+    [
+      [
+        "the web gate loading an image only from its Load button (no other caller)",
+        "apps/web/src/privacyProbe.ts",
+        `loadedRemoteImages.add("https://x.test/a.png");`,
+      ],
+      [
+        "the web gate allowing a site only from its Always load button (no other caller)",
+        "apps/web/src/privacyProbe.ts",
+        `void updateClientSettings({ remoteImageAllowedHosts: [...hosts, "x.test"] });`,
+      ],
+      [
+        "the mobile gate loading images only from its buttons or a tap on a held-back image (no other caller)",
+        "apps/mobile/src/privacyProbe.ts",
+        `loadRemoteImages(["https://x.test/a.png"]);`,
+      ],
+      [
+        "the mobile gate allowing a site only from its Always load button (no other caller)",
+        "apps/mobile/src/privacyProbe.ts",
+        `allowRemoteImageHosts(["x.test"]);`,
+      ],
+      [
+        "no other code reading an agent page's image request, which could leave out the page's URL",
+        "apps/mobile/src/privacyProbe.ts",
+        `const request = readHtmlRenderImageRequest(structuredClone(message));`,
+      ],
+    ] as const
+  ).map(([what, file, line]) => ({ what, change: [add(file, `${line}\n`)] })),
   ...[
     `<meta-data\n      android:name="firebase_messaging_auto_init_enabled"\n      android:value="true"\n      tools:replace="android:value" />`,
     `<meta-data android:value="true" android:name="firebase_messaging_auto_init_enabled" />`,
+    `<meta-data\n      android:name='firebase_messaging_auto_init_enabled'\n      android:value = 'true'\n      tools:replace='android:value' />`,
   ].map((element) => ({
     what: "Android's Firebase auto-init turned on in a manifest element, on one line or several",
     change: [
@@ -2276,6 +2348,25 @@ describe("privacy guards", () => {
           ),
         ),
         [guard],
+      ),
+      1,
+    );
+  });
+
+  it("skip a block comment that a patch adds at the start of its lines", () => {
+    const patch = "patches/@clerk__expo-native-components@0.4.8.patch";
+    const line =
+      "+        val options = ClerkConfigurationOptions(proxyUrl = proxyUrl, telemetryEnabled = false)\n";
+    assert.lengthOf(
+      checkGuards(
+        treeWith(
+          edit(
+            patch,
+            line,
+            `+/*\n${line}+*/\n+        val options = ClerkConfigurationOptions(proxyUrl = proxyUrl)\n`,
+          ),
+        ),
+        [guardFor("the native Clerk SDKs started with telemetry off (Android)")],
       ),
       1,
     );

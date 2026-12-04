@@ -1285,6 +1285,49 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: MOBILE_IMAGE_GATE_HANDOFFS,
     count: MOBILE_IMAGE_GATE_HANDOFF_COUNT,
   },
+  ...(
+    [
+      [
+        "the web gate loading an image only from its Load button",
+        /^apps\/web\/src\//,
+        /\bloadedRemoteImages\.add\(/g,
+        /\bconst load = \(event: MouseEvent\) => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*loadedRemoteImages\.add\(props\.src\);/g,
+        1,
+      ],
+      [
+        "the web gate allowing a site only from its Always load button",
+        /^apps\/web\/src\//,
+        /\bremoteImageAllowedHosts: \[\.\.\./g,
+        /\bconst alwaysLoad = \(event: MouseEvent\) => \{\s*const allowedHosts = getClientSettings\(\)\.remoteImageAllowedHosts;\s*if \(!allowedHosts\.includes\(host\)\) \{\s*void updateClientSettings\(\{ remoteImageAllowedHosts: \[\.\.\./g,
+        1,
+      ],
+      [
+        "the mobile gate loading images only from its buttons or a tap on a held-back image",
+        /^apps\/mobile\/src\//,
+        /(?<!function )\bloadRemoteImages\(/g,
+        /\bonPress=\{\(\) => loadRemoteImages\(props\.hrefs\)\}|\bonPress=\{\(\) => \{\s*allowRemoteImageHosts\(hosts\);\s*loadRemoteImages\(props\.hrefs\);|\(\{ url \}\) => \{\s*if \(!mayLoad\(url\)\) loadRemoteImages\(\[url\]\);/g,
+        3,
+      ],
+      [
+        "the mobile gate allowing a site only from its Always load button",
+        /^apps\/mobile\/src\//,
+        /(?<!const )\ballowRemoteImageHosts\(/g,
+        /\bonPress=\{\(\) => \{\s*allowRemoteImageHosts\(hosts\);/g,
+        1,
+      ],
+    ] as const
+  ).flatMap(([what, where, write, handler, count]): ReadonlyArray<Guard> => [
+    {
+      kind: "present",
+      audit: "O2",
+      what: `${what} (no other caller)`,
+      in: where,
+      pattern: write,
+      count,
+      max: count,
+    },
+    { kind: "present", audit: "O2", what, in: where, pattern: handler, count },
+  ]),
   {
     kind: "absent",
     audit: "O2",
@@ -1447,6 +1490,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O7",
+    what: "no other code reading an agent page's image request, which could leave out the page's URL",
+    in: /^(?:apps|packages)\//,
+    pattern: /(?<!function )\breadHtmlRenderImageRequest\(/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "O7",
     what: "both of the server's HTML renders (measure and screenshot) taking the setting",
     in: /^apps\/server\/src\//,
     pattern: /\bconst allowRemote = yield\* remoteContent;/g,
@@ -1459,6 +1511,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^apps\/server\/src\//,
     pattern:
       /\bif \(!options\.allowRemote\) \{\s*refusedHosts\.add\(request\.host\);\s*return refuse\(client, 2\);/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a signed HTML asset served with remote content only for the key in its own request",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bremoteContent: yield\* Option\.match\(\s*Option\.fromNullishOr\(url\.value\.searchParams\.get\(HTML_REMOTE_CONTENT_PARAM\)\),/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a guest render served with remote content only as its own request asks",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bconst remoteContent = yield\* remoteContentParam;[\s\S]*?\bfileName: htmlRenderFileName\(title\),\s*remoteContent,\s*\}\)/,
   },
   {
     kind: "absent",
@@ -1508,6 +1576,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the headless browser left uninstalled when its download isn't allowed",
     in: /^apps\/server\/src\//,
     pattern: /\bif \(!start\) return \{ _tag: "absent" \} as const;/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the headless browser's unasked-for install reached only from the user's request",
+    in: /^apps\/server\/src\//,
+    // `install` downloads without asking the setting; its one caller is the RPC the user's Install button sends.
+    pattern: /\bpreviewBrowser\.install\b/g,
+    count: 1,
+    max: 1,
   },
   ...offByDefault(
     "C9",
@@ -1605,7 +1683,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "Android's Firebase auto-init turned on in a manifest element, on one line or several",
     in: /^apps\/mobile\/.*\.xml$/,
     pattern:
-      /<meta-data\b[^>]*(firebase_messaging_auto_init_enabled"[^>]*android:value="true"|android:value="true"[^>]*firebase_messaging_auto_init_enabled")/g,
+      /<meta-data\b[^>]*(firebase_messaging_auto_init_enabled["'][^>]*android:value\s*=\s*["']true["']|android:value\s*=\s*["']true["'][^>]*firebase_messaging_auto_init_enabled["'])/g,
     count: 0,
     max: 0,
   },
@@ -1677,9 +1755,10 @@ function withoutTrailingComment(line: string): string {
 // missing: a loud failure, never a silent pass.
 const blankComments = (text: string, comment: RegExp) =>
   text.replace(comment, (found) => found.replace(/[^\n]/g, ""));
-// A `/*` opens a comment only where code could start one, after a space, a line start or `(,;{[`; in a
+// A `/*` opens a comment only where code could start one, after a space, a line start (or a patch's added-line
+// `+`) or `(,;{[`; in a
 // string or glob such as `${origin}/*` or "*/*", it's text, so the code after it still counts.
-const BLOCK_COMMENT = /(?<![^\s(,;{[])\/\*[\s\S]*?\*\//g;
+const BLOCK_COMMENT = /(?<=^\+?|[\s(,;{[])\/\*[\s\S]*?\*\//gm;
 const withoutXmlComments = (text: string) => blankComments(text, /<!--[\s\S]*?-->/g);
 
 const withoutComments = (path: string, text: string) =>
