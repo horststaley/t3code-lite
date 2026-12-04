@@ -2,7 +2,13 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { hashContent } from "gt-i18n/internal";
 
-import { rebrandText, rebrandValue, UNOFFICIAL_NOTICE, UPSTREAM_DISPLAY_NAME } from "./brand.ts";
+import {
+  rebrandConfig,
+  rebrandText,
+  rebrandValue,
+  UNOFFICIAL_NOTICE,
+  UPSTREAM_DISPLAY_NAME,
+} from "./brand.ts";
 import { rebrandCatalog } from "./brandCatalog.ts";
 
 describe("rebrandText", () => {
@@ -59,5 +65,26 @@ describe("rebrandCatalog", () => {
 
   it("skips messages a locale has not translated", () => {
     expect(rebrandCatalog({}, english)).toEqual({});
+  });
+});
+
+describe("rebrandConfig", () => {
+  it("renames display strings but leaves absolute paths, which name the user's folders", () => {
+    const config = rebrandConfig({
+      productName: "T3 Code",
+      description: "Permission for T3 Code to record audio.",
+      afterPack: "/home/alice/T3 Code/t3code-lite/scripts/after-pack.ts",
+      fpm: ["/home/alice/T3 Code/repo/bin=/usr/bin"],
+      googleServicesFile: "C:\\Users\\alice\\T3 Code\\google-services.json",
+      share: "\\\\server\\T3 Code\\cert.pfx",
+    });
+    expect(config).toEqual({
+      productName: "V3 Studio",
+      description: "Permission for V3 Studio to record audio.",
+      afterPack: "/home/alice/T3 Code/t3code-lite/scripts/after-pack.ts",
+      fpm: ["/home/alice/T3 Code/repo/bin=/usr/bin"],
+      googleServicesFile: "C:\\Users\\alice\\T3 Code\\google-services.json",
+      share: "\\\\server\\T3 Code\\cert.pfx",
+    });
   });
 });

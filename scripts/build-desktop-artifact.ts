@@ -15,7 +15,13 @@ import {
   type DirectoryRecord,
 } from "@electron/asar";
 
-import { APP_ID, APP_SCHEME, PRODUCT_NAME, rebrandText, rebrandValue } from "@t3tools/shared/brand";
+import {
+  APP_ID,
+  APP_SCHEME,
+  PRODUCT_NAME,
+  rebrandConfig,
+  rebrandText,
+} from "@t3tools/shared/brand";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
@@ -3052,7 +3058,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.win = winConfig;
   }
 
-  return rebrandValue(buildConfig);
+  return rebrandConfig(buildConfig);
 });
 
 const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(function* (

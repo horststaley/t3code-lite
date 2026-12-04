@@ -41,3 +41,11 @@ export function mapStrings<T>(value: T, rename: (text: string) => string): T {
 export function rebrandValue<T>(value: T): T {
   return mapStrings(value, rebrandText);
 }
+
+// Drive or root, or a Windows share. Paths name the user's folders, which keep their names.
+const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u;
+
+/** A build config with the product renamed in every string except absolute paths. */
+export function rebrandConfig<T>(value: T): T {
+  return mapStrings(value, (text) => (ABSOLUTE_PATH.test(text) ? text : rebrandText(text)));
+}

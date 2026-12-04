@@ -1,4 +1,4 @@
-import { APP_ID, APP_SCHEME, rebrandValue } from "../../packages/shared/src/brand.ts";
+import { APP_ID, APP_SCHEME, rebrandConfig } from "../../packages/shared/src/brand.ts";
 import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
@@ -501,4 +501,4 @@ const config: ExpoConfig = {
 };
 
 // Every user-facing string above names the fork; ids and schemes are already its own.
-export default rebrandValue(config);
+export default rebrandConfig(config);

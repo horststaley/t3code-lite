@@ -35,7 +35,9 @@ const devClientPath = Effect.gen(function* () {
   const { fingerprint } = yield* decodePrepared(prepared.stdout.trim().split("\n").at(-1) ?? "");
   return path.join(
     yield* HostProcess.HomeDirectory,
-    ".cache/t3code/native-clients/artifacts/ios/development",
+    ".cache",
+    APP_SCHEME,
+    "native-clients/artifacts/ios/development",
     fingerprint,
     "V3StudioDev.app",
   );
