@@ -222,20 +222,19 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
     return withHtmlLocalContentPolicy(new Uint8Array([...UTF8_BOM, ...utf8]));
   }
   const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
-  // One character per byte, so a match's length is its length in bytes.
+  // One character per byte, so offsets in it are byte offsets.
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
   const policy = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
-  // The browser looks for a declared encoding only in the first 1024 bytes. If the policy pushes
-  // the page's declaration out of them, a copy goes ahead of it; otherwise the page is left as is.
-  // The spec's prescan decides which declaration that is; Chromium's tokenizer skips script and
-  // title text, so the two can differ there, and no single copy can match both.
-  const declared = declaredCharset(head);
+  // A BOM settles the encoding. Without one, the browser reads a declaration only in the first 1024
+  // bytes, so one the policy pushes out of them is copied ahead of it. The spec's prescan finds it;
+  // Chromium's tokenizer skips script and title text, so no single copy can match both there.
+  const declared = start === 0 ? declaredCharset(head) : null;
   const copy =
-    declared !== null && start + declared.end + policy.length > 1024
+    declared !== null && declared.end + policy.length > 1024
       ? `<meta charset="${declared.charset}">`
       : "";
   // A copy must end within those bytes too, so a long prolog may then follow it, doctype included.
-  const at = start + prologEnd(head, copy === "" ? head.length : 1024 - start - copy.length);
+  const at = start + prologEnd(head, copy === "" ? head.length : 1024 - copy.length);
   const meta = new TextEncoder().encode(`${copy}${policy}`);
   const page = new Uint8Array(bytes.length + meta.length);
   page.set(bytes.subarray(0, at));

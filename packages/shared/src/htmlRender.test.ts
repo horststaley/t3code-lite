@@ -434,15 +434,22 @@ describe("withHtmlLocalContentPolicy", () => {
 
   it("puts a copied charset where it ends within the first 1024 bytes", () => {
     const declaration = "<meta charset=koi8-r>";
+    // The page's declaration ends at byte 1024; the copy can't follow the whole prolog.
     for (const prolog of [
-      `<!--${"x".repeat(995)}-->`,
-      `<!--${"x".repeat(960)}-->${" ".repeat(40)}`,
+      `<!--${"x".repeat(996)}-->`,
+      `<!--${"x".repeat(986)}-->${" ".repeat(10)}`,
     ]) {
       const result = text(withHtmlLocalContentPolicy(bytes(`${prolog}${declaration}`)));
       const copy = '<meta charset="koi8-r">';
+      expect(result.indexOf(copy)).toBeGreaterThanOrEqual(0);
       expect(result.indexOf(copy) + copy.length).toBeLessThanOrEqual(1024);
       expect(result.replace(copy, "").replace(meta, "")).toBe(`${prolog}${declaration}`);
     }
+    // A BOM settles the encoding, so nothing is copied.
+    const withBom = `\xef\xbb\xbf<p>${"x".repeat(900)}</p>${declaration}`;
+    expect(text(withHtmlLocalContentPolicy(bytes(withBom)))).toBe(
+      `\xef\xbb\xbf${meta}<p>${"x".repeat(900)}</p>${declaration}`,
+    );
     // A short prolog still goes ahead of the copy.
     const page = `<!-- c --><!doctype html><p>${"x".repeat(900)}</p>${declaration}`;
     expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(
