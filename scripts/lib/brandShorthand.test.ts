@@ -22,6 +22,8 @@ const UNCHECKED = new Set([
   // Code the server writes into Pi's extension folder; its comments are never shown.
   "packages/provider-pi/src/server/mcpExtensionSource.ts",
 ]);
+// Shipped as written, with no rename pass, so its text may not say "T3" for the app at all.
+const NOT_RENAMED = "apps/desktop/gnome-extension/";
 
 /** "T3" that stays after the build's rename, each a T3 Tools service or text code reads. */
 const KEPT = [
@@ -38,7 +40,7 @@ const KEPT = [
   "T3-Mode-Limit",
   "[!T3-INSIGHT-",
   "} = T3;",
-  // A CSS comment in the diff theme.
+  // A comment in the stylesheet the diff theme holds as a string; never shown.
   "T3 blue",
 ];
 // Each kept name whole, so new text such as "T3 Toolshed" isn't taken for "T3 Tools".
@@ -73,7 +75,8 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
 it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () => {
   const left = shippedStrings().flatMap(({ at, text }) => {
     // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
-    const renamed = rebrandText(text).replaceAll(/[ \t\r\n]+/g, " ");
+    const built = at.startsWith(NOT_RENAMED) ? text : rebrandText(text);
+    const renamed = built.replaceAll(/[ \t\r\n]+/g, " ");
     return /\bT3\b(?!\u00a0Code)/.test(renamed.replaceAll(KEPT_NAME, ""))
       ? [`${at}: ${renamed}`]
       : [];

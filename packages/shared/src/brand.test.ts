@@ -235,6 +235,10 @@ describe("rebrandCatalog", () => {
     expect(rebrandCatalog({ [key]: german }, { [key]: text })[key]).toBe(
       "V3-Studio-Threads mit T3 Connect oder T3-Chat erstellen, dann T3.workflow und den T3-Relay-Client starten.",
     );
+    const swedish = "Skapa T3-trådar via T3 Connects tjänst eller T3-Connections.";
+    expect(rebrandCatalog({ [key]: swedish }, { [key]: text })[key]).toBe(
+      "Skapa V3-Studio-trådar via T3 Connects tjänst eller T3-Connections.",
+    );
   });
 
   it("renames only listed phrases in a message that also keeps a T3, and lists it", () => {
