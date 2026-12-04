@@ -1617,6 +1617,61 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern:
       /\[WS_METHODS\.previewInstallBrowser\]: \(_input\) =>\s*previewBrowser\.install\.pipe\(/,
   },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the Install request sent only by the clients' download hooks",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    // Web's and mobile's `useInstallHeadlessBrowser` run the RPC; mobile's permission check reads it too.
+    pattern: /\bpreviewEnvironment\.installBrowser\b(?!\.permissionAtom)/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the download hooks used only by the three Download buttons' views",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    pattern: /(?<!function )\buseInstallHeadlessBrowser\(/g,
+    count: 3,
+    max: 3,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the web download hook's install called only by its two Download buttons",
+    in: /^apps\/web\/src\//,
+    // Settings → Browser and the server preview's "needs a browser" notice; no other call (the cap below).
+    pattern:
+      /onClick={\(\) => {\s*(?:if \(environmentId === null\) return;\s*)?void browserDownload\.install\(environmentId\)/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the web download hook's install called nowhere else",
+    in: /^apps\/web\/src\//,
+    pattern: /\bbrowserDownload\.install\(/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the mobile download hook's install called only by its Download button",
+    in: /^apps\/mobile\/src\//,
+    pattern: /onPress={\(\) => {\s*void install\(\)\.then\(/g,
+    count: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the mobile download hook's install called nowhere else",
+    in: /^apps\/mobile\/src\//,
+    pattern: /(?<![.\w])install\(\)/g,
+    count: 1,
+    max: 1,
+  },
   ...offByDefault(
     "C9",
     "browserLocationRequestsEnabled",

@@ -1722,6 +1722,18 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "presentation(url, { linkCustomization, skills, models, textStyle }, mayLoad)",
         "presentation(url, { linkCustomization, skills, models, textStyle }, () => true)",
       ],
+      [
+        "the web download hook's install called only by its two Download buttons",
+        "apps/web/src/components/settings/IntegrationsSettings.tsx",
+        "onClick={() => {\n              if (environmentId === null) return;\n              void browserDownload.install(environmentId)",
+        "onClick={() => {\n              if (environmentId === null) return;\n              void Promise.resolve(environmentId)",
+      ],
+      [
+        "the mobile download hook's install called only by its Download button",
+        "apps/mobile/src/features/browser/PreviewStreamWebView.tsx",
+        "onPress={() => {\n        void install().then(",
+        "onPress={() => {\n        void Promise.resolve().then(",
+      ],
     ] as const
   ).map(([what, file, from, to]) => ({ what, change: [edit(file, from, to)] })),
   ...(
@@ -1750,6 +1762,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "no other code reading an agent page's image request, which could leave out the page's URL",
         "apps/mobile/src/privacyProbe.ts",
         `const request = readHtmlRenderImageRequest(structuredClone(message));`,
+      ],
+      [
+        "the Install request sent only by the clients' download hooks",
+        "apps/web/src/privacyProbe.ts",
+        `void runtime.run(previewEnvironment.installBrowser({ environmentId, input: {} }));`,
+      ],
+      [
+        "the download hooks used only by the three Download buttons' views",
+        "apps/web/src/privacyProbe.ts",
+        `const autoDownload = useInstallHeadlessBrowser();`,
+      ],
+      [
+        "the web download hook's install called nowhere else",
+        "apps/web/src/privacyProbe.ts",
+        `useEffect(() => { if (visible && hostSetup?.need === "download") void browserDownload.install(environmentId); }, [visible]);`,
+      ],
+      [
+        "the mobile download hook's install called nowhere else",
+        "apps/mobile/src/privacyProbe.ts",
+        `useEffect(() => { void install(); }, []);`,
       ],
     ] as const
   ).map(([what, file, line]) => ({ what, change: [add(file, `${line}\n`)] })),
