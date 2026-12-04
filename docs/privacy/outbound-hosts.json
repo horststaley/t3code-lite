@@ -379,9 +379,6 @@
     "res.cloudinary.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
-    "run-t3.sh": {
-      "notContacted": "a script file name, not a host"
-    },
     "schemas.android.com": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
@@ -410,7 +407,7 @@
       "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
     },
     "staging.git.cafe": {
-      "notContacted": "a host the code compares a URL or remote against, never fetched"
+      "audit": ["C7"]
     },
     "static.deepsource.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"

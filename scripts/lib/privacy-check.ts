@@ -50,8 +50,10 @@ const NOT_SHIPPED = [
   /\/(test|tests|__tests__|__mocks__|testkit|testing|testUtils|fixtures|__fixtures__|Vendor)\//,
   /\.setup\.[cm]?[jt]s$/,
   /^packages\/[^/]+-testing\//,
-  /(^|\/)test-fixtures\.[jt]sx?$/,
-  /\.test-support\.[jt]sx?$/,
+  /(^|\/)test-fixtures\.[cm]?[jt]sx?$/,
+  /\.(test-support|testFixtures|fixtures?)\.[cm]?[jt]sx?$/,
+  /\/testFixtures\//,
+  /TestHarness\.[cm]?[jt]sx?$/,
   /(^|\/)(test\.c|[^/]*_tests?\.rs)$/,
   /^native\/libghostty-vt\//,
   /(^|\/)Cargo\.lock$/,
@@ -65,8 +67,9 @@ export function isShippedSource(path: string): boolean {
   return SHIPPED.some((re) => re.test(path)) && !NOT_SHIPPED.some((re) => re.test(path));
 }
 
+// An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one.
 const HOST_IN_URL =
-  /(?:\b(?:https?|wss?):|(?<=["'`(=]))\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
 // A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
 // listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
@@ -290,7 +293,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "an analytics or crash-reporting SDK in a native module or crate",
     in: NATIVE_MANIFEST,
     pattern:
-      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|["'](Sentry|PostHog|Mixpanel|Amplitude\w*|Bugsnag|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase\/(Analytics|Crashlytics|Performance))["'/]|^\s*(\[[\w.-]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude)[\w.-]*\]?\s*(=|$)/,
+      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|com\.segment:|["'](Sentry|Segment|Analytics|PostHog|Mixpanel|Amplitude\w*|Bugsnag|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase\/(Analytics|Crashlytics|Performance))["'/]|^\s*(\[[\w.-]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*\]?\s*(=|$)/,
     code: true,
   },
   {
@@ -435,7 +438,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "C2",
     what: "Clerk's managed auth shells loaded outside main.tsx's gate",
-    pattern: /["']\.{1,2}\/[^"']*clerk\/(Electron|Browser)ManagedAuthShell["']/,
+    // Any specifier naming a shell: relative, from its own folder, or through the `~/` alias.
+    pattern: /["'][^"']*\b(Electron|Browser)ManagedAuthShell(\.tsx?)?["']/,
     except: "apps/web/src/main.tsx",
     code: true,
   },
@@ -745,7 +749,12 @@ function directDependencies(tree: SourceTree): Set<string> {
       "optionalDependencies",
       "peerDependencies",
     ]) {
-      for (const name of Object.keys(manifest[field] ?? {})) names.add(name);
+      for (const [name, spec] of Object.entries<string>(manifest[field] ?? {})) {
+        names.add(name);
+        // An alias, `"name": "npm:real@1.0.0"`, depends on the real package.
+        const real = /^npm:((?:@[^/@\s]+\/)?[^@\s]+)/.exec(spec)?.[1];
+        if (real !== undefined) names.add(real);
+      }
     }
   }
   return names;

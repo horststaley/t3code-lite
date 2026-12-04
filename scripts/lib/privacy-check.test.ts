@@ -764,6 +764,13 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  ...[
+    `import BrowserShell from "~/components/clerk/BrowserManagedAuthShell";\n`,
+    `export { default as Shell } from "./ElectronManagedAuthShell";\n`,
+  ].map((text) => ({
+    what: "Clerk's managed auth shells loaded outside main.tsx's gate",
+    change: [add("apps/web/src/components/clerk/privacyProbe.ts", text)],
+  })),
   {
     what: "Clerk's managed auth shells loaded outside main.tsx's gate",
     change: [
@@ -823,6 +830,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       edit("apps/mobile/index.ts", "\n", `\nvoid fetch("https://ingest.t3.codes/batch/");\n`),
     ],
   },
+  {
+    what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
+    change: [
+      edit(
+        "scripts/package.json",
+        `"dependencies": {`,
+        `"dependencies": {\n    "safe-events": "npm:@statsig/js-client@3.31.0",`,
+      ),
+    ],
+  },
+  ...["'Segment'", "'Analytics'"].map((name) => ({
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    change: [
+      edit(
+        "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
+        "  s.dependency 'ExpoModulesCore'",
+        `  s.dependency 'ExpoModulesCore'\n  s.dependency ${name}, '~> 4.0'`,
+      ),
+    ],
+  })),
 ];
 
 const guardFor = (what: string, file?: string): Guard => {
@@ -1005,6 +1032,12 @@ describe("hostsIn", () => {
     ]);
   });
 
+  it("reads URLs of any scheme", () => {
+    assert.deepStrictEqual(hostsIn(`const target = "grpc://collector.newvendor.io:443";`), [
+      "collector.newvendor.io",
+    ]);
+  });
+
   it("reads protocol-relative URLs after a quote, parenthesis or equals sign", () => {
     assert.deepStrictEqual(
       hostsIn(
@@ -1031,6 +1064,17 @@ describe("isShippedSource", () => {
     assert.isFalse(isShippedSource("apps/server/src/testUtils/processProbe.ts"));
     assert.isFalse(isShippedSource("apps/server/src/provider/testUtils/providerRegistryMock.ts"));
     assert.isTrue(isShippedSource("scripts/npm-launcher/t3.mjs"));
+    assert.isFalse(
+      isShippedSource("apps/server/src/provider/testFixtures/codexCollabMockPeer.mjs"),
+    );
+    assert.isFalse(isShippedSource("apps/server/src/provider/ClaudeModelCatalog.testFixtures.ts"));
+    assert.isFalse(
+      isShippedSource("apps/server/src/textGeneration/OpenCode2TextGeneration.fixture.ts"),
+    );
+    assert.isFalse(
+      isShippedSource("packages/provider-opencode/src/server/probeResponses.fixture.ts"),
+    );
+    assert.isFalse(isShippedSource("packages/ssh/src/launcherTestHarness.ts"));
     assert.isFalse(isShippedSource("apps/server/src/bin.test.ts"));
     assert.isFalse(isShippedSource("apps/marketing/src/pages/index.astro"));
     assert.isFalse(isShippedSource("packages/provider-testing/src/index.ts"));
@@ -1141,6 +1185,8 @@ describe("syncReport", () => {
       write("scripts/lib/privacy-check.ts", "export const GUARDS = [];\n");
       write(INVENTORY_PATH, '{"hosts":{}}\n');
       write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
+      write("apps/server/src/c.ts", "const url = `${DEFAULT_RELAY_URL}/x`;\n");
+      write("apps/server/src/b.ts", "const {\n  OLD_BLOCK_URL,\n} = process.env;\n");
       write("package.json", '{"scripts":{"privacy:check":"node scripts/privacy-check.ts"}}\n');
       git(["init", "-q"]);
       git(["add", "-A"]);
@@ -1175,7 +1221,7 @@ describe("syncReport", () => {
       write('apps/server/src/caf\u00e9 "q".ts', 'void fetch("https://collector.newvendor.io/");\n');
       write(
         "scripts/install.sh",
-        'base="${T3CODE_MIRROR_URL:-https://github.com/x/releases/download}"\nwget -q "$1" -O "$2"\n',
+        'base="${T3CODE_MIRROR_URL:-https://github.com/x/releases/download}"\nwget -q "$1" -O "$2"\nreadonly url="$NEW_SHELL_URL"\n',
       );
       write(
         "scripts/install.ps1",
@@ -1190,6 +1236,13 @@ describe("syncReport", () => {
         'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
+      // A JS template's `${NAME}` on a removed line isn't an env read, so NAME read now is new.
+      NodeFS.rmSync(NodePath.join(dir, "apps/server/src/c.ts"));
+      write("apps/server/src/d.ts", "export const relay = process.env.DEFAULT_RELAY_URL;\n");
+      write(
+        "apps/server/src/b.ts",
+        "const {\n  OLD_BLOCK_URL,\n  NEW_BLOCK_URL,\n} = process.env;\n",
+      );
       write("package.json", '{"scripts":{"privacy:check":"true"}}\n');
       const paths = [
         "apps/server/src/a.ts",
@@ -1197,6 +1250,8 @@ describe("syncReport", () => {
         "apps/mobile/modules/x/android/build.gradle",
         "scripts/install.sh",
         "scripts/install.ps1",
+        "apps/server/src/d.ts",
+        "apps/server/src/b.ts",
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
         "package.json",
@@ -1235,8 +1290,12 @@ describe("syncReport", () => {
       assert.include(report, "**OPTIONAL_HOST** `apps/server/src/a.ts:15`");
       assert.include(report, "`apps/server/src/a.ts:16` await File.downloadFileAsync(");
       assert.include(report, "**T3CODE_MULTILINE_URL** `apps/server/src/a.ts:17`");
+      assert.include(report, "**DEFAULT_RELAY_URL** `apps/server/src/d.ts:1`");
       assert.include(report, "**T3CODE_MIRROR_URL** `scripts/install.sh:1`");
       assert.include(report, "`scripts/install.sh:2` wget -q");
+      assert.include(report, "**NEW_SHELL_URL** `scripts/install.sh:3`");
+      assert.include(report, "**NEW_BLOCK_URL** `apps/server/src/b.ts:3`");
+      assert.notInclude(report, "OLD_BLOCK_URL");
       assert.include(report, "**T3CODE_PS_MIRROR** `scripts/install.ps1:1`");
       assert.include(
         report,

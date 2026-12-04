@@ -39,32 +39,36 @@ function unquoteGitPath(quoted: string): string {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-/** The lines `git diff -U0` adds, with their line numbers in the new file. */
-export function addedLines(diff: string): Array<AddedLine> {
-  const added: Array<AddedLine> = [];
+/** The lines `git diff -U0` adds (`+`) or removes (`-`), with their line numbers in the new or old file. */
+function diffLines(diff: string, sign: "+" | "-"): Array<AddedLine> {
+  const lines: Array<AddedLine> = [];
+  const header = `${sign.repeat(3)} `;
   let path: string | undefined;
   let line = 0;
-  // A `+++` line is a file's header only before its first hunk: inside one, `+++ i;` is an added `++ i;`.
+  // A `+++`/`---` line is a file's header only before its first hunk: inside one, `+++ i;` is an added `++ i;`.
   let inHeader = false;
   for (const text of diff.split("\n")) {
     if (text.startsWith("diff --git ")) {
       inHeader = true;
       path = undefined;
-    } else if (inHeader && text.startsWith("+++ ")) {
+    } else if (inHeader && text.startsWith(header)) {
       // Git ends a name that has a space with a tab, and quotes one with special characters.
       const name = text.slice(4).replace(/\t$/, "");
       const unquoted = name.startsWith('"') ? unquoteGitPath(name) : name;
-      path = unquoted === "/dev/null" ? undefined : unquoted.replace(/^b\//, "");
+      path = unquoted === "/dev/null" ? undefined : unquoted.replace(/^[ab]\//, "");
     } else if (text.startsWith("@@")) {
       inHeader = false;
-      line = Number(/\+(\d+)/.exec(text)?.[1] ?? 0);
-    } else if (text.startsWith("+") && path !== undefined) {
-      added.push({ path, line, text: text.slice(1) });
+      line = Number((sign === "+" ? /\+(\d+)/ : /-(\d+)/).exec(text)?.[1] ?? 0);
+    } else if (!inHeader && text.startsWith(sign) && path !== undefined) {
+      lines.push({ path, line, text: text.slice(1) });
       line++;
     }
   }
-  return added;
+  return lines;
 }
+
+/** The lines `git diff -U0` adds, with their line numbers in the new file. */
+export const addedLines = (diff: string) => diffLines(diff, "+");
 
 const NETWORK_CALL =
   /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
@@ -72,20 +76,26 @@ const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
   /process\.env\??\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|import\.meta\.env\??\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\??\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\[["']([A-Z][A-Z0-9_]+)["']\]|\bConfig\.\w+\(([A-Z][A-Z0-9_]+)\)|\b\w+\(["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/g;
-// Shell's `${NAME:-default}` and PowerShell's `$env:NAME`, only in those scripts: in JS, `${NAME}` is a template.
-const SHELL_ENV_READ = /\$\{([A-Z][A-Z0-9_]+)(?::?[-=+?][^}]*)?\}|\$env:([A-Za-z_][A-Za-z0-9_]*)/g;
-const SHELL_SCRIPT = /\.(sh|bash|ps1|psm1)$/;
+// Shell's `${NAME:-default}` and `$NAME`, and PowerShell's `$env:NAME`, only in those scripts: in JS, `${NAME}`
+// is a template, and in PowerShell `$NAME` is an ordinary variable.
+const SH_ENV_READ = /\$\{([A-Z][A-Z0-9_]+)(?::?[-=+?][^}]*)?\}|(?<![\w$])\$([A-Z][A-Z0-9_]+)\b/g;
+const PS_ENV_READ = /\$env:([A-Za-z_][A-Za-z0-9_]*)/g;
 // `const { A, B: b, C = "x" } = process.env`, and the same from import.meta.env or an `env` object.
 const ENV_DESTRUCTURE =
   /\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|env|environment|\w*Env)\b/g;
+const ENV_DESTRUCTURE_END =
+  /^[^{]*\}\s*=\s*(?:process\.env|import\.meta\.env|env|environment|\w*Env)\b/;
 
-/** The environment variables `text` reads; `shell` adds shell's and PowerShell's forms. */
-function envNames(text: string, shell: boolean): Array<string> {
+/** The environment variables `text`, a line of `path`, reads. */
+function envNames(text: string, path: string): Array<string> {
+  const script = /\.(sh|bash)$/.test(path)
+    ? SH_ENV_READ
+    : /\.(ps1|psm1)$/.test(path)
+      ? PS_ENV_READ
+      : undefined;
   return [
     ...Array.from(text.matchAll(ENV_READ), (match) => match.slice(1).find(Boolean)!),
-    ...(shell
-      ? Array.from(text.matchAll(SHELL_ENV_READ), (match) => match.slice(1).find(Boolean)!)
-      : []),
+    ...(script ? Array.from(text.matchAll(script), (match) => match.slice(1).find(Boolean)!) : []),
     ...destructured(text).map(({ name }) => name),
   ];
 }
@@ -201,7 +211,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       "-i",
       "-o",
       "-E",
-      "(https?|wss?)://[a-z0-9.-]+|[\"'`(=]//[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]",
+      "[a-z][a-z0-9+.-]*://[a-z0-9.-]+|[\"'`(=]//[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]",
       base,
       "--",
     ]);
@@ -249,14 +259,11 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   );
 
   // A name on a removed line too was moved, not added.
+  const removedLines = diffLines(diff, "-");
   const seenEnv = new Set([
-    ...Array.from(diff.matchAll(/^-.*$/gm), (line) => line[0]).flatMap((text) =>
-      envNames(text, true),
-    ),
+    ...removedLines.flatMap((entry) => envNames(entry.text, entry.path)),
     // A destructuring that spans lines.
-    ...destructured(Array.from(diff.matchAll(/^-(.*)$/gm), (line) => line[1]).join("\n")).map(
-      ({ name }) => name,
-    ),
+    ...destructured(removedLines.map((entry) => entry.text).join("\n")).map(({ name }) => name),
   ]);
   const envItems: Array<string> = [];
   const addEnv = (name: string, entry: AddedLine) => {
@@ -265,7 +272,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     envItems.push(`- [ ] **${name}** \`${entry.path}:${entry.line}\``);
   };
   for (const entry of shippedAdded) {
-    for (const name of envNames(entry.text, SHELL_SCRIPT.test(entry.path))) addEnv(name, entry);
+    for (const name of envNames(entry.text, entry.path)) addEnv(name, entry);
   }
   // A destructuring that spans lines: read each run of consecutive added lines as one text.
   for (let start = 0; start < shippedAdded.length;) {
@@ -281,6 +288,16 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     for (const { name, index } of destructured(text))
       addEnv(name, run[text.slice(0, index).split("\n").length - 1]!);
     start = end;
+  }
+  // A member added to a destructuring that was already there: the lines after it close it from the environment.
+  for (const entry of shippedAdded) {
+    const member = /^\s*([A-Z][A-Z0-9_]+)\s*(?::\s*\w+)?\s*(?:=\s*[^,]*)?,?\s*$/.exec(
+      entry.text,
+    )?.[1];
+    if (member === undefined) continue;
+    const following = (tree.read(entry.path) ?? "").split("\n").slice(entry.line, entry.line + 50);
+    const close = following.find((line) => line.includes("}") || line.includes("{"));
+    if (close !== undefined && ENV_DESTRUCTURE_END.test(close)) addEnv(member, entry);
   }
   section(
     "New environment variables read",
