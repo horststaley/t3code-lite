@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import { KEPT_T3_NAME, rebrandText, SHORTHAND } from "@t3tools/shared/brand";
+import { KEPT_T3_NAME, KEPT_T3_STEM, rebrandText, SHORTHAND } from "@t3tools/shared/brand";
 import { mixedShorthandMessages, rebrandCatalog } from "@t3tools/shared/brandCatalog";
 import ts from "typescript-legacy";
 import { expect, it } from "vite-plus/test";
@@ -69,16 +69,32 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
   return strings;
 }
 
+/** Shipped text as it shows, if it still says "T3" other than for a kept name. */
+function shorthandLeft(at: string, text: string): string | undefined {
+  const asWritten = at.startsWith(NOT_RENAMED);
+  // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
+  const shown = (asWritten ? text : rebrandText(text)).replaceAll(/[ \t\r\n]+/g, " ");
+  const left = shown.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
+  // Upstream's full name stays with a no-break space; text with no rename pass credits it as written.
+  const upstreamName = asWritten ? /\bT3\b(?![\u00a0 ]Code\b)/ : /\bT3\b(?!\u00a0Code\b)/;
+  return upstreamName.test(left) ? shown : undefined;
+}
+
 it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () => {
   const left = shippedStrings().flatMap(({ at, text }) => {
-    // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
-    const built = at.startsWith(NOT_RENAMED) ? text : rebrandText(text);
-    const renamed = built.replaceAll(/[ \t\r\n]+/g, " ");
-    // Upstream's full name: the rename takes it, or text with no rename pass credits it.
-    const left = renamed.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
-    return /\bT3\b(?![\u00a0 ]Code\b)/.test(left) ? [`${at}: ${renamed}`] : [];
+    const shown = shorthandLeft(at, text);
+    return shown === undefined ? [] : [`${at}: ${shown}`];
   });
   expect(left).toEqual([]);
+});
+
+it("takes upstream's full name with a plain space only in text that ships as written", () => {
+  expect(shorthandLeft("apps/web/src/a.ts", "Learn about T3\nCode")).toBe("Learn about T3 Code");
+  expect(shorthandLeft("apps/web/src/a.ts", "Based on T3\u00a0Code")).toBeUndefined();
+  expect(shorthandLeft(`${NOT_RENAMED}metadata.json`, "A fork of T3 Code")).toBeUndefined();
+  expect(shorthandLeft(`${NOT_RENAMED}extension.js`, "Restart the T3 server")).toBe(
+    "Restart the T3 server",
+  );
 });
 
 const CATALOGS = ["web", "mobile", "desktop"].map((app) =>
@@ -128,7 +144,7 @@ it("keeps every kept T3 in the shipped translations", () => {
         const catalog = readCatalog(directory, file);
         const renamed = rebrandCatalog(catalog, english);
         const kept = (value: unknown) =>
-          stringsOf(value).flatMap((text) => text.match(KEPT_T3_NAME) ?? []);
+          stringsOf(value).flatMap((text) => text.match(KEPT_T3_STEM) ?? []);
         return Object.keys(catalog)
           .filter((key) => kept(renamed[key]).join() !== kept(catalog[key]).join())
           .map((key) => `${directory}/${file}: ${key}`);

@@ -2,7 +2,7 @@ import { hashContent } from "gt-i18n/internal";
 
 import {
   CLI_NAME,
-  KEPT_T3_NAME,
+  KEPT_T3_STEM,
   NOT_COMMAND,
   PRODUCT_NAME,
   rebrandText,
@@ -28,7 +28,7 @@ const renameShorthand = (text: string) =>
   text
     .replace(/(?<![\w-])T3-(?=\p{L})/gu, `${PRODUCT_COMPOUND}-`)
     .replace(/(?<![\w-])T3:s(?!\w)/g, `${PRODUCT_NAME}s`)
-    .replace(/(?<![\w-])T3(?![\w-]|:s)/g, PRODUCT_NAME);
+    .replace(/(?<![\w-])T3(?![\w-]|:s|\u00a0Code)/g, PRODUCT_NAME);
 
 /** How many times `pattern` (global) matches across a message's strings. */
 const countIn = (value: unknown, pattern: RegExp): number =>
@@ -42,19 +42,19 @@ const namesShorthand = (source: unknown) => countIn(source, SHORTHAND) > 0;
 // Once renamed, only T3 Tools' services, code and upstream's name kept on purpose say "T3".
 const keepsT3 = (renamedSource: unknown) => countIn(renamedSource, /\bT3\b/g) > 0;
 // A "T3" in a translation as written that `renameShorthand` would rename: not upstream's full name,
-// which is renamed first, inflected too ("T3 Codes").
-const TRANSLATED_T3 = /(?<![\w-])T3(?!\w|[ -]Code)/g;
+// which is renamed first, inflected too ("T3 Codes"), or kept with a no-break space.
+const TRANSLATED_T3 = /(?<![\w-])T3(?!\w|[ \u00a0-]Code)/g;
 
 /**
  * Whether a translation's every "T3" names the app: its English names the app by the shorthand
- * alone, the translation as written names no kept "T3", and it says "T3" no more often than its
+ * alone, the translation as written names no kept "T3" in any form, and it says "T3" no more often than its
  * English names the app. Any other is left as translated: which of its "T3"s is the app, or code
  * and T3 Tools' services, no rule can tell.
  */
 const translatesShorthand = (source: unknown, renamedSource: unknown, translation: unknown) =>
   namesShorthand(source) &&
   !keepsT3(renamedSource) &&
-  countIn(translation, KEPT_T3_NAME) === 0 &&
+  countIn(translation, KEPT_T3_STEM) === 0 &&
   countIn(translation, TRANSLATED_T3) <= countIn(source, SHORTHAND);
 
 /**

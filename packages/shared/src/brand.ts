@@ -77,11 +77,20 @@ export const KEPT_T3 = [
   "} = T3;",
 ];
 
+const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Any of `KEPT_T3`, each whole, so new text such as "T3 Toolshed" isn't taken for "T3 Tools". */
 export const KEPT_T3_NAME = new RegExp(
-  KEPT_T3.map(
-    (kept) => kept.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/\w$/.test(kept) ? "(?!\\w)" : ""),
-  ).join("|"),
+  KEPT_T3.map((kept) => escapeRegExp(kept) + (/\w$/.test(kept) ? "(?!\\w)" : "")).join("|"),
+  "g",
+);
+
+/**
+ * Any of `KEPT_T3` as a translation may write it: inflected ("T3 Connects") or joined
+ * ("T3-Connections"), and so also any longer word it starts.
+ */
+export const KEPT_T3_STEM = new RegExp(
+  KEPT_T3.map((kept) => escapeRegExp(kept).replace(/^T3 /, "T3[ -]")).join("|"),
   "g",
 );
 

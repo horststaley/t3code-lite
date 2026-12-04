@@ -250,6 +250,20 @@ describe("rebrandCatalog", () => {
     expect(rebrand("Create T3 threads on the T3 server", "T3-Threads mit T3.workflow")).toBe(
       "T3-Threads mit T3.workflow",
     );
+    // Nor in any form a translation writes it, even where the counts agree.
+    expect(
+      rebrand("Create T3 threads on the T3 server", "Skapa T3-trådar via T3 Connects tjänst"),
+    ).toBe("Skapa T3-trådar via T3 Connects tjänst");
+    expect(rebrand("Create T3 threads on the T3 server", "T3-Threads über T3-Connections")).toBe(
+      "T3-Threads über T3-Connections",
+    );
+    // Upstream's full name kept with a no-break space is neither counted nor renamed.
+    expect(rebrand("Create T3 threads", "Create T3 threads; based on T3\u00a0Code")).toBe(
+      "Create V3 Studio threads; based on T3\u00a0Code",
+    );
+    expect(rebrand("Create T3 threads", "T3-Threads, auf Basis von T3\u00a0Code")).toBe(
+      "V3-Studio-Threads, auf Basis von T3\u00a0Code",
+    );
     // Upstream's full name, renamed on its own, isn't counted.
     expect(rebrand("Open T3 Code in this T3 home", "Öppna T3 Codes T3-hem")).toBe(
       "Öppna V3 Studios V3-Studio-hem",
