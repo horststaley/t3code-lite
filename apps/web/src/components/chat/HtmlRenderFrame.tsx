@@ -85,6 +85,8 @@ export function HtmlRenderFrame(props: {
       description: gt`Reconnect to the environment and try again.`,
     });
   };
+  // The frame keeps its first URL, which may have expired by the time the user allows remote content.
+  const renewUrl = () => refresh().catch(() => null);
   // The server grants each served URL its remote content; until it does, the page waits for it.
   const remoteFrame = useHtmlRemoteContentUrl({
     environmentId: props.environmentId,
@@ -93,6 +95,7 @@ export function HtmlRenderFrame(props: {
     page: attachmentId,
     documentKey: attachmentId,
     onFailure: blockRemoteContent,
+    renew: renewUrl,
   });
   const remoteDialog = useHtmlRemoteContentUrl({
     environmentId: props.environmentId,
@@ -101,6 +104,7 @@ export function HtmlRenderFrame(props: {
     page: attachmentId,
     documentKey: attachmentId,
     onFailure: blockRemoteContent,
+    renew: renewUrl,
   });
   const shown = (url: string | null, granted: typeof remoteFrame) =>
     !remoteContent ? url : granted !== null && granted.for === url ? granted.src : null;
@@ -145,14 +149,7 @@ export function HtmlRenderFrame(props: {
                     aria-label={gt`Load remote content`}
                     size="icon-xs"
                     variant="glass"
-                    onClick={async () => {
-                      // The server grants remote content only for a URL it would still serve.
-                      if (loaded !== null && loaded.expiresAt - Date.now() <= MIN_URL_LIFE_MS) {
-                        const url = await refresh().catch(() => null);
-                        if (url === null) return blockRemoteContent();
-                        // Its real expiry is later; this only makes full screen refresh sooner.
-                        setLoaded({ src: url, expiresAt: Date.now() + MIN_URL_LIFE_MS });
-                      }
+                    onClick={() => {
                       remoteContentRenders.add(attachmentId);
                       setRemoteContent(true);
                     }}

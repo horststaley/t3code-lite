@@ -389,6 +389,7 @@ export function AttachmentFilePreview(props: {
       htmlRender={props.htmlRender === true}
       threadRef={props.threadRef}
       environmentId={props.file ? undefined : props.asset?.environmentId}
+      renewSrc={props.file ? undefined : () => refresh().catch(() => null)}
       onLoadRemoteContent={
         props.file && kind === "html" && !draftRemoteContent
           ? () => setRemoteDraft(props.file ?? null)

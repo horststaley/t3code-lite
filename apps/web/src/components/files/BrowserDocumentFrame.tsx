@@ -169,6 +169,8 @@ export function BrowserDocumentFrame(props: {
   readonly pdfActions?: ReactNode;
   /** The environment that served `src`, which grants its remote content. Without it, none loads. */
   readonly environmentId?: EnvironmentId | undefined;
+  /** A fresh URL for `src`, for when the one shown has expired before remote content is allowed. */
+  readonly renewSrc?: (() => Promise<string | null>) | undefined;
   /** For a page the caller serves itself, such as a draft: reloads it without the block. */
   readonly onLoadRemoteContent?: (() => void) | undefined;
 }) {
@@ -187,6 +189,7 @@ export function BrowserDocumentFrame(props: {
     wanted: wantsRemote,
     page: pageId,
     documentKey: props.documentKey ?? props.src,
+    renew: props.renewSrc,
     onFailure: () => {
       setRemotePageId(null);
       toastManager.add({

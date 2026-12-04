@@ -453,6 +453,7 @@ describe("ChatMarkdown favicon privacy", () => {
 });
 
 describe("ChatMarkdown remote images", () => {
+  // The gate remembers loaded images for the whole module, so each test uses its own URLs.
   it("holds a remote image back until the user loads it", async () => {
     setup();
     await using screen = await render(
@@ -474,7 +475,7 @@ describe("ChatMarkdown remote images", () => {
     await using screen = await render(
       <ChatMarkdown
         cwd="/tmp/project"
-        text="[![Chart](https://images.example.com/chart.png)](https://images.example.com/full.png)"
+        text="[![Chart](https://images.example.com/linked.png)](https://images.example.com/full.png)"
       />,
     );
     await userEvent.click(

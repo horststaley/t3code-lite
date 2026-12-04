@@ -618,6 +618,40 @@ describe("BrowserSession", () => {
     }).pipe(Effect.provide(layerLocationRequestsEnabled)),
   );
 
+  it.effect("refuses a location prompt answered after the setting was turned off", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+      const checkHandler = browserSession.setPermissionCheckHandler.mock.calls[0]?.[0];
+
+      showMessageBox.mockReset();
+      let answer: (response: number) => void = () => undefined;
+      showMessageBox.mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const granted = new Promise<boolean>((resolve) =>
+        requestHandler(null, "geolocation", resolve, {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        }),
+      );
+      yield* Effect.promise(() =>
+        vi.waitFor(() => assert.strictEqual(showMessageBox.mock.calls.length, 1)),
+      );
+      yield* browserSessions.setLocationRequestsEnabled(false);
+      answer(0);
+      assert.isFalse(yield* Effect.promise(() => granted));
+      assert.isFalse(checkHandler(null, "geolocation", "https://maps.test", {}) as boolean);
+    }).pipe(Effect.provide(layerLocationRequestsEnabled)),
+  );
+
   it.effect("asks once per origin and device before a page uses the camera", () =>
     Effect.gen(function* () {
       const browserSessions = yield* BrowserSession.BrowserSession;

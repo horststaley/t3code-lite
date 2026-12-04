@@ -777,8 +777,10 @@ ${{ url: truncateForPrompt(url) }}`),
                       ),
               },
               (answer) => {
-                if (answer !== undefined) decisions.set(origin, answer);
-                callback(answer === true);
+                // The setting may have been turned off while the prompt was open.
+                const allowed = permission !== "geolocation" || locationRequestsEnabled;
+                if (answer !== undefined && allowed) decisions.set(origin, answer);
+                callback(allowed && answer === true);
               },
             );
           };
