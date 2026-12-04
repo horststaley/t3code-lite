@@ -83,6 +83,9 @@ const PS_ENV_READ = /\$env:([A-Za-z_][A-Za-z0-9_]*)/g;
 // `const { A, B: b, C = "x" } = process.env`, and the same from import.meta.env or an `env` object.
 const ENV_DESTRUCTURE =
   /\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|env|environment|\w*Env)\b/g;
+// `Config.schema(\n  Kind,\n  "NAME",\n)` and `readFlag(\n  "T3CODE_NAME",\n)`, as the formatter wraps them.
+const WRAPPED_ENV_READ =
+  /\bConfig\.\w+\(\s*(?:(?:[^"'()]|\([^()]*\))*?,\s*)?["']([A-Z][A-Z0-9_]+)["']|\b\w+\(\s*\n\s*["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/g;
 const ENV_DESTRUCTURE_END =
   /^[^{]*\}\s*=\s*(?:process\.env|import\.meta\.env|env|environment|\w*Env)\b/;
 
@@ -276,7 +279,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   for (const entry of shippedAdded) {
     for (const name of envNames(entry.text, entry.path)) addEnv(name, entry);
   }
-  // A destructuring that spans lines: read each run of consecutive added lines as one text.
+  // A destructuring or a Config call the formatter wrapped: read each run of consecutive added lines as one text.
   for (let start = 0; start < shippedAdded.length;) {
     let end = start + 1;
     while (
@@ -287,7 +290,14 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       end++;
     const run = shippedAdded.slice(start, end);
     const text = run.map((entry) => entry.text).join("\n");
-    for (const { name, index } of destructured(text))
+    const reads = [
+      ...destructured(text),
+      ...Array.from(text.matchAll(WRAPPED_ENV_READ), (match) => {
+        const name = (match[1] ?? match[2])!;
+        return { name, index: match.index + match[0].lastIndexOf(name) };
+      }),
+    ];
+    for (const { name, index } of reads)
       addEnv(name, run[text.slice(0, index).split("\n").length - 1]!);
     start = end;
   }

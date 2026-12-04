@@ -102,7 +102,7 @@ const REVERSE_DNS = /^(com|org|net|io)\./;
 const BARE_ADDRESS = /["'`](\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?=["'`/])/g;
 // An IPv6 address in a URL's brackets, or quoted on its own (with or without brackets and a port).
 const IPV6_IN_URL =
-  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=][ \t]*))\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
 const BARE_IPV6 =
   /["'`]\[?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:\.\d{1,3}){0,3})\]?(?::\d+)?(?=["'`/])/gi;
 
@@ -369,7 +369,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "noPackage",
     audit: "T1",
     what: "an analytics or crash-reporting SDK",
-    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|logrocket.*|@datadog\/.+|dd-trace|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
+    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|@rollbar\/.+|sentry-expo|logrocket.*|@datadog\/.+|dd-trace|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
   },
   {
     kind: "absent",
@@ -377,7 +377,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "an analytics or crash-reporting SDK in a native module or crate",
     in: NATIVE_MANIFEST,
     pattern:
-      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|com\.segment:|["'](Sentry|Segment|Analytics|PostHog|Mixpanel[\w-]*|Amplitude[\w-]*|Bugsnag|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase\/(Analytics|Crashlytics|Performance|Core))["'/]|^\s*(\[[\w.-]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*\]?\s*(=|$)/,
+      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|com\.segment:|["'](Sentry[\w-]*|Segment|Analytics|PostHog|Mixpanel[\w-]*|Amplitude[\w-]*|Bugsnag[\w-]*|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase(?=["'])|Firebase\/(Analytics\w*|Crashlytics|Performance|Core))["'/]|^\s*(\[[\w.-]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*\]?\s*(=|$)/,
     code: true,
   },
   {
@@ -757,7 +757,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O6",
     what: "the GitHub star check",
     pattern:
-      /sourceControl\.star(red)?\b|GitHubStarPrompt|\/user\/starred|\baddStar\b|\bstarRepository\b/,
+      /sourceControl\.\w*[Ss]tar(red)?\b|GitHubStarPrompt|\/user\/starred|\baddStar\b|\bstarRepository\b|\bviewerHasStarred\b/,
   },
   {
     kind: "present",

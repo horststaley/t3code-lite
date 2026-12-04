@@ -160,6 +160,10 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "an analytics or crash-reporting SDK",
     change: [lockfileWith("'@sentry/browser@9.0.0'")],
   },
+  ...["'@rollbar/react@0.12.0'", "sentry-expo@7.2.0"].map((key) => ({
+    what: "an analytics or crash-reporting SDK",
+    change: [lockfileWith(key)],
+  })),
   {
     what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
     change: [
@@ -515,6 +519,13 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "the GitHub star check",
     change: [add("apps/web/src/privacyProbe.ts", `rpc("sourceControl.starred");`)],
   },
+  ...[
+    `rpc("sourceControl.hasStarred");`,
+    "const query = `query { repository(owner: $owner, name: $name) { viewerHasStarred } }`;",
+  ].map((code) => ({
+    what: "the GitHub star check",
+    change: [add("packages/source-control-github/src/server/privacyProbe.ts", `${code}\n`)],
+  })),
   {
     what: "Office previews' fonts loaded from the app, not cdn.jsdelivr.net",
     change: [
@@ -973,18 +984,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
-  ...["'Segment'", "'Analytics'", "'Firebase/Core'", "'Mixpanel-swift'", "'Amplitude-iOS'"].map(
-    (name) => ({
-      what: "an analytics or crash-reporting SDK in a native module or crate",
-      change: [
-        edit(
-          "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
-          "  s.dependency 'ExpoModulesCore'",
-          `  s.dependency 'ExpoModulesCore'\n  s.dependency ${name}, '~> 4.0'`,
-        ),
-      ],
-    }),
-  ),
+  ...[
+    "'Segment'",
+    "'Analytics'",
+    "'Firebase/Core'",
+    "'Mixpanel-swift'",
+    "'Amplitude-iOS'",
+    "'Firebase'",
+    "'SentrySwiftUI'",
+    "'BugsnagPerformance'",
+    "'Firebase/AnalyticsWithoutAdIdSupport'",
+  ].map((name) => ({
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    change: [
+      edit(
+        "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
+        "  s.dependency 'ExpoModulesCore'",
+        `  s.dependency 'ExpoModulesCore'\n  s.dependency ${name}, '~> 4.0'`,
+      ),
+    ],
+  })),
 ];
 
 const guardFor = (what: string, file?: string): Guard => {
@@ -1028,6 +1047,25 @@ describe("privacy guards", () => {
     const findings = checkGuards(treeWith(...testCase.change), [guard]);
     assert.isAbove(findings.length, 0);
     for (const finding of findings) assert.strictEqual(finding.audit, guard.audit);
+  });
+
+  it("allow Firebase pods without analytics", () => {
+    const guard = guardFor("an analytics or crash-reporting SDK in a native module or crate");
+    for (const pod of ["Firebase/CoreOnly", "Firebase/Messaging", "FirebaseMessaging"])
+      assert.deepStrictEqual(
+        checkGuards(
+          treeWith(
+            edit(
+              "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
+              "  s.dependency 'ExpoModulesCore'",
+              `  s.dependency 'ExpoModulesCore'\n  s.dependency '${pod}', '~> 11.0'`,
+            ),
+          ),
+          [guard],
+        ),
+        [],
+        pod,
+      );
   });
 
   it("skip comment lines where a guard says so", () => {
@@ -1209,6 +1247,12 @@ describe("hostsIn", () => {
     assert.deepStrictEqual(
       hostsIn(`connect({ host: "::ffff:8.8.8.8" }); const doh = "//[2606:4700:4700::64]/dns";`),
       ["::ffff:8.8.8.8", "2606:4700:4700::64"],
+    );
+    assert.deepStrictEqual(
+      hostsIn(
+        `<script src = //[2606:4700:4700::1111]/t.js></script> a { b: url( //[2620:fe::fe]/a) }`,
+      ),
+      ["2606:4700:4700::1111", "2620:fe::fe"],
     );
   });
 
@@ -1484,6 +1528,10 @@ describe("syncReport", () => {
           "const {",
           "  T3CODE_MULTILINE_URL,",
           "} = process.env;",
+          "const target = yield* Config.schema(",
+          '  Schema.Literals(["off", "local"]),',
+          '  "T3CODE_CRASH_UPLOAD_TARGET",',
+          ");",
           "",
         ].join("\n"),
       );
@@ -1566,6 +1614,7 @@ describe("syncReport", () => {
       assert.include(report, "**OPTIONAL_HOST** `apps/server/src/a.ts:15`");
       assert.include(report, "`apps/server/src/a.ts:16` await File.downloadFileAsync(");
       assert.include(report, "**T3CODE_MULTILINE_URL** `apps/server/src/a.ts:17`");
+      assert.include(report, "**T3CODE_CRASH_UPLOAD_TARGET** `apps/server/src/a.ts:22`");
       assert.include(report, "**DEFAULT_RELAY_URL** `apps/server/src/d.ts:1`");
       assert.include(report, "**T3CODE_MIRROR_URL** `scripts/install.sh:1`");
       assert.include(report, "`scripts/install.sh:2` wget -q");
