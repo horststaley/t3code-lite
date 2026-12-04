@@ -3372,6 +3372,12 @@
   "643c9b87c32198a6": "Agent ma kontrolę",
   "d7e20b83b8345d80": "Inny widz ma kontrolę",
   "19dd7c79d1e9f4bd": "Obserwowanie",
+  "318ccab65e1c6e9a": "Przeglądarka tego serwera nie jest zainstalowana. To headless shell Chrome for Testing, pobierany z storage.googleapis.com Google, który T3 pobiera tylko na twoją prośbę.",
+  "40dbe04618948273": [
+    "Przeglądarka tego serwera nie jest zainstalowana. To headless shell Chrome for Testing, plik ",
+    ["megabytes"],
+    " MB z storage.googleapis.com Google, który T3 pobiera tylko na twoją prośbę."
+  ],
   "92e9afbfdc86045e": "Host tego serwera blokuje sandbox, w którym działa jego przeglądarka. Uruchom to raz na hoście, a potem spróbuj ponownie:",
   "edb75d060a9d1e01": "Hostowi tego serwera brakuje bibliotek, których potrzebuje jego przeglądarka. Uruchom to raz na hoście, a potem spróbuj ponownie:",
   "ced6b5dc74e91b82": "Relay zwrócił status innego środowiska.",
@@ -7628,6 +7634,7 @@
   "6622ca7bd0bfb109": "Odrzuć",
   "59cdc22ed3bd6bde": "Zaakceptuj",
   "7ecf17b186073619": "Przejmij sterowanie, aby odpowiedzieć.",
+  "81a09a1df2b07845": "Rozpocznij pobieranie w Ustawienia → Przeglądarka w aplikacji webowej lub desktopowej, a potem spróbuj ponownie.",
   "3e4009e52983e6cb": ["Skopiuj ", ["command"]],
   "79be67c8885af022": "Połącz ponownie",
   "9d90749256c2e447": ["Otwórz przeglądarkę, ", ["title"]],

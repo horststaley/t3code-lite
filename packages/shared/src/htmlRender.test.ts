@@ -7,6 +7,8 @@ import {
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
   htmlRenderTheme,
+  htmlRemoteContentUrl,
+  withHtmlLocalContentPolicy,
 } from "./htmlRender.ts";
 import { T3_CODE_DARK_THEME_COLORS } from "./themePalettes.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
@@ -230,6 +232,29 @@ describe("readHtmlRenderImageRequest", () => {
     expect(request({ index: 0 })).toEqual({ images: [b], index: 0 });
     expect(request({ index: -1 })).toEqual({ images: [b], index: 0 });
   });
+
+  it("shows only images the page's policy let it load", () => {
+    const page = "https://host:3773/api/assets/p.s/page.html#theme=dark";
+    const own = { src: "https://host:3773/api/assets/q.t/a.png", name: "Own" };
+    const inline = { src: "data:image/png;base64,AA", name: "Inline" };
+    const remote = { src: "https://cdn.example.com/b.png", name: "Remote" };
+    const open = (clicked: object, pageSrc: string) =>
+      readHtmlRenderImageRequest(
+        {
+          jsonrpc: "2.0",
+          method: "t3/notifications/open-image",
+          params: { ...clicked, images: [own, remote, inline], index: 0 },
+        },
+        pageSrc,
+      );
+    expect(open(remote, page)).toBeUndefined();
+    expect(open(own, page)).toEqual({ images: [own, inline], index: 0 });
+    expect(open(inline, "blob:https://app.example/1")).toEqual({ images: [inline], index: 0 });
+    expect(open(own, htmlRemoteContentUrl(page, "k"))).toEqual({
+      images: [own, remote, inline],
+      index: 0,
+    });
+  });
 });
 
 describe("htmlRenderFromToolItem", () => {
@@ -278,5 +303,211 @@ describe("htmlRenderTheme", () => {
     for (const name of ["--chart-1", "--accent"]) {
       expect(contrastRatio(variables[name]!, variables["--background"]!)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("withHtmlLocalContentPolicy", () => {
+  const meta =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'\">";
+
+  const bytes = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+  const text = (page: Uint8Array) => String.fromCharCode(...page);
+
+  it("puts the policy after the doctype, so the page keeps standards mode", () => {
+    expect(
+      text(withHtmlLocalContentPolicy(bytes("<!DOCTYPE html><html><body>Hi</body></html>"))),
+    ).toBe(`<!DOCTYPE html>${meta}<html><body>Hi</body></html>`);
+  });
+
+  it("puts the policy first in a page without a doctype", () => {
+    expect(text(withHtmlLocalContentPolicy(bytes("<p>Hi</p>")))).toBe(`${meta}<p>Hi</p>`);
+  });
+
+  it("keeps the page's own bytes, so its declared encoding still applies", () => {
+    // An early declaration stays in the first 1024 bytes, so nothing is copied: Chromium finds it
+    // with its tokenizer, which a copy from the spec's simpler prescan could disagree with.
+    for (const page of [
+      '<meta charset="windows-1252"><p>caf\xe9</p>',
+      '<script>var s="<meta charset=koi8-r>"</script><meta charset="windows-1251"><p>\xe0</p>',
+    ]) {
+      expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(`${meta}${page}`);
+    }
+    expect(text(withHtmlLocalContentPolicy(bytes(`\xef\xbb\xbf<!doctype html><p>Hi</p>`)))).toBe(
+      `\xef\xbb\xbf<!doctype html>${meta}<p>Hi</p>`,
+    );
+  });
+
+  it("keeps a late encoding declaration within the first 1024 bytes", () => {
+    const filler = "x".repeat(900);
+    const page = `<!doctype html><title>${filler}</title><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">`;
+    const result = text(withHtmlLocalContentPolicy(bytes(page)));
+    expect(result.startsWith(`<!doctype html><meta charset="shift_jis">${meta}<title>`)).toBe(true);
+    expect(
+      text(withHtmlLocalContentPolicy(bytes('<!-- <meta charset="koi8-r"> --><p>Hi</p>'))),
+    ).toBe(`<!-- <meta charset="koi8-r"> -->${meta}<p>Hi</p>`);
+  });
+
+  // The charset copied ahead of the policy when the page declares it near the end of its first
+  // 1024 bytes, which the filler before it arranges.
+  const copied = (page: string) =>
+    /^(<meta charset="[^"]*">)?/.exec(
+      text(withHtmlLocalContentPolicy(bytes(`<p>${"x".repeat(880)}</p>${page}`))),
+    )?.[1];
+
+  it("copies only a charset the browser would use", () => {
+    const description = '<meta name="description" content="Set charset=koi8-r in Apache">';
+    expect(copied(`${description}<meta charset="utf-8">`)).toBe('<meta charset="utf-8">');
+    expect(copied("<meta content='text/html; charset=koi8-r' http-equiv=Content-Type>")).toBe(
+      '<meta charset="koi8-r">',
+    );
+  });
+
+  it("reads the declaration the browser would use", () => {
+    // A "<meta" inside another tag's attribute value isn't a tag.
+    expect(copied('<p title="<meta charset=koi8-r>">x</p><meta charset="shift_jis">')).toBe(
+      '<meta charset="shift_jis">',
+    );
+    // `<!-->` ends at once, so the declaration after it counts.
+    expect(
+      copied('<!--><meta charset="windows-1251"><title>x</title><!-- n --><meta charset="utf-8">'),
+    ).toBe('<meta charset="windows-1251">');
+    // An unknown label is skipped, and a label is copied as its encoding's name.
+    expect(copied('<meta charset="bogus"><meta charset="latin1">')).toBe(
+      '<meta charset="windows-1252">',
+    );
+    expect(copied('<meta data-charset="shift_jis"><p>Hi</p>')).toBeUndefined();
+    // A failed charset label skips the whole <meta>, content included.
+    expect(
+      copied(
+        '<meta charset="bogus" content="text/html; charset=shift_jis" http-equiv="content-type"><meta charset="windows-1252">',
+      ),
+    ).toBe('<meta charset="windows-1252">');
+    // A tag the bytes end inside of ends the prescan with nothing.
+    expect(copied('<p>caf\xe9</p><meta charset="shift_jis" data-x="unterminated')).toBeUndefined();
+    // A label for the replacement encoding stops the prescan, which then shows nothing.
+    expect(copied('<meta charset="ISO-2022-KR"><meta charset="utf-8"><script>x()</script>')).toBe(
+      '<meta charset="replacement">',
+    );
+
+    expect(copied('<meta charset="utf-16le">')).toBe('<meta charset="utf-8">');
+    // Only HTML whitespace is trimmed from a label, so this one is unknown and skipped.
+    expect(copied('<meta charset="iso-2022-kr\xa0"><meta charset="windows-1251">')).toBe(
+      '<meta charset="windows-1251">',
+    );
+  });
+
+  it("keeps a leading XML declaration at byte 0, where the browser reads its encoding", () => {
+    for (const declaration of [
+      `<?xml version="1.0" encoding='Shift_JIS'?>`,
+      '<?xml version="1.0"\x00 encoding="shift_jis"?>',
+      '<?xml version="1.0" encoding="x-user-defined"?>\n<!-- c -->',
+    ]) {
+      expect(text(withHtmlLocalContentPolicy(bytes(`${declaration}<p>Hi</p>`)))).toBe(
+        `${declaration}${meta}<p>Hi</p>`,
+      );
+    }
+  });
+
+  it("keeps comments and an XML declaration ahead of the doctype", () => {
+    expect(text(withHtmlLocalContentPolicy(bytes("<!-- c --><!doctype html><p>Hi</p>")))).toBe(
+      `<!-- c --><!doctype html>${meta}<p>Hi</p>`,
+    );
+    expect(
+      text(withHtmlLocalContentPolicy(bytes('<?xml version="1.0"?>\n<!DOCTYPE html><p>Hi</p>'))),
+    ).toBe(`<?xml version="1.0"?>\n<!DOCTYPE html>${meta}<p>Hi</p>`);
+    for (const comment of [bytes("<!-- caf\xe9 -->"), new TextEncoder().encode("<!-- café -->")]) {
+      const page = new Uint8Array([...comment, ...bytes("<!doctype html><p>Hi</p>")]);
+      expect(text(withHtmlLocalContentPolicy(page))).toBe(
+        `${text(comment)}<!doctype html>${meta}<p>Hi</p>`,
+      );
+    }
+    // Comments end where the browser's tokenizer ends them, ">" inside one included.
+    for (const comment of ["<!-- 1 > 0 -->", "<!-- a --!>", "<!-->", "<!--->", "<!---->"]) {
+      expect(text(withHtmlLocalContentPolicy(bytes(`${comment}<!doctype html>-->`)))).toBe(
+        `${comment}<!doctype html>${meta}-->`,
+      );
+    }
+    expect(text(withHtmlLocalContentPolicy(bytes("<!-- <!doctype html> --><p>Hi</p>")))).toBe(
+      `<!-- <!doctype html> -->${meta}<p>Hi</p>`,
+    );
+  });
+
+  it("puts a copied charset where it ends within the first 1024 bytes", () => {
+    const declaration = "<meta charset=koi8-r>";
+    // The page's declaration ends at byte 1024; the copy can't follow the whole prolog.
+    for (const prolog of [
+      `<!--${"x".repeat(996)}-->`,
+      `<!--${"x".repeat(986)}-->${" ".repeat(10)}`,
+    ]) {
+      const result = text(withHtmlLocalContentPolicy(bytes(`${prolog}${declaration}`)));
+      const copy = '<meta charset="koi8-r">';
+      expect(result.indexOf(copy)).toBeGreaterThanOrEqual(0);
+      expect(result.indexOf(copy) + copy.length).toBeLessThanOrEqual(1024);
+      expect(result.replace(copy, "").replace(meta, "")).toBe(`${prolog}${declaration}`);
+    }
+    // A BOM settles the encoding, so nothing is copied.
+    const withBom = `\xef\xbb\xbf<p>${"x".repeat(900)}</p>${declaration}`;
+    expect(text(withHtmlLocalContentPolicy(bytes(withBom)))).toBe(
+      `\xef\xbb\xbf${meta}<p>${"x".repeat(900)}</p>${declaration}`,
+    );
+    // A short prolog still goes ahead of the copy.
+    const page = `<!-- c --><!doctype html><p>${"x".repeat(900)}</p>${declaration}`;
+    expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(
+      `<!-- c --><!doctype html><meta charset="koi8-r">${meta}<p>${"x".repeat(900)}</p>${declaration}`,
+    );
+  });
+
+  it("keeps a doctype with non-ASCII or control bytes ahead of the policy", () => {
+    for (const doctype of ['<!doctype html system "caf\xe9">', '<!doctype html "a\x00b">']) {
+      expect(text(withHtmlLocalContentPolicy(bytes(`${doctype}<p>Hi</p>`)))).toBe(
+        `${doctype}${meta}<p>Hi</p>`,
+      );
+    }
+    const utf8 = new TextEncoder().encode('<!doctype html system "café"><p>Hi</p>');
+    expect(new TextDecoder().decode(withHtmlLocalContentPolicy(utf8))).toBe(
+      `<!doctype html system "café">${meta}<p>Hi</p>`,
+    );
+  });
+
+  it("puts the policy first when the doctype could change how it decodes", () => {
+    const page =
+      '<!doctype html \x1b$B>\x1b(B<meta charset="iso-2022-jp"><img src="https://t/p.png">';
+    const result = withHtmlLocalContentPolicy(bytes(page));
+    expect(text(result).startsWith(`${meta}<!doctype`)).toBe(true);
+    expect(new TextDecoder("iso-2022-jp").decode(result)).toContain(meta);
+    const comment = '<!-- \x1b$B --><meta charset="iso-2022-jp"><p>Hi</p>';
+    expect(text(withHtmlLocalContentPolicy(bytes(comment)))).toBe(`${meta}${comment}`);
+  });
+
+  it("re-encodes a UTF-16 XML page that has no BOM", () => {
+    const declaration = '<?xml version="1.0" encoding="UTF-16"?>';
+    const page = `${declaration}<p>é</p>`;
+    const le = new Uint8Array([...page].flatMap((c) => [c.charCodeAt(0), 0]));
+    const be = new Uint8Array([...page].flatMap((c) => [0, c.charCodeAt(0)]));
+    for (const utf16 of [le, be]) {
+      const result = withHtmlLocalContentPolicy(utf16);
+      expect([...result.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      // The BOM decides the encoding, so no charset is copied.
+      expect(new TextDecoder().decode(result)).toBe(`${declaration}${meta}<p>é</p>`);
+    }
+  });
+
+  it("re-encodes a UTF-16 page as UTF-8 with a BOM", () => {
+    const utf16 = new Uint8Array([
+      0xff,
+      0xfe,
+      ...[..."<p>é</p>"].flatMap((c) => [c.charCodeAt(0), 0]),
+    ]);
+    expect(new TextDecoder().decode(withHtmlLocalContentPolicy(utf16))).toBe(`${meta}<p>é</p>`);
+    expect([...withHtmlLocalContentPolicy(utf16).subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+});
+
+describe("htmlRemoteContentUrl", () => {
+  it("adds the parameter before any fragment", () => {
+    expect(htmlRemoteContentUrl("https://h/a/b.html", "1")).toBe("https://h/a/b.html?remote=1");
+    expect(htmlRemoteContentUrl("https://h/a?x=1#top", "k-_")).toBe(
+      "https://h/a?x=1&remote=k-_#top",
+    );
   });
 });

@@ -3,6 +3,7 @@ import {
   type HtmlRenderReference,
   HTML_RENDER_COLUMN_WIDTH,
   HTML_RENDER_CONTAIN_SCROLL_FRAGMENT,
+  htmlRemoteContentUrl,
   htmlRenderFrameHeight,
   htmlRenderResult,
   htmlRenderThemeFragment,
@@ -12,6 +13,7 @@ import {
 } from "@t3tools/shared/htmlRender";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { LoadRemoteContentButton } from "~/components/files/LoadRemoteContentButton";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { observeResize } from "~/lib/observeResize";
 
@@ -34,6 +36,7 @@ export function GuestHtmlRender({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
   const [contentHeight, setContentHeight] = useState<number>();
+  const [remoteContent, setRemoteContent] = useState(false);
   // The theme rides in the fragment for the first paint; later changes are posted. The page sits
   // inline among the shared messages, so its scrollIntoView calls are contained.
   const [src] = useState(
@@ -82,17 +85,24 @@ export function GuestHtmlRender({
   return (
     <div
       ref={boxRef}
+      className="relative"
       style={{
         height: htmlRenderFrameHeight(reference, width, contentHeight),
       }}
     >
       <iframe
         ref={frameRef}
-        src={src}
+        src={remoteContent ? htmlRemoteContentUrl(src, "1") : src}
         title={reference.title}
         sandbox="allow-scripts allow-forms allow-popups allow-downloads"
         className="block size-full rounded-lg border border-border"
       />
+      {remoteContent ? null : (
+        <LoadRemoteContentButton
+          className="absolute end-2 bottom-2"
+          onClick={() => setRemoteContent(true)}
+        />
+      )}
     </div>
   );
 }

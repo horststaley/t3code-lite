@@ -6,13 +6,14 @@ import {
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
 import { T, useGT, Var } from "gt-react";
-import { Maximize2Icon } from "lucide-react";
+import { GlobeIcon, Maximize2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
+import { useHtmlRemoteContentUrl } from "../files/useHtmlRemoteContentUrl";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { HtmlRenderDialog } from "./HtmlRenderDialog";
@@ -24,6 +25,8 @@ const MAX_MEASURED_CONTENT_HEIGHTS = 200;
 
 // The height each render's page last reported, so a remounted frame opens at it before its page loads.
 const measuredContentHeights = new Map<string, number>();
+// Renders whose remote content the user allowed, so a remounted frame keeps that choice.
+const remoteContentRenders = new Set<string>();
 
 function rememberContentHeight(attachmentId: string, height: number) {
   measuredContentHeights.delete(attachmentId);
@@ -72,6 +75,41 @@ export function HtmlRenderFrame(props: {
   const failed = loaded === null && assetUrl._tag === "Failure";
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
+  const [remoteContent, setRemoteContent] = useState(() => remoteContentRenders.has(attachmentId));
+  const blockRemoteContent = () => {
+    remoteContentRenders.delete(attachmentId);
+    setRemoteContent(false);
+    toastManager.add({
+      type: "error",
+      title: gt`Could not load remote content`,
+      description: gt`Reconnect to the environment and try again.`,
+    });
+  };
+  // The frame keeps its first URL, which may have expired by the time the user allows remote content.
+  const renewUrl = () => refresh().catch(() => null);
+  // The server grants each served URL its remote content; until it does, the page waits for it.
+  const remoteFrame = useHtmlRemoteContentUrl({
+    environmentId: props.environmentId,
+    url: src,
+    wanted: remoteContent,
+    page: attachmentId,
+    documentKey: attachmentId,
+    onFailure: blockRemoteContent,
+    renew: renewUrl,
+  });
+  const remoteDialog = useHtmlRemoteContentUrl({
+    environmentId: props.environmentId,
+    url: expandedSrc,
+    wanted: remoteContent && expandedSrc !== null,
+    page: attachmentId,
+    documentKey: attachmentId,
+    onFailure: blockRemoteContent,
+    renew: renewUrl,
+  });
+  const shown = (url: string | null, granted: typeof remoteFrame) =>
+    !remoteContent ? url : granted !== null && granted.for === url ? granted.src : null;
+  const frameSrc = shown(src, remoteFrame);
+  const dialogSrc = shown(expandedSrc, remoteDialog);
   const { onFullscreenChange } = props;
   // Tied to the viewer's lifetime: unmounting while expanded must still release
   // the timeline's follow pin, which a close handler alone never reaches.
@@ -87,19 +125,42 @@ export function HtmlRenderFrame(props: {
     <div ref={observeBox} className="group/html-render relative" style={{ height }}>
       {src !== null ? (
         <>
-          <HtmlRenderDocument
-            src={src}
-            title={title}
-            threadRef={props.threadRef}
-            className="block size-full"
-            containScroll
-            onContentHeight={(height) => {
-              rememberContentHeight(attachmentId, height);
-              setContentHeight(height);
-            }}
-            onFullscreenChange={onFullscreenChange}
-          />
+          {frameSrc !== null ? (
+            <HtmlRenderDocument
+              // The document keeps its first URL, so allowing remote content needs a new one.
+              key={remoteContent ? "remote" : "blocked"}
+              src={frameSrc}
+              title={title}
+              threadRef={props.threadRef}
+              className="block size-full"
+              containScroll
+              onContentHeight={(height) => {
+                rememberContentHeight(attachmentId, height);
+                setContentHeight(height);
+              }}
+              onFullscreenChange={onFullscreenChange}
+            />
+          ) : null}
           <div className="absolute end-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100">
+            {remoteContent ? null : (
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    aria-label={gt`Load remote content`}
+                    size="icon-xs"
+                    variant="glass"
+                    onClick={() => {
+                      remoteContentRenders.add(attachmentId);
+                      setRemoteContent(true);
+                    }}
+                  />
+                }
+                label={gt`Load remote content. The sites that serve it see your IP address.`}
+                side="left"
+              >
+                <GlobeIcon className="size-3.5" />
+              </SharedTooltipTrigger>
+            )}
             <SharedTooltipTrigger
               render={
                 <Button
@@ -131,9 +192,9 @@ export function HtmlRenderFrame(props: {
               <Maximize2Icon className="size-3.5" />
             </SharedTooltipTrigger>
           </div>
-          {expandedSrc !== null ? (
+          {dialogSrc !== null ? (
             <HtmlRenderDialog
-              src={expandedSrc}
+              src={dialogSrc}
               htmlRender={props.htmlRender}
               threadRef={props.threadRef}
               onClose={() => setExpandedSrc(null)}

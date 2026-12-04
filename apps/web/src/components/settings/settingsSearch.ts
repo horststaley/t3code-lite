@@ -842,6 +842,18 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
+    id: "remote-images-auto-load",
+    title: msg("Load remote images automatically"),
+    to: "/settings/chat",
+    searchTerms: [msg("markdown images favicons logos privacy tracking pixel external sites load")],
+  },
+  {
+    id: "remote-image-allowed-hosts",
+    title: msg("Sites you always load images from"),
+    to: "/settings/chat",
+    searchTerms: [msg("markdown images allowed sites always load privacy")],
+  },
+  {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
     to: "/settings/chat",
@@ -1148,6 +1160,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/scheduled-tasks",
   },
   {
+    id: "agent-html-remote-content",
+    title: msg("Agent HTML may load remote content"),
+    to: "/settings/browser",
+    scope: "environment-defaults",
+    searchTerms: [msg("html render preview cdn scripts styles fonts images block privacy inline")],
+  },
+  {
+    id: "headless-browser-download",
+    title: msg("Download the headless browser when needed"),
+    to: "/settings/browser",
+    scope: "environment-defaults",
+    searchTerms: [msg("chrome for testing headless shell install download google storage render")],
+  },
+  {
     id: "agent-browser-access",
     title: msg("Agent browser access"),
     to: "/settings/browser",
@@ -1257,6 +1283,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Auto-show floating preview"),
     to: "/settings/browser",
     searchTerms: [msg("agent opens browser device simulator pop into view hide")],
+  },
+  {
+    id: "browser-location-requests",
+    title: msg("Let preview sites ask for your location"),
+    to: "/settings/browser",
+    searchTerms: [msg("geolocation where am i site permission privacy google")],
   },
   {
     id: "automatic-pull",

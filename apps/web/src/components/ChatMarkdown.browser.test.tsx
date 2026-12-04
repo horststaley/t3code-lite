@@ -452,6 +452,62 @@ describe("ChatMarkdown favicon privacy", () => {
   });
 });
 
+describe("ChatMarkdown remote images", () => {
+  // The gate remembers loaded images for the whole module, so each test uses its own URLs.
+  it("holds a remote image back until the user loads it", async () => {
+    setup();
+    await using screen = await render(
+      <ChatMarkdown cwd="/tmp/project" text="![Chart](https://images.example.com/chart.png)" />,
+    );
+    expect(screen.container.querySelector("img")).toBeNull();
+    expect(screen.container.textContent).toContain("Chart from images.example.com");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load image from images.example.com" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).not.toContain("Always load from this site"),
+    );
+  });
+
+  it("loads a linked image without following its link", async () => {
+    setup();
+    await using screen = await render(
+      <ChatMarkdown
+        cwd="/tmp/project"
+        text="[![Chart](https://images.example.com/linked.png)](https://images.example.com/full.png)"
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load image from images.example.com" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).not.toContain("Chart from images.example.com"),
+    );
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("holds back a different image that replaces a loaded one", async () => {
+    setup();
+    const markdown = (name: string) => (
+      <ChatMarkdown cwd="/tmp/project" text={`![Chart](https://images.example.com/${name}.png)`} />
+    );
+    await using screen = await render(markdown("first"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load image from images.example.com" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).not.toContain("Chart from images.example.com"),
+    );
+
+    await screen.rerender(markdown("second"));
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).toContain("Chart from images.example.com"),
+    );
+    expect(screen.container.querySelector("img")).toBeNull();
+  });
+});
+
 describe("ChatMarkdown external link labels", () => {
   it("keeps a leading emoji whole", async () => {
     setup();

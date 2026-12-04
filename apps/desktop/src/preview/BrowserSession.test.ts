@@ -7,6 +7,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
 import * as NodeEvents from "node:events";
 import { beforeEach, vi } from "vite-plus/test";
 
@@ -76,6 +78,7 @@ vi.mock("electron", () => ({
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as BrowserSession from "./BrowserSession.ts";
 
 const { showMessageBox, showErrorBox } = vi.hoisted(() => ({
@@ -97,9 +100,39 @@ const layerDialog = Layer.succeed(ElectronDialog.ElectronDialog, {
     })),
   showErrorBox: (title, content) => Effect.sync(() => showErrorBox(title, content)),
 });
-const layer = BrowserSession.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, layerDialog, ElectronApp.layer),
+const layerWithClientSettings = (
+  clientSettings: Layer.Layer<DesktopClientSettings.DesktopClientSettings>,
+) =>
+  BrowserSession.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        layerDialog,
+        ElectronApp.layer,
+        clientSettings,
+      ),
+    ),
+  );
+const layer = layerWithClientSettings(DesktopClientSettings.layerTest());
+const layerLocationRequestsEnabled = layerWithClientSettings(
+  DesktopClientSettings.layerTest(
+    Option.some({ ...DEFAULT_CLIENT_SETTINGS, browserLocationRequestsEnabled: true }),
+  ),
+);
+// Reads report location on, but each waits for `settingsReadGate`, so a test can hold one back.
+let settingsReadGate: Promise<void> = Promise.resolve();
+const layerSlowLocationRead = layerWithClientSettings(
+  Layer.succeed(
+    DesktopClientSettings.DesktopClientSettings,
+    DesktopClientSettings.DesktopClientSettings.of({
+      get: Effect.promise(() => settingsReadGate).pipe(
+        Effect.as(
+          Option.some({ ...DEFAULT_CLIENT_SETTINGS, browserLocationRequestsEnabled: true }),
+        ),
+      ),
+      set: () => Effect.void,
+    }),
   ),
 );
 
@@ -110,6 +143,7 @@ const layerDarwin = BrowserSession.layer.pipe(
       NodeCrypto.layer,
       layerDialog,
       ElectronApp.layer,
+      DesktopClientSettings.layerTest(),
       Layer.succeed(HostProcess.Platform, "darwin"),
     ),
   ),
@@ -259,6 +293,7 @@ describe("BrowserSession", () => {
                 NodeCrypto.layer,
                 layerDialog,
                 ElectronApp.layer,
+                DesktopClientSettings.layerTest(),
                 Layer.succeed(HostProcess.Platform, "linux"),
               ),
             ),
@@ -542,7 +577,123 @@ describe("BrowserSession", () => {
       assert.isFalse(checkPermission("https://blocked.test"));
       assert.isTrue(checkPermission("https://allowed.test"));
       assert.strictEqual(showMessageBox.mock.calls.length, 2);
+    }).pipe(Effect.provide(layerLocationRequestsEnabled)),
+  );
+
+  it.effect("refuses location requests without asking while the setting is off", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+      const checkHandler = browserSession.setPermissionCheckHandler.mock.calls[0]?.[0];
+
+      showMessageBox.mockReset();
+      const granted = yield* Effect.callback<boolean>((resume) => {
+        requestHandler(null, "geolocation", (value: boolean) => resume(Effect.succeed(value)), {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        });
+      });
+      assert.isFalse(granted);
+      assert.isFalse(checkHandler(null, "geolocation", "https://maps.test", {}) as boolean);
+      assert.strictEqual(showMessageBox.mock.calls.length, 0);
     }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("forgets location grants when the setting is turned off", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+      const checkHandler = browserSession.setPermissionCheckHandler.mock.calls[0]?.[0];
+      const check = () => checkHandler(null, "geolocation", "https://maps.test", {}) as boolean;
+
+      showMessageBox.mockReset();
+      showMessageBox.mockReturnValueOnce(0);
+      const granted = yield* Effect.callback<boolean>((resume) => {
+        requestHandler(null, "geolocation", (value: boolean) => resume(Effect.succeed(value)), {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        });
+      });
+      assert.isTrue(granted);
+      assert.isTrue(check());
+
+      yield* browserSessions.setLocationRequestsEnabled(false);
+      assert.isFalse(check());
+      // Turning it back on asks again rather than restoring the old grant.
+      yield* browserSessions.setLocationRequestsEnabled(true);
+      assert.isFalse(check());
+    }).pipe(Effect.provide(layerLocationRequestsEnabled)),
+  );
+
+  it.effect("refuses a location prompt answered after the setting was turned off", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+      const checkHandler = browserSession.setPermissionCheckHandler.mock.calls[0]?.[0];
+
+      showMessageBox.mockReset();
+      let answer: (response: number) => void = () => undefined;
+      showMessageBox.mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const granted = new Promise<boolean>((resolve) =>
+        requestHandler(null, "geolocation", resolve, {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        }),
+      );
+      yield* Effect.promise(() =>
+        vi.waitFor(() => assert.strictEqual(showMessageBox.mock.calls.length, 1)),
+      );
+      yield* browserSessions.setLocationRequestsEnabled(false);
+      answer(0);
+      assert.isFalse(yield* Effect.promise(() => granted));
+      assert.isFalse(checkHandler(null, "geolocation", "https://maps.test", {}) as boolean);
+    }).pipe(Effect.provide(layerLocationRequestsEnabled)),
+  );
+
+  it.effect("keeps the setting off when a slower read from before the change finishes", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+
+      showMessageBox.mockReset();
+      showMessageBox.mockReturnValue(0);
+      let release: () => void = () => undefined;
+      settingsReadGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      const granted = new Promise<boolean>((resolve) =>
+        requestHandler(null, "geolocation", resolve, {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        }),
+      );
+      yield* browserSessions.setLocationRequestsEnabled(false);
+      release();
+      settingsReadGate = Promise.resolve();
+      assert.isFalse(yield* Effect.promise(() => granted));
+      assert.strictEqual(showMessageBox.mock.calls.length, 0);
+    }).pipe(Effect.provide(layerSlowLocationRead)),
   );
 
   it.effect("asks once per origin and device before a page uses the camera", () =>

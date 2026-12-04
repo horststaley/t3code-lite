@@ -24,6 +24,7 @@ import {
   DEFAULT_PREVIEW_APPEARANCE,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   DEFAULT_SERVER_SETTINGS,
+  DEFAULT_UNIFIED_SETTINGS,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_VIEWPORT_MAX_AREA,
   PREVIEW_VIEWPORT_MAX_DIMENSION,
@@ -48,6 +49,11 @@ import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
 import { previewBridge } from "~/components/preview/previewBridge";
+import {
+  megabytes,
+  useInstallHeadlessBrowser,
+} from "~/components/preview/useInstallHeadlessBrowser";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { cn, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { deviceEnvironment, useDeviceState } from "~/state/device";
@@ -1132,6 +1138,109 @@ function AgentBrowserAccessSetting() {
   );
 }
 
+function AgentHtmlRemoteContentSetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["allowAgentHtmlRemoteContent"]}
+      {...searchableSetting("agent-html-remote-content")}
+      description={gt`Let the server load the remote scripts, styles, fonts and images an agent's HTML page names when it renders the page. When off, they are blocked and the agent is told to inline them.`}
+      resetAction={
+        settings.allowAgentHtmlRemoteContent !==
+        DEFAULT_SERVER_SETTINGS.allowAgentHtmlRemoteContent ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset agent HTML remote content to default`}
+            onClick={() =>
+              updateSettings({
+                allowAgentHtmlRemoteContent: DEFAULT_SERVER_SETTINGS.allowAgentHtmlRemoteContent,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["allowAgentHtmlRemoteContent"]}
+          aria-label={gt`Agent HTML may load remote content`}
+          checked={settings.allowAgentHtmlRemoteContent}
+          onCheckedChange={(enabled) => updateSettings({ allowAgentHtmlRemoteContent: enabled })}
+        />
+      }
+    />
+  );
+}
+
+function HeadlessBrowserDownloadSetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const { target } = useSettingsScope();
+  const environmentId = target?.environmentId ?? null;
+  const browserDownload = useInstallHeadlessBrowser();
+  const download = browserDownload.download;
+
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["allowHeadlessBrowserDownload"]}
+      {...searchableSetting("headless-browser-download")}
+      description={gt`The server renders agent HTML and runs server previews in Chrome for Testing's headless shell, a 105–132 MB download from Google's storage.googleapis.com. When off, the server downloads it only when you press Download.`}
+      resetAction={
+        settings.allowHeadlessBrowserDownload !==
+        DEFAULT_SERVER_SETTINGS.allowHeadlessBrowserDownload ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset headless browser download to default`}
+            onClick={() =>
+              updateSettings({
+                allowHeadlessBrowserDownload: DEFAULT_SERVER_SETTINGS.allowHeadlessBrowserDownload,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={environmentId === null || download !== null}
+            onClick={() => {
+              if (environmentId === null) return;
+              void browserDownload.install(environmentId).then(
+                () => toastManager.add({ type: "success", title: gt`Headless browser installed` }),
+                (cause: unknown) =>
+                  toastManager.add({
+                    type: "error",
+                    title: gt`Could not download the browser`,
+                    description: thrownErrorMessage(cause, resolveNow) ?? undefined,
+                  }),
+              );
+            }}
+          >
+            {download === null
+              ? gt`Download`
+              : download.totalBytes > 0
+                ? gt`${{ downloaded: megabytes(download.downloadedBytes) }} of ${{ total: megabytes(download.totalBytes) }} MB`
+                : gt`Downloading`}
+          </Button>
+          <ScopedSwitch
+            settingKeys={["allowHeadlessBrowserDownload"]}
+            aria-label={gt`Download the headless browser when needed`}
+            checked={settings.allowHeadlessBrowserDownload}
+            onCheckedChange={(enabled) => updateSettings({ allowHeadlessBrowserDownload: enabled })}
+          />
+        </>
+      }
+    />
+  );
+}
+
 function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1163,6 +1272,44 @@ function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled
             updateSettings({ browserAutoShowFloatingPreview: Boolean(checked) })
           }
           aria-label={gt`Auto-show floating preview`}
+        />
+      }
+    />
+  );
+}
+
+function BrowserLocationRequestsSetting({ disabled }: { readonly disabled: boolean }) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const enabled = useClientSettings((settings) => settings.browserLocationRequestsEnabled);
+  const updateSettings = useUpdateScopedSettings();
+
+  return (
+    <SettingsRow
+      {...searchableSetting("browser-location-requests")}
+      devicePreference
+      description={gt`Let sites in the preview browser ask for your location. When off, they are refused without asking.`}
+      resetAction={
+        !disabled && enabled !== DEFAULT_UNIFIED_SETTINGS.browserLocationRequestsEnabled ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset location requests to default`}
+            onClick={() =>
+              updateSettings({
+                browserLocationRequestsEnabled:
+                  DEFAULT_UNIFIED_SETTINGS.browserLocationRequestsEnabled,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          disabled={disabled}
+          checked={enabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ browserLocationRequestsEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Let preview sites ask for your location`}
         />
       }
     />
@@ -1682,12 +1829,15 @@ export function BrowserSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="browser-agent-access" title={gt`Agent access`}>
         <AgentBrowserAccessSetting />
+        <AgentHtmlRemoteContentSetting />
+        <HeadlessBrowserDownloadSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
         <SettingsUnavailableGroup message={desktopOnlyMessage}>
           <BrowserProfilesSetting disabled={desktopOnly} />
           <BrowserLinkTargetSetting disabled={desktopOnly} />
           <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
+          <BrowserLocationRequestsSetting disabled={desktopOnly} />
         </SettingsUnavailableGroup>
         {/* Not desktop-only: web clients search from server-run browser tabs too. */}
         <BrowserSearchEngineSetting />

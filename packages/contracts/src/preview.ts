@@ -165,8 +165,11 @@ export type PreviewRuntime = typeof PreviewRuntime.Type;
 
 /** Sent as a `hostSetup` message, then as the JSON reason for close code 4503 (shortened to fit 123 bytes). */
 export const PreviewStreamHostSetup = Schema.Struct({
-  need: Schema.Literals(["sandbox", "libraries"]),
+  // "download": the headless browser is not installed and downloads are off; `command` is empty.
+  need: Schema.Literals(["sandbox", "libraries", "download"]),
   command: Schema.String,
+  /** The download's size, sent with "download". */
+  bytes: Schema.optional(Schema.Number),
 });
 export type PreviewStreamHostSetup = typeof PreviewStreamHostSetup.Type;
 export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
@@ -411,6 +414,23 @@ export class PreviewControlRequiredError extends Schema.TaggedError<PreviewContr
 ) {
   override get message() {
     return "Take control of the server browser and use its viewer controls.";
+  }
+}
+
+/** Where the headless browser install stands after the user asked for it. */
+export const PreviewInstallBrowserResult = Schema.Struct({
+  installed: Schema.Boolean,
+  downloadedBytes: Schema.Number,
+  totalBytes: Schema.Number,
+});
+export type PreviewInstallBrowserResult = typeof PreviewInstallBrowserResult.Type;
+
+export class PreviewInstallBrowserError extends Schema.TaggedError<PreviewInstallBrowserError>()(
+  "PreviewInstallBrowserError",
+  { detail: Schema.String },
+) {
+  override get message() {
+    return this.detail;
   }
 }
 

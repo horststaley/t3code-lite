@@ -10,7 +10,11 @@ import {
   injectMcpAppDocumentBootstrap,
   injectMcpAppThemeBootstrap,
 } from "@t3tools/shared/mcpApp";
-import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
+import {
+  FILE_PREVIEW_SCROLL_SCRIPT,
+  HTML_LOCAL_CONTENT_POLICY,
+  HTML_REMOTE_CONTENT_PARAM,
+} from "@t3tools/shared/htmlRender";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import {
   DESKTOP_READINESS_CHALLENGE_MAX_LENGTH,
@@ -45,7 +49,12 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { OtlpTracer, OtlpSerialization } from "effect/observability";
 
 import * as ServerConfig from "./config.ts";
-import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
+import {
+  ASSET_ROUTE_PREFIX,
+  readMcpAppHtml,
+  resolveAsset,
+  verifyHtmlRemoteContentKey,
+} from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
 import {
@@ -75,8 +84,10 @@ const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
 const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 // Opaque origin blocks cookies, storage and API access while allowing scripts.
 // Agent HTML can open without a click, so disallow blocking modals.
-const HTML_CONTENT_SECURITY_POLICY =
-  "sandbox allow-scripts allow-forms allow-popups allow-downloads";
+const HTML_SANDBOX_POLICY = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
+// Pages load only inline content and this server's files until the viewer allows remote content.
+// 'self' is the response URL's origin, so it still matches under the sandbox's opaque origin.
+const HTML_CONTENT_SECURITY_POLICY = `${HTML_SANDBOX_POLICY}; ${HTML_LOCAL_CONTENT_POLICY}`;
 
 const XML_DOCUMENT_MIME_TYPE_PATTERN = /(?:\/xml(?:$|-)|\+xml$)/i;
 // Proxies may strip disposition; force document-capable downloads to octet-stream.
@@ -119,6 +130,8 @@ export function assetResponseHeaders(
     readonly download?: boolean;
     readonly fileName?: string;
     readonly mimeType?: string;
+    /** MCP apps carry their own policy; other pages load remote content only when the viewer asked. */
+    readonly remoteContent?: boolean;
   },
 ): Record<string, string> {
   const base = { "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" };
@@ -138,7 +151,9 @@ export function assetResponseHeaders(
     return {
       ...base,
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": HTML_CONTENT_SECURITY_POLICY,
+      "Content-Security-Policy": options?.remoteContent
+        ? HTML_SANDBOX_POLICY
+        : HTML_CONTENT_SECURITY_POLICY,
     };
   }
   return {
@@ -181,12 +196,16 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     readonly mimeType?: string;
     readonly file?: OpenMediaFile;
     readonly renderIntent?: "mcp-app" | "file-preview";
+    readonly remoteContent?: boolean;
   },
   rangeHeader?: string,
   ifRangeHeader?: string,
   method: "GET" | "HEAD" = "GET",
 ) {
-  const headers = assetResponseHeaders(asset.path, asset);
+  const headers = assetResponseHeaders(asset.path, {
+    ...asset,
+    remoteContent: asset.remoteContent === true || asset.renderIntent === "mcp-app",
+  });
   if (asset.renderIntent === "file-preview") {
     // The signed URL stays the same while the workspace file changes, so a reload must revalidate.
     headers["Cache-Control"] = "private, no-cache";
@@ -532,10 +551,8 @@ export const layerAssetRoute = HttpRouter.add(
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
 
-    const asset = yield* resolveAsset(
-      suffix.slice(0, separatorIndex),
-      suffix.slice(separatorIndex + 1),
-    );
+    const token = suffix.slice(0, separatorIndex);
+    const asset = yield* resolveAsset(token, suffix.slice(separatorIndex + 1));
     if (!asset) {
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
@@ -564,7 +581,17 @@ export const layerAssetRoute = HttpRouter.add(
       );
     }
     return yield* assetFileResponse(
-      asset,
+      {
+        ...asset,
+        // Signed, since the page knows its own URL and could otherwise add the parameter itself.
+        remoteContent: yield* Option.match(
+          Option.fromNullishOr(url.value.searchParams.get(HTML_REMOTE_CONTENT_PARAM)),
+          {
+            onNone: () => Effect.succeed(false),
+            onSome: (key) => verifyHtmlRemoteContentKey(token, key),
+          },
+        ),
+      },
       request.method === "GET" ? request.headers.range : undefined,
       request.headers["if-range"],
       request.method === "HEAD" ? "HEAD" : "GET",

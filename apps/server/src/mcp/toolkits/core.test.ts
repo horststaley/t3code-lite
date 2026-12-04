@@ -394,6 +394,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
         Layer.provide(McpProviderSessions.layer),
         Layer.provide(ThreadViewers.layer),
         Layer.provide(PreviewBrowser.layer),
+        Layer.provide(ServerSettings.layerTest()),
         Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-html-render-" })),
         Layer.provide(
           DocumentText.layer.pipe(

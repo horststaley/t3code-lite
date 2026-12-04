@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type EnvironmentId,
   type KeybindingCommand,
   type KeybindingShortcut,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
@@ -37,7 +38,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useGT } from "gt-react";
 import { isElectron } from "~/env";
+import { toastManager } from "~/components/ui/toast";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import type { PdfViewState } from "./PdfViewer";
 
@@ -50,6 +53,8 @@ import { useOpenIssueLink } from "~/lib/openIssueLink";
 import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
+import { LoadRemoteContentButton } from "./LoadRemoteContentButton";
+import { useHtmlRemoteContentUrl } from "./useHtmlRemoteContentUrl";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
 
 /**
@@ -162,32 +167,81 @@ export function BrowserDocumentFrame(props: {
   readonly documentId?: string | undefined;
   /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
   readonly pdfActions?: ReactNode;
+  /** The environment that served `src`, which grants its remote content. Without it, none loads. */
+  readonly environmentId?: EnvironmentId | undefined;
+  /** A fresh URL for `src`, for when the one shown has expired before remote content is allowed. */
+  readonly renewSrc?: (() => Promise<string | null>) | undefined;
+  /** For a page the caller serves itself, such as a draft: reloads it without the block. */
+  readonly onLoadRemoteContent?: (() => void) | undefined;
 }) {
-  const key = props.documentKey ?? props.src;
-  return props.pdf ? (
-    <PdfDocument
-      key={props.documentId ?? key}
-      documentKey={key}
-      src={props.src}
-      title={props.title}
-      threadRef={props.threadRef}
-      actions={props.pdfActions}
-    />
-  ) : props.htmlRender ? (
+  const gt = useGT();
+  // Remote content is allowed per page, so another document starts blocked again.
+  const pageId = props.documentId ?? props.src;
+  const [remotePageId, setRemotePageId] = useState<string | null>(null);
+  // The server lifts its remote-content block for pages it serves; the caller lifts its own.
+  const servedRemote =
+    !props.pdf && props.environmentId !== undefined && /^https?:/i.test(props.src);
+  const canLoadRemote = servedRemote || (!props.pdf && props.onLoadRemoteContent !== undefined);
+  const wantsRemote = servedRemote && remotePageId === pageId;
+  const remote = useHtmlRemoteContentUrl({
+    environmentId: props.environmentId,
+    url: wantsRemote ? props.src : null,
+    wanted: wantsRemote,
+    page: pageId,
+    documentKey: props.documentKey ?? props.src,
+    renew: props.renewSrc,
+    onFailure: () => {
+      setRemotePageId(null);
+      toastManager.add({
+        type: "error",
+        title: gt`Could not load remote content`,
+        description: gt`Reconnect to the environment and try again.`,
+      });
+    },
+  });
+  // Until the server grants a new URL, the page keeps the last one it granted.
+  const src = remote?.src ?? props.src;
+  const remoteSuffix = remote ? ":remote" : "";
+  const key = `${remote?.documentKey ?? props.documentKey ?? props.src}${remoteSuffix}`;
+  if (props.pdf) {
+    return (
+      <PdfDocument
+        key={props.documentId ?? key}
+        documentKey={key}
+        src={props.src}
+        title={props.title}
+        threadRef={props.threadRef}
+        actions={props.pdfActions}
+      />
+    );
+  }
+  const page = props.htmlRender ? (
     <HtmlRenderDocument
       key={key}
-      src={props.src}
+      src={src}
       title={props.title}
       threadRef={props.threadRef}
       className="min-h-0 flex-1"
     />
   ) : (
     <FileDocument
-      key={props.documentId ?? key}
+      key={`${props.documentId ?? remote?.documentKey ?? props.documentKey ?? props.src}${remoteSuffix}`}
       documentKey={key}
-      src={props.src}
+      src={src}
       title={props.title}
     />
+  );
+  if (!canLoadRemote) return page;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {page}
+      {wantsRemote ? null : (
+        <LoadRemoteContentButton
+          className="absolute end-2 bottom-2"
+          onClick={() => (servedRemote ? setRemotePageId(pageId) : props.onLoadRemoteContent?.())}
+        />
+      )}
+    </div>
   );
 }
 
@@ -430,7 +484,7 @@ export function HtmlRenderDocument(props: {
       }
       return;
     }
-    const imageRequest = readHtmlRenderImageRequest(event.data);
+    const imageRequest = readHtmlRenderImageRequest(event.data, src);
     if (imageRequest !== undefined) {
       setExpandedImage({ images: [...imageRequest.images], index: imageRequest.index });
     }

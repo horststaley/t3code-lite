@@ -136,6 +136,9 @@ import {
 } from "./agentSessions.ts";
 import {
   AssetAccessError,
+  AssetHtmlRemoteContentKeyError,
+  AssetHtmlRemoteContentKeyInput,
+  AssetHtmlRemoteContentKeyResult,
   AssetCreateUrlInput,
   AssetCreateUrlResult,
   AttachmentCreateUploadUrlInput,
@@ -351,6 +354,8 @@ import {
   PreviewListResult,
   PreviewClearProfileError,
   PreviewClearProfileInput,
+  PreviewInstallBrowserError,
+  PreviewInstallBrowserResult,
   PreviewReportProfilesInput,
   PreviewStopLocalServerError,
   PreviewStopLocalServerInput,
@@ -527,6 +532,7 @@ export const WS_METHODS = {
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
   assetsCreateUrl: "assets.createUrl",
+  assetsHtmlRemoteContentKey: "assets.htmlRemoteContentKey",
   assetsPersistChatAttachments: "assets.persistChatAttachments",
   attachmentsCreateUploadUrl: "attachments.createUploadUrl",
   attachmentsDelete: "attachments.delete",
@@ -586,6 +592,7 @@ export const WS_METHODS = {
   previewClose: "preview.close",
   previewList: "preview.list",
   previewClearProfile: "preview.clearProfile",
+  previewInstallBrowser: "preview.installBrowser",
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
@@ -1862,6 +1869,12 @@ const WsAssetsCreateUrlRpc = Rpc.make(WS_METHODS.assetsCreateUrl, {
   error: Schema.Union([AssetAccessError, EnvironmentAuthorizationError]),
 });
 
+const WsAssetsHtmlRemoteContentKeyRpc = Rpc.make(WS_METHODS.assetsHtmlRemoteContentKey, {
+  payload: AssetHtmlRemoteContentKeyInput,
+  success: AssetHtmlRemoteContentKeyResult,
+  error: Schema.Union([AssetHtmlRemoteContentKeyError, EnvironmentAuthorizationError]),
+});
+
 const WsAssetsPersistChatAttachmentsRpc = Rpc.make(WS_METHODS.assetsPersistChatAttachments, {
   payload: PersistChatAttachmentsInput,
   success: PersistChatAttachmentsResult,
@@ -2112,6 +2125,12 @@ const WsPreviewListRpc = Rpc.make(WS_METHODS.previewList, {
 const WsPreviewClearProfileRpc = Rpc.make(WS_METHODS.previewClearProfile, {
   payload: PreviewClearProfileInput,
   error: Schema.Union([PreviewClearProfileError, EnvironmentAuthorizationError]),
+});
+
+const WsPreviewInstallBrowserRpc = Rpc.make(WS_METHODS.previewInstallBrowser, {
+  payload: Schema.Struct({}),
+  success: PreviewInstallBrowserResult,
+  error: Schema.Union([PreviewInstallBrowserError, EnvironmentAuthorizationError]),
 });
 
 const WsPreviewReportProfilesRpc = Rpc.make(WS_METHODS.previewReportProfiles, {
@@ -2760,6 +2779,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
   WsAssetsCreateUrlRpc,
+  WsAssetsHtmlRemoteContentKeyRpc,
   WsAssetsPersistChatAttachmentsRpc,
   WsAttachmentsCreateUploadUrlRpc,
   WsAttachmentsDeleteRpc,
@@ -2803,6 +2823,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewCloseRpc,
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
+  WsPreviewInstallBrowserRpc,
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
   WsSubscribePreviewEventsRpc,

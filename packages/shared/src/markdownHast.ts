@@ -203,6 +203,9 @@ export function rehypeNormalizeLocalFileLinks() {
 
 export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
   ...defaultSchema,
+  // A <source> would load outside the renderer and the remote image gate, so none survives, even one
+  // that an unwrapped element leaves inside a <picture> (color-scheme sources moved onto the <img>).
+  tagNames: (defaultSchema.tagNames ?? []).filter((tagName) => tagName !== "source"),
   attributes: {
     ...defaultSchema.attributes,
     "*": (defaultSchema.attributes?.["*"] ?? []).filter((attribute) => attribute !== "title"),

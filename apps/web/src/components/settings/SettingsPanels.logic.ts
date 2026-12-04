@@ -127,6 +127,7 @@ export type BrowserDefaultSettings = Pick<
   | "browserSearchEngine"
   | "browserCustomSearchUrl"
   | "browserAutoShowFloatingPreview"
+  | "browserLocationRequestsEnabled"
   | "pullRequestLinksOpenInApp"
 >;
 
@@ -174,6 +175,10 @@ export function getChangedBrowserSettingLabels(
     ...(settings.browserAutoShowFloatingPreview !==
     DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview
       ? [resolve(msg("Floating preview"))]
+      : []),
+    ...(settings.browserLocationRequestsEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.browserLocationRequestsEnabled
+      ? [resolve(msg("Location requests"))]
       : []),
     ...(settings.pullRequestLinksOpenInApp !== DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp
       ? [resolve(msg("Open pull requests in T3 Code"))]

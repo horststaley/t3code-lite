@@ -42,6 +42,10 @@ import { Input } from "~/components/ui/input";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem } from "~/components/ui/menu";
 import { toastManager } from "~/components/ui/toast";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  megabytes,
+  useInstallHeadlessBrowser,
+} from "~/components/preview/useInstallHeadlessBrowser";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
@@ -213,6 +217,7 @@ export function ServerBrowserSurface(props: {
   const [accessDenied, setAccessDenied] = useState(false);
   const access = usePreviewStreamAccess(environmentId, { retry: visible && !accessDenied });
   const [hostSetup, setHostSetup] = useState<PreviewStreamHostSetup | null>(null);
+  const browserDownload = useInstallHeadlessBrowser();
   const pendingMoveRef = useRef<MouseInput | null>(null);
   const pendingWheelRef = useRef<WheelInput | null>(null);
   const inputFrameRef = useRef<number | null>(null);
@@ -1029,10 +1034,36 @@ export function ServerBrowserSurface(props: {
           <p role="alert" className="max-w-sm text-sm text-muted-foreground">
             {previewStreamHostSetupMessage(hostSetup, resolve)}
           </p>
-          <CommandBlock command={hostSetup.command} className="w-full max-w-md text-left" />
-          <Button variant="outline" size="sm" onClick={() => setHostSetup(null)}>
-            <T>Try again</T>
-          </Button>
+          {hostSetup.need === "download" ? (
+            <Button
+              size="sm"
+              disabled={browserDownload.download !== null}
+              onClick={() => {
+                void browserDownload.install(environmentId).then(
+                  () => setHostSetup(null),
+                  (cause: unknown) =>
+                    toastManager.add({
+                      type: "error",
+                      title: gt`Could not download the browser`,
+                      description: thrownErrorMessage(cause, m) ?? undefined,
+                    }),
+                );
+              }}
+            >
+              {browserDownload.download === null
+                ? gt`Download`
+                : browserDownload.download.totalBytes > 0
+                  ? gt`Downloading ${{ downloaded: megabytes(browserDownload.download.downloadedBytes) }} of ${{ total: megabytes(browserDownload.download.totalBytes) }} MB`
+                  : gt`Downloading`}
+            </Button>
+          ) : (
+            <>
+              <CommandBlock command={hostSetup.command} className="w-full max-w-md text-left" />
+              <Button variant="outline" size="sm" onClick={() => setHostSetup(null)}>
+                <T>Try again</T>
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
       {visible && accessDenied ? (

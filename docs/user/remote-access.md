@@ -63,7 +63,7 @@ Browser tabs belong to the host environment so you and your agents share them fr
 
 ### Browser host setup
 
-The first server browser tab downloads ~120 MB headless Chromium (shared with [HTML renders](./html-renders.md)). On Ubuntu 23.10+ or minimal Linux containers, run the one-time setup command on the host:
+Server browser tabs run in a ~120 MB headless Chromium (shared with [HTML renders](./html-renders.md)) that T3 Code downloads from Google only when you press **Download** on the tab or in **Settings → Browser**, or after you turn on **Download the headless browser when needed** there. On Ubuntu 23.10+ or minimal Linux containers, run the one-time setup command on the host:
 
 ```sh
 sudo t3 browser setup

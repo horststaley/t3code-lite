@@ -23,6 +23,7 @@ import * as Socket from "effect/socket/Socket";
 import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import { assetResponseHeaders } from "../http.ts";
+import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import { requestUrl } from "../requestUrl.ts";
@@ -233,7 +234,10 @@ const hostSetup = (cause: unknown): PreviewStreamHostSetup | undefined =>
     ? { need: "sandbox", command: cause.setupCommand }
     : isLibrariesError(cause)
       ? { need: "libraries", command: cause.setupCommand }
-      : undefined;
+      : isDownloadRequired(cause)
+        ? { need: "download", command: "", bytes: cause.totalBytes }
+        : undefined;
+const isDownloadRequired = Schema.is(PreviewBrowser.PreviewBrowserDownloadRequiredError);
 const isSandboxError = Schema.is(PreviewBrowserHost.PreviewBrowserSandboxError);
 const isLibrariesError = Schema.is(PreviewBrowserHost.PreviewBrowserLibrariesError);
 const encodeHostSetup = Schema.encodeSync(Schema.fromJsonString(PreviewStreamHostSetup));
@@ -243,7 +247,11 @@ const closeReason = (setup: PreviewStreamHostSetup) => {
   const reason = encodeHostSetup(setup);
   return Buffer.byteLength(reason) <= 123
     ? reason
-    : encodeHostSetup({ need: setup.need, command: "sudo t3 browser setup" });
+    : encodeHostSetup({
+        need: setup.need,
+        command: setup.need === "download" ? "" : "sudo t3 browser setup",
+        ...(setup.bytes === undefined ? {} : { bytes: setup.bytes }),
+      });
 };
 
 // The request span already covers this download route.

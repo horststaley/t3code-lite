@@ -72,4 +72,15 @@ Logs, traces, and metrics stay on your machine unless you send them to a receive
 
 ## Agent activity for mobile notifications
 
-**Settings → Sharing & access → Publish agent activity** sends project/thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is a T3 Connect feature, not telemetry; turn it off on the host if you don't want it.
+**Settings → Sharing & access → Publish agent activity** sends project/thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is a T3 Connect feature, not telemetry; turn it off on the host if you don't want it. When you link T3 Connect from the web or desktop app, the **Publish agent activity** toggle starts off; linking from the mobile app still turns it on.
+
+## What other sites see by default
+
+These defaults keep third-party sites from learning when you read a thread or open a page. Each is one click or one setting away:
+
+- **Remote images.** In the web and desktop apps, an image, video or audio clip that Markdown loads from another site shows a placeholder naming the site, with **Load** and **Always load from this site**. Tool icons show a generic icon instead of the site's favicon or the provider's logo. Turn on **Settings → Chat → Remote images → Load remote images automatically** to load them all. Workspace files, inline (`data:`) images, images from your own machine, and attachments and avatars from your forge load either way.
+- **Agent HTML pages.** Pages an agent renders and HTML files you preview don't load scripts, styles, fonts or images from other sites. Press **Load remote content** on a page to load them. The server's own render of the page blocks them too, unless **Settings → Browser → Agent HTML may load remote content** is on. The block can't stop everything in your browser: a page can still navigate its own frame to another site, and your browser may still look up or connect to sites a page names as prefetch or preconnect hints, or reach a server through WebRTC.
+- **The headless browser.** The server renders agent HTML and runs server previews in Chrome for Testing's headless shell, a 105–132 MB download from Google's `storage.googleapis.com`. It downloads it only when you press **Download** in **Settings → Browser** or on a server preview, or after you turn on **Download the headless browser when needed** there. Until then, an agent's HTML preview or a server preview stops and says what it needs; an agent's render still shows the page, without the server measuring its height.
+- **Location in the desktop preview browser.** Sites in the preview browser can't ask for your location; their requests are refused without a prompt. Turn on **Settings → Browser → Let preview sites ask for your location** to get a prompt for each site again. A site you allow then uses Chromium's location lookup, which asks Google.
+
+The mobile app does not hold back remote images or HTML page content yet.

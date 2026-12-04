@@ -7,6 +7,256 @@ import {
 import { EVENT_CODE_SHORTCUT_KEYS } from "./keybindings.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
+
+/**
+ * What an agent's or a previewed HTML page may load until the viewer allows remote content: its
+ * inline content and its own origin's files.
+ */
+export const HTML_LOCAL_CONTENT_POLICY =
+  "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'";
+
+const UTF8_BOM = [0xef, 0xbb, 0xbf];
+
+// The tokenizer ends a doctype at its first ">", even inside a quoted identifier.
+const LEADING_DOCTYPE = /^<!doctype[^>]*>/i;
+
+const isSpace = (char: string | undefined) => char !== undefined && "\t\n\f\r ".includes(char);
+const asciiLower = (text: string) => text.replace(/[A-Z]/g, (char) => char.toLowerCase());
+
+// Labels of the encoding that decodes a whole page as one U+FFFD; TextDecoder refuses them.
+const REPLACEMENT_LABELS = new Set([
+  "csiso2022kr",
+  "hz-gb-2312",
+  "iso-2022-cn",
+  "iso-2022-cn-ext",
+  "iso-2022-kr",
+  "replacement",
+]);
+
+/** Where a comment starting at `at` ends, as the tokenizer ends it, or -1 past the bytes. */
+function commentEnd(head: string, at: number): number {
+  const abrupt = /^-?>/.exec(head.slice(at + 4, at + 6));
+  if (abrupt !== null) return at + 4 + abrupt[0].length;
+  const ends = [head.indexOf("-->", at + 4), head.indexOf("--!>", at + 4)].filter((i) => i >= 0);
+  return ends.length === 0 ? -1 : head.indexOf(">", Math.min(...ends)) + 1;
+}
+
+/**
+ * Where leading whitespace, comments, `<?xml ...?>` and a doctype end, up to `limit`; the policy
+ * follows them, so the page keeps standards mode and its XML declaration at byte 0. Each may hold
+ * any byte but ESC: no decoder takes "-" or ">" as a trail byte, and ESC would garble the policy.
+ */
+function prologEnd(head: string, limit: number): number {
+  let at = 0;
+  for (;;) {
+    while (isSpace(head[at])) at += 1;
+    const end = head.startsWith("<!--", at)
+      ? commentEnd(head, at)
+      : head.startsWith("<?", at)
+        ? head.indexOf(">", at) + 1
+        : -1;
+    if (end <= 0 || end > limit || head.slice(at, end).includes("\x1b")) break;
+    at = end;
+  }
+  const doctype = LEADING_DOCTYPE.exec(head.slice(at))?.[0] ?? "";
+  const end = at + doctype.length;
+  return Math.min(doctype.includes("\x1b") || end > limit ? at : end, limit);
+}
+
+/** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */
+function encodingFor(label: string): string | null {
+  const trimmed = label.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+  if (REPLACEMENT_LABELS.has(asciiLower(trimmed))) return "replacement";
+  try {
+    const encoding = new TextDecoder(label).encoding;
+    if (encoding.startsWith("utf-16")) return "utf-8";
+    return encoding === "x-user-defined" ? "windows-1252" : encoding;
+  } catch {
+    return null;
+  }
+}
+
+/** The prescan's "get an attribute": null at a tag's end; past the input, an unnamed one. */
+function prescanAttribute(
+  head: string,
+  from: number,
+): { name: string; value: string; end: number } | null {
+  const cut = { name: "", value: "", end: head.length };
+  let at = from;
+  while (isSpace(head[at]) || head[at] === "/") at += 1;
+  if (at >= head.length || head[at] === ">") return null;
+  let name = "";
+  for (;;) {
+    const char = head[at];
+    if (char === undefined) return cut;
+    if (char === "=" && name !== "") break;
+    if (char === "/" || char === ">") return { name: asciiLower(name), value: "", end: at };
+    if (isSpace(char)) {
+      while (isSpace(head[at])) at += 1;
+      if (head[at] !== "=") return { name: asciiLower(name), value: "", end: at };
+      break;
+    }
+    name += char;
+    at += 1;
+  }
+  at += 1;
+  while (isSpace(head[at])) at += 1;
+  const quote = head[at];
+  if (quote === undefined) return cut;
+  if (quote === ">") return { name: asciiLower(name), value: "", end: at };
+  if (quote === '"' || quote === "'") {
+    const close = head.indexOf(quote, at + 1);
+    if (close === -1) return cut;
+    return { name: asciiLower(name), value: asciiLower(head.slice(at + 1, close)), end: close + 1 };
+  }
+  let end = at;
+  while (end < head.length && !isSpace(head[end]) && head[end] !== ">") end += 1;
+  if (end >= head.length) return cut;
+  return { name: asciiLower(name), value: asciiLower(head.slice(at, end)), end };
+}
+
+/** The label in a `content="text/html; charset=..."` value, as the prescan reads it. */
+function contentCharset(content: string): string | null {
+  let at = 0;
+  for (;;) {
+    const found = content.indexOf("charset", at);
+    if (found === -1) return null;
+    at = found + "charset".length;
+    while (isSpace(content[at])) at += 1;
+    if (content[at] !== "=") continue;
+    at += 1;
+    while (isSpace(content[at])) at += 1;
+    const quote = content[at];
+    if (quote === undefined) return null;
+    if (quote === '"' || quote === "'") {
+      const close = content.indexOf(quote, at + 1);
+      return close === -1 ? null : content.slice(at + 1, close);
+    }
+    return /^[^\t\n\f\r ;]*/.exec(content.slice(at))?.[0] ?? null;
+  }
+}
+
+/**
+ * The encoding the page's `<meta>` declares and where that tag ends, found as HTML's "prescan a
+ * byte stream to determine its encoding" finds it, over one character per byte.
+ */
+function declaredCharset(head: string): { charset: string; end: number } | null {
+  let at = 0;
+  while (at < head.length) {
+    if (head.startsWith("<!--", at)) {
+      // "-->" may share its dashes with "<!--", so `<!-->` and `<!--->` end at once.
+      const close = head.indexOf("-->", at + 2);
+      if (close === -1) return null;
+      at = close + 3;
+      continue;
+    }
+    if (/^<meta[\t\n\f\r /]/i.test(head.slice(at, at + 6))) {
+      const names = new Set<string>();
+      let gotPragma = false;
+      let needPragma: boolean | null = null;
+      // Unset, or null once a label failed, which no later `content` may replace.
+      let charset: string | null | undefined;
+      at += 5;
+      for (let attribute = prescanAttribute(head, at); attribute !== null;) {
+        at = attribute.end;
+        if (!names.has(attribute.name)) {
+          names.add(attribute.name);
+          if (attribute.name === "http-equiv") {
+            gotPragma ||= attribute.value === "content-type";
+          } else if (attribute.name === "content" && charset === undefined) {
+            const label = contentCharset(attribute.value);
+            const encoding = label === null ? null : encodingFor(label);
+            if (encoding !== null) {
+              charset = encoding;
+              needPragma = true;
+            }
+          } else if (attribute.name === "charset") {
+            charset = encodingFor(attribute.value);
+            needPragma = false;
+          }
+        }
+        attribute = prescanAttribute(head, at);
+      }
+      // A tag cut off by the end of the bytes ends the prescan with nothing.
+      if (at >= head.length) return null;
+      if (
+        typeof charset === "string" &&
+        (needPragma === false || (needPragma === true && gotPragma))
+      ) {
+        return { charset, end: head.indexOf(">", at) + 1 };
+      }
+    } else if (/^<\/?[a-z]/i.test(head.slice(at, at + 3))) {
+      // Another tag: its name, then its attributes, so a "<meta" inside a value doesn't count.
+      while (at < head.length && !isSpace(head[at]) && head[at] !== ">") at += 1;
+      for (let attribute = prescanAttribute(head, at); attribute !== null;) {
+        at = attribute.end;
+        attribute = prescanAttribute(head, at);
+      }
+      if (at >= head.length) return null;
+    } else if (/^<[!/?]/.test(head.slice(at, at + 2))) {
+      const close = head.indexOf(">", at);
+      if (close === -1) return null;
+      at = close;
+    }
+    at += 1;
+  }
+  return null;
+}
+
+/**
+ * Puts the local-content policy into a page the client shows from a Blob, which no server header
+ * covers. It edits the page's bytes, so the browser still decodes the page as the page declares.
+ * A UTF-16 page, where ASCII bytes wouldn't read as markup, comes back as UTF-8 with a BOM.
+ */
+export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  // A BOM, or the prescan's UTF-16 "<?x" without one.
+  const startsWith = (...prefix: number[]) => prefix.every((byte, index) => bytes[index] === byte);
+  const utf16 =
+    startsWith(0xff, 0xfe) || startsWith(0x3c, 0, 0x3f, 0, 0x78, 0)
+      ? "utf-16le"
+      : startsWith(0xfe, 0xff) || startsWith(0, 0x3c, 0, 0x3f, 0, 0x78)
+        ? "utf-16be"
+        : null;
+  if (utf16 !== null) {
+    const utf8 = new TextEncoder().encode(new TextDecoder(utf16).decode(bytes));
+    return withHtmlLocalContentPolicy(new Uint8Array([...UTF8_BOM, ...utf8]));
+  }
+  const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
+  // One character per byte, so offsets in it are byte offsets.
+  const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
+  const policy = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
+  // A BOM settles the encoding. Without one, the browser reads a declaration only in the first 1024
+  // bytes, so one the policy pushes out of them is copied ahead of it. The spec's prescan finds it;
+  // Chromium's tokenizer skips script and title text, so no single copy can match both there.
+  const declared = start === 0 ? declaredCharset(head) : null;
+  const copy =
+    declared !== null && declared.end + policy.length > 1024
+      ? `<meta charset="${declared.charset}">`
+      : "";
+  // A copy must end within those bytes too, so a long prolog may then follow it, doctype included.
+  const at = start + prologEnd(head, copy === "" ? head.length : 1024 - copy.length);
+  const meta = new TextEncoder().encode(`${copy}${policy}`);
+  const page = new Uint8Array(bytes.length + meta.length);
+  page.set(bytes.subarray(0, at));
+  page.set(meta, at);
+  page.set(bytes.subarray(at), at + meta.length);
+  return page;
+}
+
+/** Query parameter that asks the server to serve an HTML page without its remote-content block. */
+export const HTML_REMOTE_CONTENT_PARAM = "remote";
+
+/**
+ * The same page URL, served so it may load remote scripts, styles, fonts and images. `key` is the
+ * value the server signed for this URL (`assets.htmlRemoteContentKey`); guest pages pass "1".
+ */
+export function htmlRemoteContentUrl(src: string, key: string): string {
+  const hash = src.indexOf("#");
+  const base = hash === -1 ? src : src.slice(0, hash);
+  const fragment = hash === -1 ? "" : src.slice(hash);
+  const value = encodeURIComponent(key);
+  return `${base}${base.includes("?") ? "&" : "?"}${HTML_REMOTE_CONTENT_PARAM}=${value}${fragment}`;
+}
 export const HTML_RENDER_MIN_HEIGHT = 80;
 export const HTML_RENDER_MAX_HEIGHT = 2000;
 // A client fits the frame to the live page up to this height. It only stops a
@@ -317,8 +567,25 @@ interface HtmlRenderImage {
   readonly name: string;
 }
 
-function readHtmlRenderImage(src: unknown, name: unknown): HtmlRenderImage | undefined {
+/**
+ * Whether the page served at `pageSrc` may load `src` itself: any image once the viewer allowed
+ * its remote content, otherwise only inline images and its own server's files. The app shows a
+ * page's images outside the page's policy, so it must not show one the page was refused.
+ */
+function htmlRenderPageMayLoad(pageSrc: string, src: string): boolean {
+  if (/^data:/i.test(src)) return true;
+  if (!URL.canParse(pageSrc) || !URL.canParse(src)) return false;
+  const page = new URL(pageSrc);
+  return page.searchParams.has(HTML_REMOTE_CONTENT_PARAM) || new URL(src).origin === page.origin;
+}
+
+function readHtmlRenderImage(
+  src: unknown,
+  name: unknown,
+  pageSrc: string | undefined,
+): HtmlRenderImage | undefined {
   if (typeof src !== "string" || !/^(?:https?:\/\/|data:image\/)/i.test(src)) return undefined;
+  if (pageSrc !== undefined && !htmlRenderPageMayLoad(pageSrc, src)) return undefined;
   const trimmed = typeof name === "string" ? name.trim() : "";
   // The page sends any alt text; never end the label on half an emoji.
   const last = trimmed.charCodeAt(HTML_RENDER_MAX_TITLE_LENGTH - 1);
@@ -330,16 +597,18 @@ function readHtmlRenderImage(src: unknown, name: unknown): HtmlRenderImage | und
 /**
  * Published local images arrive as `data:image/` URLs. `images` and `index` carry the
  * page's other images; a page bootstrapped by an older server sends only `src` and `name`.
+ * With `pageSrc`, images the page's policy refused are dropped (see htmlRenderPageMayLoad).
  */
 export function readHtmlRenderImageRequest(
   data: unknown,
+  pageSrc?: string,
 ): { readonly images: ReadonlyArray<HtmlRenderImage>; readonly index: number } | undefined {
   if (typeof data !== "object" || data === null) return undefined;
   const { jsonrpc, method, params } = data as Record<string, unknown>;
   if (jsonrpc !== "2.0" || method !== OPEN_IMAGE_METHOD) return undefined;
   if (typeof params !== "object" || params === null) return undefined;
   const { src, name, images, index } = params as Record<string, unknown>;
-  const clicked = readHtmlRenderImage(src, name);
+  const clicked = readHtmlRenderImage(src, name, pageSrc);
   if (clicked === undefined) return undefined;
   const gallery: HtmlRenderImage[] = [];
   let at = -1;
@@ -349,6 +618,7 @@ export function readHtmlRenderImageRequest(
       const image = readHtmlRenderImage(
         (entry as Record<string, unknown>).src,
         (entry as Record<string, unknown>).name,
+        pageSrc,
       );
       if (image === undefined) return;
       if (position === index) at = gallery.length;

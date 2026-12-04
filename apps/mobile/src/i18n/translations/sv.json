@@ -2788,6 +2788,12 @@
   "643c9b87c32198a6": "Agenten har kontrollen",
   "d7e20b83b8345d80": "En annan tittare har kontrollen",
   "19dd7c79d1e9f4bd": "Tittar",
+  "318ccab65e1c6e9a": "Serverns webbläsare är inte installerad. Det är Chrome for Testings headless-skal, hämtat från Googles storage.googleapis.com, som T3 bara laddar ner när du ber om det.",
+  "40dbe04618948273": [
+    "Serverns webbläsare är inte installerad. Det är Chrome for Testings headless-skal, en nedladdning på ",
+    ["megabytes"],
+    " MB från Googles storage.googleapis.com, som T3 bara hämtar när du ber om det."
+  ],
   "92e9afbfdc86045e": "Värden för den här servern blockerar sandlådan som dess webbläsare körs i. Kör det här en gång på värden och försök sedan igen:",
   "edb75d060a9d1e01": "Värden för den här servern saknar bibliotek som dess webbläsare behöver. Kör det här en gång på värden och försök sedan igen:",
   "ced6b5dc74e91b82": "Reläet returnerade status för en annan miljö.",
@@ -6734,6 +6740,7 @@
   "6622ca7bd0bfb109": "Avvisa",
   "59cdc22ed3bd6bde": "Godkänn",
   "7ecf17b186073619": "Ta kontrollen för att svara.",
+  "81a09a1df2b07845": "Starta nedladdningen från Inställningar → Webbläsare i webb- eller skrivbordsappen och försök sedan igen.",
   "3e4009e52983e6cb": ["Kopiera ", ["command"]],
   "79be67c8885af022": "Återanslut",
   "9d90749256c2e447": ["Öppna webbläsaren, ", ["title"]],

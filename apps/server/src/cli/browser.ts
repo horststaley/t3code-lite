@@ -147,7 +147,7 @@ const browserSetupCommand = Command.make("setup", { baseDir: baseDirFlag }).pipe
           rootWarning ??
             (Option.isSome(browser)
               ? "This host is ready for T3's browser."
-              : "Chrome's sandbox is allowed here. T3's browser installs on first use; if it then reports missing libraries, run this again.") +
+              : "Chrome's sandbox is allowed here. Download T3's browser from Settings → Browser (or turn on \"Download the headless browser when needed\" there); if it then reports missing libraries, run this again.") +
               reloadHint,
         );
       }

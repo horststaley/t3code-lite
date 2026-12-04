@@ -2733,6 +2733,12 @@
   "643c9b87c32198a6": "Agent has control",
   "d7e20b83b8345d80": "Another viewer has control",
   "19dd7c79d1e9f4bd": "Watching",
+  "318ccab65e1c6e9a": "This server's browser is not installed. It is Chrome for Testing's headless shell, downloaded from Google's storage.googleapis.com, which T3 fetches only when you ask.",
+  "40dbe04618948273": [
+    "This server's browser is not installed. It is Chrome for Testing's headless shell, a ",
+    ["megabytes"],
+    " MB download from Google's storage.googleapis.com, which T3 fetches only when you ask."
+  ],
   "92e9afbfdc86045e": "This server's host blocks the sandbox its browser runs in. Run this once on the host, then try again:",
   "edb75d060a9d1e01": "This server's host is missing libraries its browser needs. Run this once on the host, then try again:",
   "ced6b5dc74e91b82": "Relay returned status for a different environment.",
@@ -6648,6 +6654,7 @@
   "6622ca7bd0bfb109": "Dismiss",
   "59cdc22ed3bd6bde": "Accept",
   "7ecf17b186073619": "Take control to respond.",
+  "81a09a1df2b07845": "Start the download from Settings → Browser in the web or desktop app, then try again.",
   "3e4009e52983e6cb": ["Copy ", ["command"]],
   "79be67c8885af022": "Reconnect",
   "9d90749256c2e447": ["Open browser, ", ["title"]],

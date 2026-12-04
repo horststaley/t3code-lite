@@ -7,7 +7,7 @@ import * as NodeDnsPromises from "node:dns/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 
-import { publicProxy } from "./publicProxy.ts";
+import { makePublicProxy, publicProxy } from "./publicProxy.ts";
 
 const OWN_PUBLIC_IPV4 = "198.51.100.7";
 vi.mock("node:os", async (importOriginal) => {
@@ -121,6 +121,21 @@ describe("publicProxy", () => {
       const { code, socket } = yield* connectThrough(port, ipv4Target("1.1.1.1", 0));
       socket.destroy();
       expect(code).toBe(7);
+    }),
+  );
+
+  it.effect("refuses every host without resolving it while remote content is off", () =>
+    Effect.gen(function* () {
+      const { port, refusedHosts } = yield* makePublicProxy({ allowRemote: false });
+      for (const target of [
+        domainTarget("cdn.example.test", 443),
+        ipv4Target("93.184.215.14", 80),
+      ]) {
+        const { code, socket } = yield* connectThrough(port, target);
+        socket.destroy();
+        expect(code).toBe(2);
+      }
+      expect([...refusedHosts]).toEqual(["cdn.example.test", "93.184.215.14"]);
     }),
   );
 

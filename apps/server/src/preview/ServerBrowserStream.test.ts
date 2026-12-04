@@ -23,6 +23,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
+import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import { routeLayer } from "./ServerBrowserStream.ts";
@@ -403,14 +404,14 @@ it.effect.each([
     error: new PreviewBrowserHost.PreviewBrowserSandboxError({
       setupCommand: "sudo t3 browser setup",
     }),
-    need: "sandbox",
+    setup: { need: "sandbox", command: "sudo t3 browser setup" },
   },
   {
     error: new PreviewBrowserHost.PreviewBrowserLibrariesError({
       setupCommand: "sudo t3 browser setup",
       libraries: ["libnss3.so"],
     }),
-    need: "libraries",
+    setup: { need: "libraries", command: "sudo t3 browser setup" },
   },
   {
     error: new PreviewBrowserHost.PreviewBrowserLibrariesError({
@@ -418,10 +419,18 @@ it.effect.each([
         "sudo /home/a-long-username/.local/share/t3code/bin/t3 browser setup --base-dir /home/a-long-username/.t3",
       libraries: ["libnss3.so"],
     }),
-    need: "libraries",
-    command: "sudo t3 browser setup",
+    setup: {
+      need: "libraries",
+      command:
+        "sudo /home/a-long-username/.local/share/t3code/bin/t3 browser setup --base-dir /home/a-long-username/.t3",
+    },
+    closeSetup: { need: "libraries", command: "sudo t3 browser setup" },
   },
-])("tells viewers the command that sets up the host ($need)", ({ error, need, command }) =>
+  {
+    error: new PreviewBrowser.PreviewBrowserDownloadRequiredError({ totalBytes: 132_000_000 }),
+    setup: { need: "download", command: "", bytes: 132_000_000 },
+  },
+])("tells viewers what the host needs ($setup.need)", ({ error, setup, closeSetup }) =>
   Effect.gen(function* () {
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
@@ -461,12 +470,9 @@ it.effect.each([
     );
     const { code, reason } = yield* Effect.promise(() => closed.promise);
     expect(code).toBe(PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE);
-    expect(yield* decodeHostSetup(reason)).toEqual({
-      need,
-      command: command ?? "sudo t3 browser setup",
-    });
+    expect(yield* decodeHostSetup(reason)).toEqual(closeSetup ?? setup);
     expect(messages.map((message) => JSON.parse(message))).toEqual([
-      { type: "hostSetup", need, command: error.setupCommand },
+      { type: "hostSetup", ...setup },
     ]);
   }),
 );

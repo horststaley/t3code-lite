@@ -11,7 +11,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { publicProxy } from "./publicProxy.ts";
+import { makePublicProxy } from "./publicProxy.ts";
 
 export class HtmlRenderBrowserError extends Schema.TaggedError<HtmlRenderBrowserError>()(
   "HtmlRenderBrowserError",
@@ -180,9 +180,10 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
   readonly executable: string;
   readonly noSandbox: boolean;
   readonly profileDirectory: string;
+  readonly remoteContent: boolean;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const proxy = yield* publicProxy.pipe(
+  const proxy = yield* makePublicProxy({ allowRemote: input.remoteContent }).pipe(
     Effect.mapError(
       (cause) => new HtmlRenderBrowserError({ reason: "the preview proxy could not start", cause }),
     ),
@@ -553,7 +554,20 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       ),
     }));
 
-  return { openPage, fakeIpNote };
+  // Tells the agent which hosts were refused, since the page shows only their absence.
+  const refusedNote = (): ReadonlyArray<ConsoleMessage> =>
+    proxy.refusedHosts.size === 0
+      ? []
+      : [
+          {
+            level: "warning",
+            text: clipConsoleText(
+              `Remote content is blocked, so nothing loaded from: ${[...proxy.refusedHosts].join(", ")}. Inline scripts, styles, fonts and images instead. The user can allow remote content in Settings.`,
+            ),
+          },
+        ];
+
+  return { openPage, fakeIpNote, refusedNote };
 });
 
 const scratchDirectory = Effect.gen(function* () {
@@ -577,6 +591,7 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
     readonly width: number;
     readonly urlFragment: string;
     readonly appearance: ThemeAppearance;
+    readonly remoteContent: boolean;
   }) {
     const path = yield* Path.Path;
     const directory = yield* scratchDirectory;
@@ -584,6 +599,7 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
       executable: input.executable,
       noSandbox: input.noSandbox,
       profileDirectory: path.join(directory, "profile"),
+      remoteContent: input.remoteContent,
     });
     const page = yield* browser.openPage(input.width, input.appearance);
     const contentHeight = yield* page.load(pageBody(input.html), input.urlFragment);
@@ -593,7 +609,11 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
       png,
       contentHeight,
       capturedHeight,
-      consoleMessages: [...page.consoleMessages(), ...browser.fakeIpNote()],
+      consoleMessages: [
+        ...page.consoleMessages(),
+        ...browser.fakeIpNote(),
+        ...browser.refusedNote(),
+      ],
     };
   },
   Effect.scoped,
@@ -615,6 +635,7 @@ export const measureHtmlHeights = Effect.fn("headlessChrome.measureHtmlHeights")
   readonly html: string;
   readonly widths: ReadonlyArray<number>;
   readonly urlFragment: string;
+  readonly remoteContent: boolean;
 }) {
   const path = yield* Path.Path;
   const directory = yield* scratchDirectory;
@@ -622,6 +643,7 @@ export const measureHtmlHeights = Effect.fn("headlessChrome.measureHtmlHeights")
     executable: input.executable,
     noSandbox: input.noSandbox,
     profileDirectory: path.join(directory, "profile"),
+    remoteContent: input.remoteContent,
   });
   const body = pageBody(input.html);
   return yield* Effect.forEach(

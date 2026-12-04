@@ -2795,6 +2795,12 @@
   "643c9b87c32198a6": "El agente tiene el control",
   "d7e20b83b8345d80": "Otro espectador tiene el control",
   "19dd7c79d1e9f4bd": "Viendo",
+  "318ccab65e1c6e9a": "El navegador de este servidor no está instalado. Es el shell sin interfaz de Chrome for Testing, descargado de storage.googleapis.com de Google, que T3 solo descarga cuando lo pides.",
+  "40dbe04618948273": [
+    "El navegador de este servidor no está instalado. Es el shell sin interfaz de Chrome for Testing, una descarga de ",
+    ["megabytes"],
+    " MB desde storage.googleapis.com de Google, que T3 solo descarga cuando lo pides."
+  ],
   "92e9afbfdc86045e": "El host de este servidor bloquea el sandbox en el que se ejecuta su navegador. Ejecuta esto una vez en el host y vuelve a intentarlo:",
   "edb75d060a9d1e01": "Al host de este servidor le faltan bibliotecas que necesita su navegador. Ejecuta esto una vez en el host y vuelve a intentarlo:",
   "ced6b5dc74e91b82": "El relay devolvió el estado de otro entorno.",
@@ -6780,6 +6786,7 @@
   "6622ca7bd0bfb109": "Descartar",
   "59cdc22ed3bd6bde": "Aceptar",
   "7ecf17b186073619": "Toma el control para responder.",
+  "81a09a1df2b07845": "Inicia la descarga desde Ajustes → Navegador en la app web o de escritorio y vuelve a intentarlo.",
   "3e4009e52983e6cb": ["Copiar ", ["command"]],
   "79be67c8885af022": "Volver a conectar",
   "9d90749256c2e447": ["Abrir navegador, ", ["title"]],

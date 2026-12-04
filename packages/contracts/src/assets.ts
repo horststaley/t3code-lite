@@ -330,6 +330,32 @@ export class AssetSourceControlMediaUrlValidationError extends Schema.TaggedErro
   }
 }
 
+export const AssetHtmlRemoteContentKeyInput = Schema.Struct({
+  /** An HTML page's asset URL, as this environment issued it. */
+  url: TrimmedNonEmptyString.check(Schema.isMaxLength(8192)),
+});
+export type AssetHtmlRemoteContentKeyInput = typeof AssetHtmlRemoteContentKeyInput.Type;
+
+export const AssetHtmlRemoteContentKeyResult = Schema.Struct({
+  /** The `remote` query value that lets this URL's page load remote content. */
+  key: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+});
+export type AssetHtmlRemoteContentKeyResult = typeof AssetHtmlRemoteContentKeyResult.Type;
+
+export class AssetHtmlRemoteContentKeyError extends Schema.TaggedError<AssetHtmlRemoteContentKeyError>()(
+  "AssetHtmlRemoteContentKeyError",
+  {
+    reason: Schema.Literals(["unknown-url", "signing-key"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.reason === "unknown-url"
+      ? "This page's address has expired or did not come from this environment. Reopen the page and try again."
+      : "Failed to load the asset signing key.";
+  }
+}
+
 export const AssetAccessError = Schema.Union([
   AssetWorkspaceContextNotFoundError,
   AssetWorkspaceContextResolutionError,

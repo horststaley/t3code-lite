@@ -3,6 +3,7 @@ import { mediaUrlReference } from "@t3tools/client-runtime/media-reference";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
+import { remoteImageMayLoad } from "./RemoteImageGate";
 
 export const markdownImageItems = new WeakMap<Element, ExpandedImageItem>();
 
@@ -19,8 +20,12 @@ export function markdownImageGallery(
     const link = image.closest("a");
     const href = link?.getAttribute("href") ?? "";
     if (link && mediaKindFromPath(href) !== "image") continue;
-    const linkedSource =
+    const linkedTarget =
       resolveExternalWebLinkHost(href) !== null ? resolveProtocolRelativeMediaUrl(href) : null;
+    // A linked thumbnail can be local while its target is remote, so the target needs the gate's
+    // consent; without it the gallery shows the thumbnail.
+    const linkedSource =
+      linkedTarget !== null && remoteImageMayLoad(linkedTarget) ? linkedTarget : null;
     const reference = mediaUrlReference(href);
     const item = linkedSource
       ? {

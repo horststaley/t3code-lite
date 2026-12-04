@@ -27,7 +27,7 @@ import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse, Multipart } from "effect/http";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 
-import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
+import { HTML_REMOTE_CONTENT_PARAM, htmlRenderFileName } from "@t3tools/shared/htmlRender";
 
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import { assetFileResponse, downloadContentDisposition } from "../http.ts";
@@ -85,6 +85,18 @@ const requestedShareId = (request: HttpServerRequest.HttpServerRequest) =>
 /** The session for the share the request names in `?share=`. */
 const sessionToken = Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
   sessionFor(request, requestedShareId(request)),
+);
+
+/**
+ * Whether the viewer asked to load the page's remote content. The guest page sets the frame's
+ * address from this origin. A page that navigates its own sandboxed frame does so from an opaque
+ * origin, which browsers report as cross-site, and its request lacks the strict session cookie.
+ */
+const remoteContentParam = Effect.map(
+  HttpServerRequest.HttpServerRequest,
+  (request) =>
+    new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(HTML_REMOTE_CONTENT_PARAM) ===
+      "1" && request.headers["sec-fetch-site"] === "same-origin",
 );
 
 /** The `?item=` a per-item route names. */
@@ -235,10 +247,16 @@ const renderRoute = HttpRouter.add(
   Effect.gen(function* () {
     const itemId = yield* itemParam;
     if (!itemId) return yield* badRequest;
+    const remoteContent = yield* remoteContentParam;
     const guestShares = yield* GuestShareService;
     return yield* guestShares.render(yield* sessionToken, itemId).pipe(
       Effect.flatMap(({ path, title }) =>
-        assetFileResponse({ path, mimeType: "text/html", fileName: htmlRenderFileName(title) }),
+        assetFileResponse({
+          path,
+          mimeType: "text/html",
+          fileName: htmlRenderFileName(title),
+          remoteContent,
+        }),
       ),
       // Each load re-checks the share, so a closed, replaced, or expired link stops it at once.
       Effect.map((response) => HttpServerResponse.setHeaders(response, NO_STORE)),

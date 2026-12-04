@@ -1,6 +1,7 @@
 import type { AssetResource } from "@t3tools/contracts";
 import {
   AssetAttachmentNotFoundError,
+  AssetHtmlRemoteContentKeyError,
   AssetSourceControlMediaUrlValidationError,
   AssetPreviewTypeValidationError,
   AssetProjectFaviconInspectionError,
@@ -254,6 +255,54 @@ function decodeRelativePath(value: string): string | null {
     return null;
   }
 }
+
+// Signed apart from asset tokens, so a remote-content key never verifies as an asset URL.
+const HTML_REMOTE_CONTENT_KEY_PREFIX = "html-remote-content:";
+
+function assetTokenFromUrl(url: string): string | null {
+  if (!URL.canParse(url, "http://localhost")) return null;
+  const { pathname } = new URL(url, "http://localhost");
+  if (!pathname.startsWith(`${ASSET_ROUTE_PREFIX}/`)) return null;
+  const token = pathname.slice(ASSET_ROUTE_PREFIX.length + 1).split("/", 1)[0];
+  return token ? token : null;
+}
+
+/**
+ * The `remote` query value that lets the page at an asset URL this server issued load remote
+ * content. A page knows its own URL, so the value is signed: the page cannot mint it for itself.
+ */
+export const issueHtmlRemoteContentKey = Effect.fn("AssetAccess.issueHtmlRemoteContentKey")(
+  function* (url: string) {
+    const token = assetTokenFromUrl(url);
+    const [encodedPayload, signature] = token?.split(".") ?? [];
+    if (!token || !encodedPayload || !signature) {
+      return yield* new AssetHtmlRemoteContentKeyError({ reason: "unknown-url" });
+    }
+    const signer = yield* AssetSigner.AssetSigner;
+    const signingKeyError = (cause: unknown) =>
+      new AssetHtmlRemoteContentKeyError({ reason: "signing-key", cause });
+    const verified = yield* signer
+      .verify(encodedPayload, signature)
+      .pipe(Effect.mapError(signingKeyError));
+    const claims = verified ? decodeClaims(encodedPayload) : null;
+    if (!claims || claims.expiresAt <= (yield* Clock.currentTimeMillis)) {
+      return yield* new AssetHtmlRemoteContentKeyError({ reason: "unknown-url" });
+    }
+    return yield* signer
+      .sign(`${HTML_REMOTE_CONTENT_KEY_PREFIX}${token}`)
+      .pipe(Effect.mapError(signingKeyError));
+  },
+);
+
+/** Whether `key` is the remote-content key for the asset token it arrived with. */
+export const verifyHtmlRemoteContentKey = Effect.fn("AssetAccess.verifyHtmlRemoteContentKey")(
+  function* (token: string, key: string) {
+    const signer = yield* AssetSigner.AssetSigner;
+    return yield* signer
+      .verify(`${HTML_REMOTE_CONTENT_KEY_PREFIX}${token}`, key)
+      .pipe(Effect.orElseSucceed(() => false));
+  },
+);
 
 export const readMcpAppHtml = Effect.fn("AssetAccess.readMcpAppHtml")(function* (filePath: string) {
   const fileSystem = yield* FileSystem.FileSystem;
