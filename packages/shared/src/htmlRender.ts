@@ -17,8 +17,8 @@ export const HTML_LOCAL_CONTENT_POLICY =
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
-// A doctype of printable ASCII and HTML whitespace only.
-const LEADING_DOCTYPE = /^<!doctype[\t\n\f\r\x20-\x3d\x3f-\x7e]*>/i;
+// The tokenizer ends a doctype at its first ">", even inside a quoted identifier.
+const LEADING_DOCTYPE = /^<!doctype[^>]*>/i;
 
 const isSpace = (char: string | undefined) => char !== undefined && "\t\n\f\r ".includes(char);
 const asciiLower = (text: string) => text.replace(/[A-Z]/g, (char) => char.toLowerCase());
@@ -43,8 +43,8 @@ function commentEnd(head: string, at: number): number {
 
 /**
  * Where leading whitespace, comments, `<?xml ...?>` and a doctype end; the policy follows them, so
- * the page keeps standards mode and its XML declaration at byte 0. A comment may hold any byte but
- * ESC: no decoder takes "-" or ">" as a trail byte, and an ISO-2022-JP escape would garble the policy.
+ * the page keeps standards mode and its XML declaration at byte 0. Each may hold any byte but ESC:
+ * no decoder takes "-" or ">" as a trail byte, and an ISO-2022-JP escape would garble the policy.
  */
 function prologEnd(head: string): number {
   let at = 0;
@@ -58,7 +58,8 @@ function prologEnd(head: string): number {
     if (end <= 0 || head.slice(at, end).includes("\x1b")) break;
     at = end;
   }
-  return at + (LEADING_DOCTYPE.exec(head.slice(at))?.[0].length ?? 0);
+  const doctype = LEADING_DOCTYPE.exec(head.slice(at))?.[0] ?? "";
+  return doctype.includes("\x1b") ? at : at + doctype.length;
 }
 
 /** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */

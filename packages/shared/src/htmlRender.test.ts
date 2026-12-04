@@ -432,6 +432,18 @@ describe("withHtmlLocalContentPolicy", () => {
     );
   });
 
+  it("keeps a doctype with non-ASCII or control bytes ahead of the policy", () => {
+    for (const doctype of ['<!doctype html system "caf\xe9">', '<!doctype html "a\x00b">']) {
+      expect(text(withHtmlLocalContentPolicy(bytes(`${doctype}<p>Hi</p>`)))).toBe(
+        `${doctype}${meta}<p>Hi</p>`,
+      );
+    }
+    const utf8 = new TextEncoder().encode('<!doctype html system "café"><p>Hi</p>');
+    expect(new TextDecoder().decode(withHtmlLocalContentPolicy(utf8))).toBe(
+      `<!doctype html system "café">${meta}<p>Hi</p>`,
+    );
+  });
+
   it("puts the policy first when the doctype could change how it decodes", () => {
     const page =
       '<!doctype html \x1b$B>\x1b(B<meta charset="iso-2022-jp"><img src="https://t/p.png">';
