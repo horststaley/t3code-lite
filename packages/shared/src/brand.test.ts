@@ -227,9 +227,11 @@ describe("rebrandCatalog", () => {
     expect(renamed[renamedKey]).toBe("V3-Studio-Threads erstellen");
   });
 
-  it("leaves a translation that says T3 more often than its English names the app", () => {
-    const text = "Create T3 threads";
-    const key = hashContent(text as never, { $format: "MESSAGE_TREE" });
+  it("leaves a translation's T3 that names a kept name, or more often than its English the app", () => {
+    const rebrand = (text: string, translation: string) => {
+      const key = hashContent(text as never, { $format: "MESSAGE_TREE" });
+      return rebrandCatalog({ [key]: translation }, { [key]: text })[key];
+    };
     for (const translation of [
       "T3-Threads mit T3 Connect erstellen",
       "Skapa T3-trådar via T3 Connects tjänst",
@@ -237,9 +239,21 @@ describe("rebrandCatalog", () => {
       "T3-Threads mit T3.workflow erstellen",
       "T3-Threads: -Namespace T3",
       "T3-Threads, const { workflow } = T3;",
+      "T3-Threads mit T3 Studio",
     ]) {
-      expect(rebrandCatalog({ [key]: translation }, { [key]: text })[key]).toBe(translation);
+      expect(rebrand("Create T3 threads", translation)).toBe(translation);
     }
+    // Counted as written, and a kept name is never renamed however many phrases the English has.
+    expect(rebrand("Create T3 threads", "Create T3 threads with T3.workflow")).toBe(
+      "Create V3 Studio threads with T3.workflow",
+    );
+    expect(rebrand("Create T3 threads on the T3 server", "T3-Threads mit T3.workflow")).toBe(
+      "T3-Threads mit T3.workflow",
+    );
+    // Upstream's full name, renamed on its own, isn't counted.
+    expect(rebrand("Open T3 Code in this T3 home", "Öppna T3 Codes T3-hem")).toBe(
+      "Öppna V3 Studios V3-Studio-hem",
+    );
   });
 
   it("renames only listed phrases in a message that also keeps a T3, and lists it", () => {

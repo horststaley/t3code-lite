@@ -60,6 +60,31 @@ export const SHORTHAND = new RegExp(
   "g",
 );
 
+/** "T3" that stays wherever text says it: T3 Tools' services and names code reads. */
+export const KEPT_T3 = [
+  "T3 Connect",
+  "T3 Chat",
+  "T3 Tools",
+  "T3 Account",
+  "T3 account",
+  "T3 relay",
+  "T3.workflow",
+  "T3.Env",
+  "-Namespace T3",
+  "T3-Head-Moved-At",
+  "T3-Mode-Limit",
+  "[!T3-INSIGHT-",
+  "} = T3;",
+];
+
+/** Any of `KEPT_T3`, each whole, so new text such as "T3 Toolshed" isn't taken for "T3 Tools". */
+export const KEPT_T3_NAME = new RegExp(
+  KEPT_T3.map(
+    (kept) => kept.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/\w$/.test(kept) ? "(?!\\w)" : ""),
+  ).join("|"),
+  "g",
+);
+
 /** Upstream's name where it must stay, as in the notice below. */
 export const UPSTREAM_DISPLAY_NAME = "T3\u00a0Code";
 

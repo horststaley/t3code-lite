@@ -1,6 +1,13 @@
 import { hashContent } from "gt-i18n/internal";
 
-import { CLI_NAME, NOT_COMMAND, PRODUCT_NAME, rebrandText, SHORTHAND } from "./brand.ts";
+import {
+  CLI_NAME,
+  KEPT_T3_NAME,
+  NOT_COMMAND,
+  PRODUCT_NAME,
+  rebrandText,
+  SHORTHAND,
+} from "./brand.ts";
 
 // Translations also write the name as a compound, as German does in "T3-Code-Server".
 const UPSTREAM_COMPOUND = /T3-Code/g;
@@ -34,17 +41,20 @@ const countIn = (value: unknown, pattern: RegExp): number =>
 const namesShorthand = (source: unknown) => countIn(source, SHORTHAND) > 0;
 // Once renamed, only T3 Tools' services, code and upstream's name kept on purpose say "T3".
 const keepsT3 = (renamedSource: unknown) => countIn(renamedSource, /\bT3\b/g) > 0;
-// A "T3" as `renameShorthand` would rename it.
-const TRANSLATED_T3 = /(?<![\w-])T3(?!\w)/g;
+// A "T3" in a translation as written that `renameShorthand` would rename: not upstream's full name,
+// which is renamed first, inflected too ("T3 Codes").
+const TRANSLATED_T3 = /(?<![\w-])T3(?!\w|[ -]Code)/g;
 
 /**
  * Whether a translation's every "T3" names the app: its English names the app by the shorthand
- * alone, and the translation says "T3" no more often than that. Any other is left as translated:
- * which of its "T3"s is the app, or code and T3 Tools' services, no rule can tell.
+ * alone, the translation as written names no kept "T3", and it says "T3" no more often than its
+ * English names the app. Any other is left as translated: which of its "T3"s is the app, or code
+ * and T3 Tools' services, no rule can tell.
  */
 const translatesShorthand = (source: unknown, renamedSource: unknown, translation: unknown) =>
   namesShorthand(source) &&
   !keepsT3(renamedSource) &&
+  countIn(translation, KEPT_T3_NAME) === 0 &&
   countIn(translation, TRANSLATED_T3) <= countIn(source, SHORTHAND);
 
 /**
@@ -86,7 +96,7 @@ export function rebrandCatalog(
   for (const [key, source] of Object.entries(english)) {
     if (!(key in catalog)) continue;
     const renamedSource = rebrandMessage(source, rebrandText);
-    if (translatesShorthand(source, renamedSource, renamed[key])) {
+    if (translatesShorthand(source, renamedSource, catalog[key])) {
       renamed[key] = rebrandMessage(renamed[key], renameShorthand);
     }
     if (JSON.stringify(renamedSource) === JSON.stringify(source)) continue;

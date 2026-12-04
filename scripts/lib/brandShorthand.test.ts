@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import { rebrandText, SHORTHAND } from "@t3tools/shared/brand";
+import { KEPT_T3_NAME, rebrandText, SHORTHAND } from "@t3tools/shared/brand";
 import { mixedShorthandMessages, rebrandCatalog } from "@t3tools/shared/brandCatalog";
 import ts from "typescript-legacy";
 import { expect, it } from "vite-plus/test";
@@ -25,32 +25,18 @@ const UNCHECKED = new Set([
 const EMBEDDED_CODE = new Set(["packages/provider-pi/src/server/mcpExtensionSource.ts"]);
 // Shipped as written, with no rename pass, so its text may not say "T3" for the app at all.
 const NOT_RENAMED = "apps/desktop/gnome-extension/";
+// Its bundle also ships metadata GNOME shows: the extension's name and description.
+const GNOME_BUNDLE = "apps/desktop/gnome-extension/bundle.json";
 
-/** "T3" that stays after the build's rename, each a T3 Tools service or text code reads. */
-const KEPT = [
-  "T3 Connect",
-  "T3 Chat",
-  "T3 Tools",
-  "T3 Account",
-  "T3 account",
-  "T3 relay",
-  "T3.workflow",
-  "T3.Env",
-  "-Namespace T3",
-  "T3-Head-Moved-At",
-  "T3-Mode-Limit",
-  "[!T3-INSIGHT-",
-  "} = T3;",
-  // A comment in the stylesheet the diff theme holds as a string; never shown.
-  "T3 blue",
-];
-// Each kept name whole, so new text such as "T3 Toolshed" isn't taken for "T3 Tools".
-const KEPT_NAME = new RegExp(
-  KEPT.map(
-    (kept) => kept.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/\w$/.test(kept) ? "(?!\\w)" : ""),
-  ).join("|"),
-  "g",
-);
+// A comment in the stylesheet the diff theme holds as a string; never shown.
+const STYLESHEET_COMMENT = "T3 blue";
+
+const stringsOf = (value: unknown): ReadonlyArray<string> =>
+  typeof value === "string"
+    ? [value]
+    : value !== null && typeof value === "object"
+      ? Object.values(value).flatMap(stringsOf)
+      : [];
 
 function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: string }> {
   const strings: Array<{ at: string; text: string }> = [];
@@ -72,6 +58,14 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
     };
     visit(file);
   }
+  const bundle: { files: ReadonlyArray<string> } = JSON.parse(
+    NodeFS.readFileSync(NodePath.join(ROOT, GNOME_BUNDLE), "utf8"),
+  );
+  for (const name of bundle.files.filter((file) => file.endsWith(".json"))) {
+    const path = NodePath.posix.join(NodePath.posix.dirname(GNOME_BUNDLE), name);
+    const metadata: unknown = JSON.parse(NodeFS.readFileSync(NodePath.join(ROOT, path), "utf8"));
+    for (const text of stringsOf(metadata)) strings.push({ at: path, text });
+  }
   return strings;
 }
 
@@ -80,9 +74,9 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
     // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
     const built = at.startsWith(NOT_RENAMED) ? text : rebrandText(text);
     const renamed = built.replaceAll(/[ \t\r\n]+/g, " ");
-    return /\bT3\b(?!\u00a0Code)/.test(renamed.replaceAll(KEPT_NAME, ""))
-      ? [`${at}: ${renamed}`]
-      : [];
+    // Upstream's full name: the rename takes it, or text with no rename pass credits it.
+    const left = renamed.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
+    return /\bT3\b(?![\u00a0 ]Code\b)/.test(left) ? [`${at}: ${renamed}`] : [];
   });
   expect(left).toEqual([]);
 });
@@ -92,12 +86,6 @@ const CATALOGS = ["web", "mobile", "desktop"].map((app) =>
 );
 const readCatalog = (directory: string, file: string): Record<string, unknown> =>
   JSON.parse(NodeFS.readFileSync(NodePath.join(directory, file), "utf8"));
-const stringsOf = (value: unknown): ReadonlyArray<string> =>
-  typeof value === "string"
-    ? [value]
-    : value !== null && typeof value === "object"
-      ? Object.values(value).flatMap(stringsOf)
-      : [];
 
 it("finds no message naming the app by the shorthand beside a T3 that stays", () => {
   // Such a message's translations keep "T3" for the app too: it needs a decision from the owner.
@@ -131,8 +119,26 @@ it("leaves no translation calling the app T3 where its English uses a listed phr
   expect(left).toEqual([]);
 });
 
+it("keeps every kept T3 in the shipped translations", () => {
+  const changed = CATALOGS.flatMap((directory) => {
+    const english = readCatalog(directory, "en.json");
+    return NodeFS.readdirSync(directory)
+      .filter((file) => file !== "en.json")
+      .flatMap((file) => {
+        const catalog = readCatalog(directory, file);
+        const renamed = rebrandCatalog(catalog, english);
+        const kept = (value: unknown) =>
+          stringsOf(value).flatMap((text) => text.match(KEPT_T3_NAME) ?? []);
+        return Object.keys(catalog)
+          .filter((key) => kept(renamed[key]).join() !== kept(catalog[key]).join())
+          .map((key) => `${directory}/${file}: ${key}`);
+      });
+  });
+  expect(changed).toEqual([]);
+});
+
 it("takes only whole kept names for kept", () => {
-  expect("T3 Toolshed, T3 Chatty, T3 Tools, T3 Connect's".replaceAll(KEPT_NAME, "")).toBe(
+  expect("T3 Toolshed, T3 Chatty, T3 Tools, T3 Connect's".replaceAll(KEPT_T3_NAME, "")).toBe(
     "T3 Toolshed, T3 Chatty, , 's",
   );
 });
