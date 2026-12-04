@@ -1,0 +1,283 @@
+name: Android APK
+
+# Builds V3 Studio's Android APK on GitHub's own runners, with no Expo or Google Play account.
+# Fork CI calls it on every change to check that the app builds; a release calls it with `sign`
+# and the fork's key. It uploads the APK to this run's artifacts and nowhere else.
+on:
+  workflow_call:
+    inputs:
+      variant:
+        description: production or preview (development needs Metro, so it isn't built here)
+        required: false
+        default: production
+        type: string
+      abis:
+        description: Comma-separated Android ABIs to build
+        required: false
+        default: arm64-v8a
+        type: string
+      version:
+        description: App version the APK reports; empty keeps app.config.ts's
+        required: false
+        default: ""
+        type: string
+      ref:
+        description: Commit to build; empty builds the caller's
+        required: false
+        default: ""
+        type: string
+      sign:
+        description: Sign the APK with the fork's key, in a job that runs none of the repo's code
+        required: false
+        default: false
+        type: boolean
+      save_cache:
+        description: Save Gradle's download cache; only main's runs should, so PRs never evict it
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+    outputs:
+      artifact:
+        description: Name of the artifact that holds the APK
+        value: ${{ jobs.sign.outputs.artifact || jobs.build.outputs.artifact }}
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: App variant
+        required: true
+        default: production
+        type: choice
+        options: [production, preview]
+      abis:
+        description: Comma-separated Android ABIs to build
+        required: true
+        default: arm64-v8a,armeabi-v7a,x86_64
+        type: string
+      version:
+        description: App version the APK reports; empty keeps app.config.ts's
+        required: false
+        type: string
+      sign:
+        description: Sign the APK with the fork's key (repo secrets ANDROID_KEYSTORE_*)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      artifact: ${{ steps.apk.outputs.artifact }}
+    env:
+      APP_VARIANT: ${{ inputs.variant }}
+      NODE_OPTIONS: --max-old-space-size=8192
+      EXPO_NO_GIT_STATUS: "1"
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      # app.config.ts reads T3CODE_MOBILE_VERSION with `??`, so it's set only when given.
+      # Bash's =~ anchors the whole value, so a newline can't add lines to GITHUB_ENV.
+      - name: Check inputs
+        shell: bash
+        env:
+          ABIS: ${{ inputs.abis }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          case "$APP_VARIANT" in production | preview) ;; *)
+            echo "::error::variant must be production or preview, not $APP_VARIANT."
+            exit 1 ;;
+          esac
+          abi='(arm64-v8a|armeabi-v7a|x86_64|x86)'
+          if ! [[ "$ABIS" =~ ^$abi(,$abi)*$ ]]; then
+            echo "::error::abis must be a comma-separated list of Android ABIs, not $ABIS."
+            exit 1
+          fi
+          if [ -n "$VERSION" ]; then
+            if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::version must be a semver version such as 1.2.3, not $VERSION."
+              exit 1
+            fi
+            echo "T3CODE_MOBILE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      # The build runs dependency scripts and Gradle plugins; it gets no token.
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile...
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Downloads only: Gradle's build cache could carry a PR's outputs into main's builds.
+      - name: Restore Gradle downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: android-gradle-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}
+          restore-keys: android-gradle-
+
+      # Sideloaded APKs update only to a higher versionCode. The commit's time in minutes rises
+      # with every release from main, and stays below Android's limit until the year 5900.
+      - name: Set the Android versionCode
+        run: echo "T3CODE_ANDROID_VERSION_CODE=$(( $(git log -1 --format=%ct) / 60 ))" >> "$GITHUB_ENV"
+
+      - name: Generate the native project
+        working-directory: apps/mobile
+        run: vp exec expo prebuild --clean --platform android --no-install
+
+      - name: Build release APK
+        working-directory: apps/mobile/android
+        env:
+          ABIS: ${{ inputs.abis }}
+        run: >-
+          ./gradlew app:assembleRelease --no-daemon -PreactNativeArchitectures="$ABIS"
+          -x lintVitalAnalyzeRelease -x lintVitalRelease
+
+      # Which Google libraries ship (ML Kit, Play services, Firebase), and which hosts the app's
+      # links claim, since Android verifies those hosts on install.
+      - name: Summarize what the APK carries
+        working-directory: apps/mobile/android
+        shell: bash
+        run: |
+          dependencies="$(./gradlew -q app:dependencies --no-daemon --configuration releaseRuntimeClasspath)"
+          google="$(grep -oE 'com\.google\.(mlkit|android\.gms|firebase):[A-Za-z0-9._-]+' <<<"$dependencies" | sort -u || true)"
+          manifest="$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml -path '*merged_manifest*' -print -quit)"
+          test -n "$manifest"
+          hosts="$(grep -oE 'android:host="[^"]*"' "$manifest" | sort -u || true)"
+          {
+            echo "### Android APK: ${APP_VARIANT}, versionCode ${T3CODE_ANDROID_VERSION_CODE}"
+            echo
+            echo "Google libraries in the release runtime classpath:"
+            echo '```'
+            echo "${google:-(none)}"
+            echo '```'
+            echo "Hosts in the merged manifest's intent filters:"
+            echo '```'
+            echo "${hosts:-(none)}"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - id: apk
+        name: Collect APK
+        shell: bash
+        run: |
+          src=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)"
+          test -n "$aapt2"
+          # The package, versionCode and versionName the APK really carries.
+          badging="$("$aapt2" dump badging "$src")"
+          package="$(head -n 1 <<<"$badging")"
+          echo "$package" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! grep -q " versionCode='${T3CODE_ANDROID_VERSION_CODE}' " <<<"$package"; then
+            echo "::error::The APK doesn't carry versionCode ${T3CODE_ANDROID_VERSION_CODE}."
+            exit 1
+          fi
+          name="v3studio-android-${APP_VARIANT}-${T3CODE_ANDROID_VERSION_CODE}"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp "$src" "$RUNNER_TEMP/apk/$name-unsigned.apk"
+          (cd "$RUNNER_TEMP/apk" && sha256sum ./*.apk)
+          echo "artifact=$name-unsigned" >> "$GITHUB_OUTPUT"
+
+      # Gradle signs release builds with its debug key; the sign job below replaces it.
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.apk.outputs.artifact }}
+          path: ${{ runner.temp }}/apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Save Gradle downloads
+        if: inputs.save_cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: android-gradle-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}
+
+  # No checkout and no install: the key meets only the APK and the SDK's own apksigner.
+  sign:
+    name: Sign APK
+    needs: build
+    if: inputs.sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact: ${{ steps.sign.outputs.artifact }}
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/unsigned
+
+      - id: sign
+        name: Sign with the fork's key
+        env:
+          UNSIGNED: ${{ needs.build.outputs.artifact }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repo secret $name is not set, so the APK can't be signed."
+              exit 1
+            fi
+          done
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+          name="${UNSIGNED%-unsigned}"
+          mkdir -p "$RUNNER_TEMP/signed"
+          "$apksigner" sign --ks "$keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/signed/$name.apk" "$RUNNER_TEMP/unsigned/$UNSIGNED.apk"
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/signed/$name.apk" | grep -E 'SHA-256 digest|DN:'
+          (cd "$RUNNER_TEMP/signed" && sha256sum ./*.apk)
+          echo "artifact=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.sign.outputs.artifact }}
+          path: ${{ runner.temp }}/signed/*.apk
+          if-no-files-found: error
+          retention-days: 7

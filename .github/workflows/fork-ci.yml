@@ -561,6 +561,55 @@ jobs:
             cargo test --locked --manifest-path "native/$crate/Cargo.toml"
           done
 
+  # Swift and Kotlin lint. On Linux, from the runner's Homebrew: GitHub's macOS arm64 runners
+  # may never pick a job up when short of capacity.
+  mobile_lint:
+    name: Mobile Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Install SwiftLint, ktlint and detekt
+        env:
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew bundle install --file apps/mobile/Brewfile
+          echo "$HOMEBREW_PREFIX/bin" >> "$GITHUB_PATH"
+          # SwiftLint loads SourceKit from the runner's Swift toolchain.
+          sourcekit="$(find /usr /opt -name libsourcekitdInProc.so -print -quit 2>/dev/null || true)"
+          test -n "$sourcekit"
+          echo "LINUX_SOURCEKIT_LIB_PATH=$(dirname "$sourcekit")" >> "$GITHUB_ENV"
+          # lint:mobile only warns when SwiftLint is missing, so check all three are here.
+          swiftlint version && ktlint --version && detekt --version
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      - name: Lint mobile native sources
+        run: vp run lint:mobile
+
+  # Builds the release APK unsigned, so mobile changes are built and not only typechecked.
+  android:
+    name: Android
+    uses: ./.github/workflows/android-apk.yml
+    with:
+      save_cache: ${{ github.event_name == 'push' }}
+
   # Exercises the release scripts on local fixtures; nothing is built for release or published.
   release_smoke:
     name: Release Smoke
@@ -601,6 +650,8 @@ jobs:
         test_web,
         test_server,
         rust,
+        mobile_lint,
+        android,
         release_smoke,
       ]
     runs-on: ubuntu-24.04

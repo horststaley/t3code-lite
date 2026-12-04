@@ -3,7 +3,13 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  // app.config.ts copies these into process.env, which would turn an undefined into "undefined".
+  loadRepoEnv: () =>
+    Object.fromEntries(
+      ["APP_VARIANT", "T3CODE_ANDROID_VERSION_CODE"].flatMap((name) =>
+        process.env[name] === undefined ? [] : [[name, process.env[name]]],
+      ),
+    ),
 }));
 
 afterEach(() => {
@@ -36,3 +42,19 @@ it.each([
   expect(config.ios?.associatedDomains).not.toContain(`applinks:${host}`);
   expect(config.android?.intentFilters ?? []).toEqual([]);
 });
+
+it("leaves the Android versionCode to Expo unless a build sets one", async () => {
+  expect((await loadConfig("production")).android?.versionCode).toBeUndefined();
+  vi.stubEnv("T3CODE_ANDROID_VERSION_CODE", "29745360");
+  expect((await loadConfig("production")).android?.versionCode).toBe(29745360);
+});
+
+it.each(["0", "1.5", "01", "abc", "2100000001"])(
+  "rejects T3CODE_ANDROID_VERSION_CODE=%j",
+  async (value) => {
+    vi.stubEnv("T3CODE_ANDROID_VERSION_CODE", value);
+    await expect(loadConfig("production")).rejects.toThrow(
+      "T3CODE_ANDROID_VERSION_CODE must be a whole number from 1 to 2100000000.",
+    );
+  },
+);
