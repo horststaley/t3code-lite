@@ -76,10 +76,11 @@ export const addedLines = (diff: string) => diffLines(diff, "+");
 
 const NETWORK_CALL =
   /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\b[Uu]ndici\.(request|stream|pipeline|connect|upgrade)\(|\bsession\.fetch\(|\bHttpClient\b|\bHttpClientRequest\.\w+\(|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
-const UNDICI_IMPORT =
-  /\bimport\s*\{([^}]*)\}\s*from\s*["']undici["']|\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\(\s*["']undici["']/g;
-const UNDICI_CALL_NAME =
-  /^\s*(request|stream|pipeline|connect|upgrade)(?:\s*(?:as|:)\s*(\w+))?\s*$/;
+// Names a file takes from undici or Node's networking modules (`import { get as httpGet } from "node:https"`).
+const NETWORK_IMPORT =
+  /\bimport\s*\{([^}]*)\}\s*from\s*["'](?:undici|(?:node:)?(?:https?|http2|net|tls|dgram|dns(?:\/promises)?))["']|\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\(\s*["'](?:undici|(?:node:)?(?:https?|http2|net|tls|dgram|dns(?:\/promises)?))["']/g;
+const NETWORK_CALL_NAME =
+  /^\s*(request|get|stream|pipeline|connect|upgrade|createConnection|createSocket|lookup|resolve\w*)(?:\s*(?:as|:)\s*(\w+))?\s*$/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
@@ -259,27 +260,26 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     newHosts,
   );
 
-  // Calls through names a file takes from undici (`import { request } from "undici"`).
-  const undiciCalls = new Map<string, RegExp | undefined>();
-  const callsUndici = (entry: AddedLine) => {
-    if (!undiciCalls.has(entry.path)) {
-      const names = Array.from((tree.read(entry.path) ?? "").matchAll(UNDICI_IMPORT), (match) =>
+  const importedCalls = new Map<string, RegExp | undefined>();
+  const callsImported = (entry: AddedLine) => {
+    if (!importedCalls.has(entry.path)) {
+      const names = Array.from((tree.read(entry.path) ?? "").matchAll(NETWORK_IMPORT), (match) =>
         (match[1] ?? match[2])!.split(",").flatMap((part) => {
-          const named = UNDICI_CALL_NAME.exec(part);
+          const named = NETWORK_CALL_NAME.exec(part);
           return named ? [named[2] ?? named[1]!] : [];
         }),
       ).flat();
-      undiciCalls.set(
+      importedCalls.set(
         entry.path,
         names.length > 0 ? new RegExp(`(?<![\\w.])(${names.join("|")})\\(`) : undefined,
       );
     }
-    return undiciCalls.get(entry.path)?.test(entry.text) ?? false;
+    return importedCalls.get(entry.path)?.test(entry.text) ?? false;
   };
   section(
     "New network calls",
     "Added lines in shipped source that open a connection. A host the code builds at run time doesn't show above; say where each goes.",
-    shippedAdded.filter((entry) => NETWORK_CALL.test(entry.text) || callsUndici(entry)).map(item),
+    shippedAdded.filter((entry) => NETWORK_CALL.test(entry.text) || callsImported(entry)).map(item),
   );
 
   section(

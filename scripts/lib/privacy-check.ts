@@ -664,7 +664,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O1",
     what: "a pairing link built on the hosted app's origin",
     pattern:
-      /\bnew URL\(\s*["'`]\/pair\b[^)]*\b(DEFAULT_HOSTED_APP_URL|configuredHostedAppUrl|\w*[Hh]ostedApp\w*)\b/,
+      /\bnew URL\(\s*["'`]\/pair\b[^)]*\b(DEFAULT_HOSTED_APP_URL|configuredHostedAppUrl|\w*[Hh]ostedApp\w*)\b|\bapp\.t3\.codes\/pair\b/,
     code: true,
   },
   {
@@ -711,8 +711,24 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "thread, prompt or outside-MCP links falling back to the hosted app",
     except: "apps/web/src/hostedPairing.ts",
     pattern:
-      /(\?\?|\|\|)\s*DEFAULT_HOSTED_APP_URL\b|\borigin\??(?::\s*string)?\s*=\s*DEFAULT_HOSTED_APP_URL\b|Effect\.as\(DEFAULT_HOSTED_APP_URL\)|\bhostedThreadLink\([^,()]*\)|\bconfiguredHostedAppUrl\(\)/,
+      /(\?\?|\|\|)\s*DEFAULT_HOSTED_APP_URL\b|\borigin\??(?::\s*string)?\s*=\s*DEFAULT_HOSTED_APP_URL\b|Effect\.as\(DEFAULT_HOSTED_APP_URL\)|\bhostedThreadLink\([^,()]*\)|\bconfiguredHostedAppUrl\(\)|\borigin\s*:\s*DEFAULT_HOSTED_APP_URL\b/,
     code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "a link built on upstream's hosted app",
+    except: "packages/shared/src/threadLinks.ts",
+    pattern: /\b\w*[Ll]ink\w*\([^)]*\bDEFAULT_HOSTED_APP_URL\b/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "upstream's hosted app named in threadLinks.ts only to recognize its links and for ids an in-app link can't hold",
+    in: "packages/shared/src/threadLinks.ts",
+    pattern: /\bDEFAULT_HOSTED_APP_URL\b/g,
+    max: 3,
   },
   {
     kind: "absent",
@@ -771,6 +787,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
     code: true,
   },
   {
+    kind: "absent",
+    audit: "O4",
+    what: "a new Electron session through a partition option where the preview browser's session is made or handed on",
+    in: /^apps\/desktop\/src\/(preview\/BrowserSession|ipc\/methods\/preview|electron\/ElectronWindow)\.ts$/,
+    // Allowed: schema fields, the preview partition handed to the renderer, and the diagnostics copy.
+    pattern:
+      /\bpartition:\s*(?!null\b|string\b|Schema\.|yield\* manager\.getBrowserPartition\(|webPreferences\?\.partition \?\? null\b)\S|\bwebPreferences:\s*\{[^}]*\bpartition\b/,
+    code: true,
+  },
+  {
     kind: "present",
     audit: "O4",
     what: "one Electron session in the preview browser, the one whose spellchecker it turns off",
@@ -824,6 +850,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   },
   {
     kind: "absent",
+    audit: "O9",
+    what: "the font package's CDN or remote-font loaders (jsDelivr, Bunny Fonts, Google Fonts)",
+    pattern:
+      /["'`]@betteroffice\/fonts\/(cdn|remote)["'`]|\b(createFontProvider|loadRemoteFontFaces|fetchRemoteFont(Rules|Slices))\b/,
+    code: true,
+  },
+  {
+    kind: "absent",
     audit: "O10",
     what: "react-grab's core (react-grab.com version check, Google Fonts); import react-grab/primitives",
     pattern: /["'`]react-grab(\/(?!primitives["'`])[^"'`]*)?["'`]/,
@@ -843,6 +877,11 @@ export const BUNDLE_DENYLIST: ReadonlyArray<{ audit: string; what: string; patte
   { audit: "U4", what: "upstream's install script", pattern: /t3\.codes\/install/ },
   { audit: "O5", what: "Google's favicon service", pattern: /google\.com\/s2\/favicons/ },
   { audit: "O10", what: "react-grab's version check", pattern: /react-grab\.com\/api\/version/ },
+  {
+    audit: "O9",
+    what: "the font package's CDN or remote-font loaders",
+    pattern: /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css/,
+  },
   {
     audit: "O10",
     what: "react-grab's Google Fonts import",

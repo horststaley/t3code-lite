@@ -955,6 +955,63 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  {
+    what: "a link built on upstream's hosted app",
+    change: [
+      add("apps/web/src/privacyProbe.ts", "copy(hostedThreadLink(ref, DEFAULT_HOSTED_APP_URL));\n"),
+    ],
+  },
+  {
+    what: "thread, prompt or outside-MCP links falling back to the hosted app",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        "copy(buildNewThreadLink({ prompt, origin: DEFAULT_HOSTED_APP_URL }));\n",
+      ),
+    ],
+  },
+  {
+    what: "upstream's hosted app named in threadLinks.ts only to recognize its links and for ids an in-app link can't hold",
+    change: [
+      edit(
+        "packages/shared/src/threadLinks.ts",
+        "const HOSTED_PREFIX = ",
+        "export const SHARE_ORIGIN = DEFAULT_HOSTED_APP_URL;\nconst HOSTED_PREFIX = ",
+      ),
+    ],
+  },
+  {
+    what: "a pairing link built on the hosted app's origin",
+    change: [
+      add("apps/web/src/privacyProbe.ts", 'const url = new URL("https://app.t3.codes/pair");\n'),
+    ],
+  },
+  ...[
+    {
+      path: "apps/desktop/src/electron/ElectronWindow.ts",
+      anchor: "      const webPreferences = options.webPreferences;\n",
+    },
+    {
+      path: "apps/desktop/src/preview/BrowserSession.ts",
+      anchor: "          const browserSession = session.fromPartition(partition);\n",
+    },
+  ].map(({ path, anchor }) => ({
+    what: "a new Electron session through a partition option where the preview browser's session is made or handed on",
+    change: [
+      edit(
+        path,
+        anchor,
+        `${anchor}      new BrowserWindow({ webPreferences: { partition: "persist:oauth" } });\n`,
+      ),
+    ],
+  })),
+  ...[
+    'import { createFontProvider } from "@betteroffice/fonts/cdn";\n',
+    'const { loadRemoteFontFaces } = await import("@betteroffice/fonts/remote");\n',
+  ].map((text) => ({
+    what: "the font package's CDN or remote-font loaders (jsDelivr, Bunny Fonts, Google Fonts)",
+    change: [add("apps/web/src/components/files/office/privacyProbe.ts", text)],
+  })),
   ...["FirebaseAnalyticsCore", "FirebaseAnalyticsIdentitySupport"].map((product) => ({
     what: "an analytics or crash-reporting SDK in a native module or crate",
     change: [
@@ -1524,6 +1581,7 @@ describe("scanBundle", () => {
       },
       { path: "dist/c.js", text: `const ingest = "https://ingest.t3.codes";` },
       { path: "dist/d.js", text: "nothing to see" },
+      { path: "dist/e.js", text: 'const css = "https://fonts.bunny.net/css?family=inter";' },
     ]);
     assert.deepStrictEqual(
       findings.map((finding) => [finding.path, finding.line, finding.audit]),
@@ -1531,6 +1589,7 @@ describe("scanBundle", () => {
         ["dist/a.js", 2, "O10"],
         ["dist/b.css", 1, "O10"],
         ["dist/c.js", 1, "T1"],
+        ["dist/e.js", 1, "O9"],
       ],
     );
   });
@@ -1643,6 +1702,8 @@ describe("syncReport", () => {
           "const reply = await undiciRequest(endpoint);",
           "const moved = process.env.T3CODE_MOVED_FROM_SCRIPT;",
           'import { request as undiciRequest } from "undici";',
+          "httpGet(endpoint);",
+          'import { get as httpGet } from "node:https";',
           "",
         ].join("\n"),
       );
@@ -1724,6 +1785,7 @@ describe("syncReport", () => {
       assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
       assert.include(report, "`apps/server/src/a.ts:24` const response = await Undici.request(");
       assert.include(report, "`apps/server/src/a.ts:25` const reply = await undiciRequest(");
+      assert.include(report, "`apps/server/src/a.ts:28` httpGet(endpoint);");
       assert.include(report, "**T3CODE_MOVED_FROM_SCRIPT** `apps/server/src/a.ts:26`");
       assert.include(report, "**mirror.vendor.io** (not listed yet)");
       assert.notInclude(report, "kept.vendor.io");
