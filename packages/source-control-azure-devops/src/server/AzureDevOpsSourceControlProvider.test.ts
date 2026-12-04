@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SourceControlProviderKind } from "@t3tools/contracts";
+import { firstNonEmptyLine } from "@t3tools/source-control-core/server/discovery";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import { processOutput } from "@t3tools/source-control-testing/TestSourceControlHost";
@@ -13,6 +14,15 @@ import * as AzureDevOpsCli from "./AzureDevOpsCli.ts";
 import * as AzureDevOpsSourceControlProvider from "./AzureDevOpsSourceControlProvider.ts";
 
 const { parseAuth } = AzureDevOpsSourceControlProvider.discovery;
+
+it("reads az's installed version without asking Microsoft for the newest", () => {
+  const { versionArgs } = AzureDevOpsSourceControlProvider.discovery;
+  assert.deepStrictEqual(versionArgs, ["version", "--output", "yaml"]);
+  // `az version --output yaml` as az 2.94.0 prints it: keys sorted, azure-cli first.
+  const output =
+    "azure-cli: 2.94.0\nazure-cli-core: 2.94.0\nazure-cli-telemetry: 1.1.0\nextensions: {}\n";
+  assert.deepStrictEqual(firstNonEmptyLine(output), Option.some("azure-cli: 2.94.0"));
+});
 
 it("reads the signed-in Azure account and says when az is signed out", () => {
   assert.deepStrictEqual(parseAuth(processOutput("azure-user@example.com\n")), {

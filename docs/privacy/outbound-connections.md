@@ -104,14 +104,14 @@ says what it removed.
   reports.
 - [T7](#t7-clerk-sdk-telemetry) Clerk SDK telemetry (development Clerk instances only).
 
-Removing T1–T7 does not touch reporting that dependencies carry themselves. Two cases were confirmed
-in source: `cloudflared`'s Sentry crash reports while a T3 Connect tunnel runs
-([C1](#c1-t3-connect)), and the bundled Cursor SDK's analytics and Statsig client, loaded only for a
-Cursor provider (see Limits). ML Kit's usage logging during Android voice input ([C8](#c8-speech))
-and in the Android pairing QR scanner (see Limits), and what the other provider CLIs and SDKs and
-the package managers the server starts send by themselves (see Limits) were not audited. The forge
-CLIs' own telemetry was checked; the paragraph below says what was found, and anything else they
-send by themselves was not audited.
+Removing T1–T7 does not touch reporting that dependencies carry themselves. GEN-14 (#15) checked
+each case below in the tool's current release. Confirmed in source: `cloudflared`'s Sentry crash
+reports while a T3 Connect tunnel runs ([C1](#c1-t3-connect)), and the bundled Cursor SDK's
+analytics, loaded only for a Cursor provider, whose Statsig client contacts no Statsig server (see
+Limits). Google's ML Kit logs usage during Android voice input ([C8](#c8-speech)) and in the Android
+pairing QR scanner (see Limits), by Google's documentation, with no switch. What the package managers
+the server starts send by themselves was not audited. The forge CLIs' own telemetry was checked; the
+paragraph below says what was found, and anything else they send by themselves was not audited.
 
 Where a tool it checked has a switch, #2 turns its reporting off. At start the server sets
 `AZURE_CORE_COLLECT_TELEMETRY=no`, `GLAB_SEND_TELEMETRY=0`, `GH_TELEMETRY=0`,
@@ -121,8 +121,11 @@ and its agent shells inherit them (`apps/server/src/cliTelemetryOptOuts.ts`; the
 commands always get `SRC_NO_TELEMETRY=1`). It starts Codex, for provider sessions, text generation
 and `t3 triage --agent codex`, with `-c analytics.enabled=false`, unless the user's Codex
 `config.toml` or launch arguments set `analytics` (`apps/server/src/provider/codexLaunchArgs.ts`).
-`cloudflared`, the Cursor SDK, Kiro, Antigravity, and the fx, Muse and ACP registry agents have no
-switch the server can set; `docs/user/telemetry.md` lists them with what the user can do. Of the
+Kiro gets `KIRO_DISABLE_TELEMETRY=1` the same way (#15): its docs name only a saved setting, and
+Kiro CLI 3.8.2's binary names the variable beside `Q_DISABLE_TELEMETRY`, which the Amazon Q Developer
+CLI it grew from reads as off when set. `cloudflared`, the Cursor SDK, Antigravity, and the fx, Muse
+and ACP registry agents have no switch the server can set; `docs/user/telemetry.md` lists them with
+what the user can do and the release each was checked at. Of the
 other forge CLIs, Cursor's `origin` gets `ORIGIN_NO_TELEMETRY=1` and Graphite's `gt`, which forge
 discovery starts when it's the `gt` on the PATH, gets `GRAPHITE_DISABLE_TELEMETRY=1`, set the same
 way. `fj` and the Gitea CLI's `gt` send no usage data, and `cafe` sends it only when the user sets
@@ -537,6 +540,16 @@ its destination; entries don't repeat that.
   Gitea's `gt` switch, `GITEA_CLI_NO_UPDATE_NOTIFIER=1` (its gt-environment(1) page and the
   `gitea/cli` README), in its own environment at start (`apps/server/src/cliUpdateCheckOptOuts.ts`),
   unless the user set it, so every command it runs, its terminals and agent shells inherit it.
+  #15 adds GitHub's and GitLab's to the same table: `GH_NO_UPDATE_NOTIFIER=1` and
+  `GH_NO_EXTENSION_UPDATE_NOTIFIER=1` (`gh help environment`; gh 2.106.1 checks github.com daily,
+  only when both its outputs are a terminal, so the server's own runs never did, but agent shells
+  and terminals could), and `GLAB_CHECK_UPDATE=0` (glab's configuration docs; glab 1.135.0 checks
+  gitlab.com daily after any command but a few machine-run ones, terminal or not), kept unset when
+  the user set its other name, `CHECK_UPDATE`. The Azure CLI has no switch: in az 2.94.0,
+  `az --version` asks `azcliprod.blob.core.windows.net` for the newest release on every run, its
+  help pages weekly and its first run after an install or update once. Discovery probed it with
+  `az --version`; #15 probes `az version --output yaml`, which reads only what's installed (an `az`
+  older than 2.9.0, which has no `az version`, now shows as failing its probe in discovery).
   Graphite's `gt`, which forge discovery runs as `gt version` when it is the `gt` on the `PATH`,
   checks for upgrades in its command runner and documents no switch.
 
@@ -706,14 +719,19 @@ its destination; entries don't repeat that.
   (read, not run), `tunnel run` initialises Sentry with a `sentry.io` DSN
   (`cmd/cloudflared/tunnel/cmd.go:50`, `:330`) and reports some recovered panics
   (`stream/stream.go:124`); its Sentry address is hard-coded, and `cloudflared` has no setting to
-  turn it off. What a report carries was not
-  read, and nothing was observed; it is a dependency's crash reporting, low risk, and sits behind
-  a Connect link.
+  turn it off. GEN-14 (#15) read further: the tunnel command's own errors, other than common network
+  ones, go to Sentry too (`cmd/cloudflared/main.go:176`, `:194`), and so do QUIC crypto errors under
+  strict post-quantum mode (`supervisor/tunnel.go:682`). The bundled `sentry-go` 0.43.0 reads
+  `SENTRY_DSN` only when the code passes no DSN, and names each event with the machine's hostname
+  (its `client.go`), so no variable turns it off. Nothing was observed; it is a dependency's crash
+  reporting, low risk, and sits behind a Connect link.
 - **Category:** user-requested service (with a dependency's crash reporting).
 - **Risk:** low. Note that `.env.example` points source builds at upstream's production relay
   and Clerk.
 - **Recommendation:** keep; whether the fork runs its own relay is outside this audit. Keeping
-  `cloudflared` keeps its Sentry reports; only patching or replacing it would stop them.
+  `cloudflared` keeps its Sentry reports; only patching or replacing it would stop them. On GEN-14
+  the owner kept it, listed in `docs/user/telemetry.md`; a `cloudflared` built without Sentry is a
+  question for GEN-15, the fork's own builds.
 
 #### C2. Clerk loaded at startup
 
@@ -770,7 +788,10 @@ its destination; entries don't repeat that.
   app asks Firebase for a token only when it registers with the relay after a T3 Connect sign-in
   (`remoteRegistration.ts:324`, reached from `setAgentAwarenessRelayTokenProvider`). Before, in
   builds with a Google services file, auto-init could register an FCM token with Google at app
-  start (Firebase SDK behaviour, not observed here).
+  start (Firebase SDK behaviour, not observed here). Firebase Messaging's own delivery metrics,
+  logged through Google's Firelog for each message received, are off unless the app turns on
+  `delivery_metrics_exported_to_big_query_enabled` (read in firebase-messaging 25.0.1's
+  `MessagingAnalytics`); #15 sets it to `false` in the same manifest so it stays off.
 - **Data sent:** device ID, label, platform and OS version, app version, push tokens and
   preferences; for each active thread, project and thread titles, phase, headline and detail,
   model name and a deep link.
@@ -939,8 +960,8 @@ its destination; entries don't repeat that.
   api.github.com/user` with a saved token, the app sign-in or `GH_TOKEN`/`GITHUB_TOKEN` (`:215`,
   `:264`, `:277`), `glab auth status`
   (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:150`), `az --version`
-  and `az account show`
-  (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:50`, `:51`),
+  (`az version --output yaml` since #15) and `az account show`
+  (`packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:52`, `:53`),
   the Forgejo CLI's probes, Bitbucket's `probeAuth`
   (`packages/source-control-bitbucket/src/server/BitbucketSourceControlProvider.ts:224`), TanStack
   Source's `src auth status` and `GET /api/v1/user` to `source.tanstack.com` (only with
@@ -991,7 +1012,7 @@ its destination; entries don't repeat that.
   (`packages/source-control-bitbucket/src/server/BitbucketApi.ts:44`, `:51`); Forgejo or Gitea and
   Azure DevOps work only through `fj`, `gt` and `az` logins made outside the app
   (`packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.ts:153`,
-  `packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:51`); the
+  `packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts:53`); the
   GitHub app sign-in exists only with the `github_app_client_id` feature flag and names upstream's
   "T3 Code for GitHub" app (`packages/source-control-github/src/server/GitHubAppSignIn.ts:105`);
   each open project's git remote; the hosts a repository's `.gitmodules` names, for submodule
@@ -1039,9 +1060,10 @@ its destination; entries don't repeat that.
   Git actions row (on by default), with the publish dialog open or not. Azure DevOps is always
   registered (`apps/server/src/sourceControl/sourceControlDefinitions.ts:23`; only TanStack Source
   is flagged, `apps/server/src/sourceControl/builtInDrivers.ts:26`), so wherever `az` is installed
-  each discovery run starts `az --version` and `az account show`, Azure login or Azure DevOps remote
-  or not; GitLab is registered the same way, so wherever `glab` is installed each run starts `glab
-  --version` and `glab auth status`, then `auth status --all` or `--hostname` when signed out
+  each discovery run starts `az --version` (`az version` since #15) and `az account show`, Azure
+  login or Azure DevOps remote or not; GitLab is registered the same way, so wherever `glab` is
+  installed each run starts `glab --version` and `glab auth status`, then `auth status --all` or
+  `--hostname` when signed out
   (`packages/source-control-gitlab/src/server/GitLabSourceControlProvider.ts:146`, `:150`, `:153`).
   The GitLab and Azure DevOps drivers run `glab` and `az` for a project's pull requests
   (`packages/source-control-gitlab/src/server/GitLabCli.ts:559`,
@@ -1107,8 +1129,9 @@ its destination; entries don't repeat that.
   Android; Apple, for the on-device speech model's assets on macOS and iOS
   (`native/apple-speech/AppleSpeechEngine.swift:54`,
   `apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift`). Transcription itself
-  runs on device with Apple's `SpeechAnalyzer`; ML Kit's own usage logging is Google's and not
-  audited here.
+  runs on device with Apple's `SpeechAnalyzer`; ML Kit logs its own usage to Google (device and app
+  details and performance metrics, by Google's ML Kit data disclosure for Android), and Google
+  documents no switch for it; GEN-14 (#15) lists it in `docs/user/telemetry.md`.
 - **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or uses
   voice input on Android; opening OpenRouter's speech settings has the server fetch OpenRouter's
   public transcription catalog, cached 10 minutes, with or without a saved key
@@ -1839,11 +1862,13 @@ its destination; entries don't repeat that.
   audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase, `expo-observe`,
   `electron-updater`) is described from their source or documentation, not observed. The Android
   app's pairing QR scanner (`expo-camera` with `barcodeScannerEnabled`,
-  `apps/mobile/app.config.ts:425`, scanning on
-  `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:328`) links Google's ML Kit
-  barcode scanner (`com.google.mlkit:barcode-scanning`, per `expo-camera`'s Android build file),
-  whose usage logging, like C8's, is Google's documented SDK behaviour and was not audited; iOS
-  scans with Apple's AVFoundation, with no Google SDK. The provider CLIs and SDKs the app runs
+  `apps/mobile/app.config.ts:409`, scanning on
+  `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:333`) links Google's ML Kit
+  barcode scanner (`com.google.mlkit:barcode-scanning` 17.3.0 and
+  `com.google.android.gms:play-services-code-scanner` 16.1.0, per `expo-camera` 58.0.14's Android
+  build file), whose usage logging, like C8's, is Google's documented SDK behaviour with no switch
+  (GEN-14, #15, lists it in `docs/user/telemetry.md`); iOS scans with Apple's AVFoundation, with no
+  Google SDK. The provider CLIs and SDKs the app runs
   (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
   can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
   doc records which ones the app starts and when. The forge CLIs' own telemetry was checked
@@ -1855,8 +1880,27 @@ its destination; entries don't repeat that.
   client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
   `cloudflare-dns.com` for a DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback
   resolver), as `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor
-  provider with the user's API key (C4); what its analytics send, and whether the entry point T3
-  loads reaches the Statsig code, was not traced.
+  provider with the user's API key (C4), through `createRequire`
+  (`packages/provider-cursor/src/server/sdk.ts`), so the package's `require` entry,
+  `dist/cjs/index.js`, kept outside the server's bundle (`scripts/lib/cli-external-packages.ts`).
+  GEN-14 (#15) traced it there. The analytics client sends `sdk.run.created`, `sdk.run.completed`,
+  `sdk.run.send_latency`, `sdk.operation.failed`, `sdk.executor.startup`,
+  `sdk.mcp.admin_tool_limit` and `sdk.request.pr_opened` events, with the SDK version, OS and
+  architecture, the model, the prompt's length and SHA-256 hash, error codes and request ids, to
+  `TrackEvents` on Cursor's backend (`CURSOR_BACKEND_URL`, or `api2.cursor.sh`), batched every 3
+  seconds with an access token for the user's API key; no setting turns it off. The Statsig client
+  never reaches Statsig: the SDK builds it (`dist/cjs/931.js`) with
+  `networkConfig.preventAllNetworkTraffic`, `disableLogging` and `disableStorage`, and hands it the
+  configuration it fetches from Cursor's own `AnalyticsService/BootstrapStatsig`;
+  `@statsig/client-core` 3.31.0 returns before every GET and POST and every error report when
+  `preventAllNetworkTraffic` is set, so its fallback DNS lookup never runs, and its one other path,
+  a `sendBeacon` of logged events while a page unloads, is behind `disableLogging`
+  (`EventLogger.js:191`). The gates it reads decide goal continuation and the team's MCP tool
+  limits.
+  Transitive dependencies: GEN-3's scan of the built web, desktop and server bundles (Fork CI's
+  Build job) finds none of the removed hosts on `main` at `9eec4fe391`, and of the lockfile's
+  packages only the Cursor SDK's Statsig client and the marketing site's `@astrojs/telemetry`
+  (outside this audit, see Left out) are reporting SDKs by name.
 - **Runtime:** no traffic was captured, so a call built in a way the searches above miss could
   remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview browser
   opens (C9) depend on the page, the MCP server or the user, so the searches above can't list their

@@ -464,7 +464,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
 
   // The CLIs t3-lite starts: their own telemetry (#2, #6) and update checks (#5, #7). Set only where unset.
   ...[
-    // Forge CLIs (C7), Homebrew in provider version checks (U3), Claude Code (C4).
+    // Forge CLIs (C7), Homebrew in provider version checks (U3), Claude Code and Kiro (C4).
     ["AZURE_CORE_COLLECT_TELEMETRY", "no", "C7"],
     ["GLAB_SEND_TELEMETRY", "0", "C7"],
     ["GH_TELEMETRY", "0", "C7"],
@@ -474,6 +474,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     ["DISABLE_ERROR_REPORTING", "1", "C4"],
     ["ORIGIN_NO_TELEMETRY", "1", "C7"],
     ["GRAPHITE_DISABLE_TELEMETRY", "1", "C7"],
+    ["KIRO_DISABLE_TELEMETRY", "1", "C4"],
   ].map(([name, value, audit]) => optOut(audit!, CLI_TELEMETRY, name!, value!)),
   {
     kind: "present",
@@ -522,13 +523,25 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: file,
     pattern: /SRC_NO_TELEMETRY: "1"/,
   })),
-  optOut("U3", CLI_UPDATE_CHECKS, "GITEA_CLI_NO_UPDATE_NOTIFIER", "1"),
+  ...[
+    ["GITEA_CLI_NO_UPDATE_NOTIFIER", "1"],
+    ["GH_NO_UPDATE_NOTIFIER", "1"],
+    ["GH_NO_EXTENSION_UPDATE_NOTIFIER", "1"],
+    ["GLAB_CHECK_UPDATE", "0"],
+  ].map(([name, value]) => optOut("U3", CLI_UPDATE_CHECKS, name!, value!)),
   {
     kind: "present",
     audit: "U3",
     what: "the server applying the forge CLIs' update-check switches at start",
     in: "apps/server/src/bin.ts",
     pattern: /^\s*applyCliUpdateCheckOptOuts\(process\.env\);/m,
+  },
+  {
+    kind: "present",
+    audit: "U3",
+    what: "az's discovery probe reading its installed version, not `az --version`",
+    in: "packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts",
+    pattern: /^\s*versionArgs: \["version", "--output", "yaml"\],/m,
   },
   ...[
     ["DISABLE_AUTOUPDATER", "1"],
@@ -557,6 +570,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
     in: "packages/provider-muse/src/server/sdk.ts",
     pattern: /MUSE_NO_AUTO_UPDATE: "1"/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Firebase Messaging's delivery metrics to Firelog off on Android",
+    in: "apps/mobile/modules/t3-agent-notifications/android/src/main/AndroidManifest.xml",
+    pattern:
+      /^\s*<meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" \/>/m,
   },
 
   // Other connections, removed or redirected by #5 and #7.
