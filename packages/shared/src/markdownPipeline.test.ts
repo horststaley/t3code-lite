@@ -978,6 +978,20 @@ it("adds only the typed indentation, and renders what follows it as without it",
   }
 });
 
+it("keeps no <source> that an unwrapped element would leave inside a <picture>", () => {
+  const processor = unified()
+    .use(remarkParse)
+    .use(CHAT_MARKDOWN_REMARK_PLUGINS)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(CHAT_MARKDOWN_REHYPE_PLUGINS);
+  const markdown =
+    '<picture><foo><source srcset="https://tracker.example/pixel.png"></foo><img src="https://allowed.example/a.png"></picture>';
+  const tree = JSON.stringify(processor.runSync(processor.parse(markdown)));
+  expect(tree).not.toContain('"tagName":"source"');
+  expect(tree).not.toContain("tracker.example");
+  expect(tree).toContain("https://allowed.example/a.png");
+});
+
 it("moves a <picture>'s color-scheme sources onto its <img>, which the renderer resolves", () => {
   const processor = unified()
     .use(remarkParse)
