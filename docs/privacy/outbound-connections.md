@@ -1862,8 +1862,8 @@ its destination; entries don't repeat that.
   audited, and behaviour that depends on vendor services (Clerk, Expo, Firebase, `expo-observe`,
   `electron-updater`) is described from their source or documentation, not observed. The Android
   app's pairing QR scanner (`expo-camera` with `barcodeScannerEnabled`,
-  `apps/mobile/app.config.ts:425`, scanning on
-  `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:328`) links Google's ML Kit
+  `apps/mobile/app.config.ts:409`, scanning on
+  `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx:333`) links Google's ML Kit
   barcode scanner (`com.google.mlkit:barcode-scanning` 17.3.0 and
   `com.google.android.gms:play-services-code-scanner` 16.1.0, per `expo-camera` 58.0.14's Android
   build file), whose usage logging, like C8's, is Google's documented SDK behaviour with no switch
@@ -1888,12 +1888,15 @@ its destination; entries don't repeat that.
   `sdk.mcp.admin_tool_limit` and `sdk.request.pr_opened` events, with the SDK version, OS and
   architecture, the model, the prompt's length and SHA-256 hash, error codes and request ids, to
   `TrackEvents` on Cursor's backend (`CURSOR_BACKEND_URL`, or `api2.cursor.sh`), batched every 3
-  seconds with an access token for the user's API key; no setting turns it off. The Statsig client never reaches
-  Statsig: the SDK builds it (`dist/cjs/931.js`) with `networkConfig.preventAllNetworkTraffic`,
-  `disableLogging` and `disableStorage`, and hands it the configuration it fetches from Cursor's
-  own `AnalyticsService/BootstrapStatsig`; `@statsig/client-core` 3.31.0 returns before every
-  request and error report when `preventAllNetworkTraffic` is set, so its fallback DNS lookup never
-  runs. The gates it reads decide goal continuation and the team's MCP tool limits.
+  seconds with an access token for the user's API key; no setting turns it off. The Statsig client
+  never reaches Statsig: the SDK builds it (`dist/cjs/931.js`) with
+  `networkConfig.preventAllNetworkTraffic`, `disableLogging` and `disableStorage`, and hands it the
+  configuration it fetches from Cursor's own `AnalyticsService/BootstrapStatsig`;
+  `@statsig/client-core` 3.31.0 returns before every GET and POST and every error report when
+  `preventAllNetworkTraffic` is set, so its fallback DNS lookup never runs, and its one other path,
+  a `sendBeacon` of logged events while a page unloads, is behind `disableLogging`
+  (`EventLogger.js:191`). The gates it reads decide goal continuation and the team's MCP tool
+  limits.
   Transitive dependencies: GEN-3's scan of the built web, desktop and server bundles (Fork CI's
   Build job) finds none of the removed hosts on `main` at `9eec4fe391`, and of the lockfile's
   packages only the Cursor SDK's Statsig client and the marketing site's `@astrojs/telemetry`
