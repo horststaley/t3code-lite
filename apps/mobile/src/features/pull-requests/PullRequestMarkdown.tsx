@@ -32,6 +32,7 @@ import { markdownReferenceDefinitions } from "../../lib/markdownDocument";
 import { FilePreviewGallery, useFilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { pullRequestImageSource, pullRequestMediaSource } from "./pullRequestMediaSource";
 import { RemoteImagesBar, useRemoteImageMayLoad } from "../../native/remoteImageGate";
+import { galleryImageMayLoad } from "../../lib/filePreviewGallery";
 import {
   FilePreviewModal,
   type FilePreviewSource,
@@ -145,8 +146,7 @@ export function PullRequestMarkdown(props: {
     if (!/^https?:\/\//i.test(uri)) return [];
     if (videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) !== null) return [];
     const item = pullRequestImageSource(uri, mediaContext);
-    // The gate knows the image by its href as written, which resolving may rewrite.
-    return !("uri" in item) || mayLoad(href) || mayLoad(item.uri) ? [item] : [];
+    return !("uri" in item) || galleryImageMayLoad(mayLoad, href, item.uri) ? [item] : [];
   });
   const segmentProps = {
     gallery,

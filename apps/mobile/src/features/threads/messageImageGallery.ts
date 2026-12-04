@@ -1,7 +1,7 @@
 import type { ChatAttachment, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { imageMimeType } from "@t3tools/shared/image";
 import type { FilePreviewItem } from "../../components/ui/FilePreviewModal.types";
-import { remoteAttachmentImageSource } from "../../lib/filePreviewGallery";
+import { galleryImageMayLoad, remoteAttachmentImageSource } from "../../lib/filePreviewGallery";
 import { markdownImageSources } from "../../lib/markdownImageSources";
 import { resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
 
@@ -23,8 +23,9 @@ export function messageImageGallery(
   for (const href of markdownImageSources(message.text)) {
     const preview = resolveMarkdownMediaPreview(href, { ...context, imageEmbed: true });
     if (preview?.kind !== "image") continue;
-    // The gate knows the image by its href as written, which resolving may rewrite.
-    if ("uri" in preview.source && !mayLoad(href) && !mayLoad(preview.source.uri)) continue;
+    if ("uri" in preview.source && !galleryImageMayLoad(mayLoad, href, preview.source.uri)) {
+      continue;
+    }
     images.push(preview.source);
   }
   return images;

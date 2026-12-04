@@ -216,7 +216,8 @@ const VIDEO_SRC = /\ssrc\s*=\s*["']?([^\s"'>]+)/giu;
 /**
  * markdownWithHtml drops well-formed `<video>` tags, but a malformed one (an unclosed quote, say)
  * stays text for remark while the native parser starts a video block that its player fetches.
- * Escaping it keeps it text unless every source the line names may load.
+ * Every `<video` outside code is escaped, unless every source up to the blank line that ends the
+ * native HTML block may load (attributes can continue onto later lines, and the last src wins).
  */
 export function markdownWithHeldBackVideoText(
   markdown: string,
@@ -224,25 +225,30 @@ export function markdownWithHeldBackVideoText(
 ): string {
   if (!/<video\b/iu.test(markdown)) return markdown;
   const [, source] = splitLeadingBom(markdown);
-  const edits: MarkdownEdit[] = [];
+  // Text fragments around an autolink can lack positions; code nodes always have them.
+  const code: Array<{ start: number; end: number }> = [];
   const visit = (node: MarkdownNode) => {
-    if (node.type === "text" || node.type === "html") {
+    if (node.type === "code" || node.type === "inlineCode") {
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
-      if (start === undefined || end === undefined) return;
-      for (const match of source.slice(start, end).matchAll(/<video\b/giu)) {
-        const at = start + match.index;
-        const lineEnd = source.indexOf("\n", at);
-        const line = source.slice(at, lineEnd === -1 ? undefined : lineEnd);
-        const sources = [...line.matchAll(VIDEO_SRC)].map((src) => decodeHtmlEntities(src[1]!));
-        if (sources.length > 0 && sources.every(mayLoad)) continue;
-        edits.push({ start: at, end: at, content: "\\" });
-      }
+      if (start !== undefined && end !== undefined) code.push({ start, end });
       return;
     }
     if ("children" in node) for (const child of node.children) visit(child);
   };
   visit(parser.parse(markdown));
+  const edits: MarkdownEdit[] = [];
+  for (const match of source.matchAll(/<video\b/giu)) {
+    const at = match.index;
+    if (code.some((range) => at >= range.start && at < range.end)) continue;
+    const blockEnd = /\n[ \t>]*\n/u.exec(source.slice(at));
+    const block = source.slice(at, blockEnd === null ? undefined : at + blockEnd.index);
+    const sources = [...block.matchAll(VIDEO_SRC)].map((src) => decodeHtmlEntities(src[1]!));
+    // A named reference left undecoded here may still decode to a remote URL natively.
+    const allowed = sources.every((src) => !src.includes("&") && mayLoad(src));
+    if (sources.length > 0 && allowed) continue;
+    edits.push({ start: at, end: at, content: "\\" });
+  }
   return applyMarkdownEdits(markdown, edits);
 }
 

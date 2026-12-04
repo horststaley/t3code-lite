@@ -136,11 +136,22 @@ describe("markdownWithHeldBackVideoText", () => {
     expect(
       native('<video src="https://allowed.example/a.mp4" src="https://tracker.example/b.mp4'),
     ).toMatch(/^\\<video/);
+    for (const markdown of [
+      '<video src="https://&#116;racker.example/c.mp4>',
+      '- item <video src="https://&#x74;racker.example/d.mp4>',
+      '<video src="https:&sol;&sol;allowed.example/f.mp4',
+      '- Watch:\n  <video src="https://allowed.example/a.mp4"\n  src="https://tracker.example/g.mp4" autoplay',
+      '| a |\n| - |\n| <video src="https://&#116;racker.example/e.mp4 |',
+    ]) {
+      expect(native(markdown)).not.toMatch(/(^|[^\\])<video/);
+    }
   });
 
   it("keeps a malformed tag whose source may load, and code examples, as written", () => {
-    const allowed = '<video src="https://allowed.example/a.mp4\n\ntext';
-    expect(native(allowed)).toBe(allowed);
+    // A blank line ends the HTML block, so the next tag's source doesn't count against this one.
+    const allowed =
+      '<video src="https://allowed.example/a.mp4\n\n<video src="https://tracker.example/z.mp4"';
+    expect(native(allowed)).toBe(allowed.replace("\n\n<video", "\n\n\\<video"));
     const code = '```html\n<video src="https://tracker.example/a.mp4"></video>\n```';
     expect(markdownWithHeldBackVideoText(code, mayLoad)).toBe(code);
   });
