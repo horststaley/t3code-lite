@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
@@ -19,6 +20,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import { m } from "../i18n/messages.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 
 const PREVIEW_PARTITION_PREFIX = "persist:t3code-preview-";
 /** Ephemeral partitions omit persist: but retain a product prefix so the webview gate recognizes them. */
@@ -358,7 +360,14 @@ export const make = Effect.gen(function* BrowserSessionMake() {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
+  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
+  // Read on every request, so turning the setting off applies to the next one.
+  const readLocationRequestsEnabled = clientSettings.get.pipe(
+    Effect.map(Option.exists((settings) => settings.browserLocationRequestsEnabled)),
+    Effect.orElseSucceed(() => false),
+  );
+  let locationRequestsEnabled = false;
   // One prompt at a time, so a page cannot stack dialogs by looping a deep link.
   let permissionPromptOpen = false;
   let mediaRecoveryOpen = false;
@@ -872,7 +881,26 @@ ${{ url: truncateForPrompt(url) }}`),
                 );
                 return;
               }
-              if (permission === "clipboard-read" || permission === "geolocation") {
+              if (permission === "geolocation") {
+                const requestingUrl =
+                  "requestingUrl" in details ? details.requestingUrl : undefined;
+                runFork(
+                  readLocationRequestsEnabled.pipe(
+                    Effect.map((enabled) => {
+                      locationRequestsEnabled = enabled;
+                      if (enabled) {
+                        confirmOriginPermission(webContents, permission, requestingUrl, callback);
+                        return;
+                      }
+                      // Refused without a prompt, so Chromium's location lookup never runs.
+                      permissionDecisions.geolocation.clear();
+                      callback(false);
+                    }),
+                  ),
+                );
+                return;
+              }
+              if (permission === "clipboard-read") {
                 confirmOriginPermission(
                   webContents,
                   permission,
@@ -898,8 +926,9 @@ ${{ url: truncateForPrompt(url) }}`),
             (_webContents, permission, requestingOrigin, details) => {
               if (permission === "clipboard-read" || permission === "geolocation") {
                 return (
+                  (permission !== "geolocation" || locationRequestsEnabled) &&
                   permissionDecisions[permission].get(permissionOrigin(requestingOrigin) ?? "") ===
-                  true
+                    true
                 );
               }
               if (permission === "media") {

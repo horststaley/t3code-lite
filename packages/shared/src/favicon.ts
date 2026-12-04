@@ -68,3 +68,34 @@ export function toolActivityFaviconUrl(
     faviconUrlForPage(icon.pageUrl, size)
   );
 }
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * The host a remote image would be fetched from, or null for images that load without asking:
+ * data: and blob: URLs, relative paths, and this machine's own servers.
+ */
+export function remoteImageHost(src: string): string | null {
+  if (src.length > 4096) return null;
+  try {
+    const url = new URL(src.startsWith("//") ? `https:${src}` : src);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    const host = url.hostname.toLowerCase();
+    return LOOPBACK_HOSTS.has(host) || host.endsWith(".localhost") ? null : host;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a remote image may load without the user asking first. */
+export function remoteImageAllowed(
+  src: string,
+  settings: {
+    readonly remoteImagesAutoLoad: boolean;
+    readonly remoteImageAllowedHosts: ReadonlyArray<string>;
+  },
+): boolean {
+  if (settings.remoteImagesAutoLoad) return true;
+  const host = remoteImageHost(src);
+  return host === null || settings.remoteImageAllowedHosts.includes(host);
+}

@@ -92,6 +92,10 @@ export function createPreviewEnvironmentAtoms<R, E>(
       label: "environment-data:preview:clear-profile",
       tag: WS_METHODS.previewClearProfile,
     }),
+    installBrowser: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:install-browser",
+      tag: WS_METHODS.previewInstallBrowser,
+    }),
     reportProfiles: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:report-profiles",
       tag: WS_METHODS.previewReportProfiles,

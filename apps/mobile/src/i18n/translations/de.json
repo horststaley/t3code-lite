@@ -2813,6 +2813,12 @@
   "643c9b87c32198a6": "Der Agent hat die Steuerung",
   "d7e20b83b8345d80": "Ein anderer Betrachter hat die Steuerung",
   "19dd7c79d1e9f4bd": "Zuschauen",
+  "318ccab65e1c6e9a": "Der Browser dieses Servers ist nicht installiert. Es ist die Headless-Shell von Chrome for Testing, heruntergeladen von Googles storage.googleapis.com, die T3 nur auf deine Anfrage lädt.",
+  "40dbe04618948273": [
+    "Der Browser dieses Servers ist nicht installiert. Es ist die Headless-Shell von Chrome for Testing, ein Download von ",
+    ["megabytes"],
+    " MB von Googles storage.googleapis.com, den T3 nur auf deine Anfrage lädt."
+  ],
   "92e9afbfdc86045e": "Der Host dieses Servers blockiert die Sandbox, in der sein Browser läuft. Führe dies einmal auf dem Host aus und versuche es dann erneut:",
   "edb75d060a9d1e01": "Auf dem Host dieses Servers fehlen Bibliotheken, die sein Browser braucht. Führe dies einmal auf dem Host aus und versuche es dann erneut:",
   "ced6b5dc74e91b82": "Das Relay hat den Status einer anderen Umgebung zurückgegeben.",

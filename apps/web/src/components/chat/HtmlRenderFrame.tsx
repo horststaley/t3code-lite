@@ -1,12 +1,13 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
+  htmlRemoteContentUrl,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
 import { T, useGT, Var } from "gt-react";
-import { Maximize2Icon } from "lucide-react";
+import { GlobeIcon, Maximize2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
@@ -24,6 +25,8 @@ const MAX_MEASURED_CONTENT_HEIGHTS = 200;
 
 // The height each render's page last reported, so a remounted frame opens at it before its page loads.
 const measuredContentHeights = new Map<string, number>();
+// Renders whose remote content the user allowed, so a remounted frame keeps that choice.
+const remoteContentRenders = new Set<string>();
 
 function rememberContentHeight(attachmentId: string, height: number) {
   measuredContentHeights.delete(attachmentId);
@@ -72,6 +75,8 @@ export function HtmlRenderFrame(props: {
   const failed = loaded === null && assetUrl._tag === "Failure";
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
+  const [remoteContent, setRemoteContent] = useState(() => remoteContentRenders.has(attachmentId));
+  const withRemoteContent = (url: string) => (remoteContent ? htmlRemoteContentUrl(url) : url);
   const { onFullscreenChange } = props;
   // Tied to the viewer's lifetime: unmounting while expanded must still release
   // the timeline's follow pin, which a close handler alone never reaches.
@@ -88,7 +93,9 @@ export function HtmlRenderFrame(props: {
       {src !== null ? (
         <>
           <HtmlRenderDocument
-            src={src}
+            // The document keeps its first URL, so allowing remote content needs a new one.
+            key={remoteContent ? "remote" : "blocked"}
+            src={withRemoteContent(src)}
             title={title}
             threadRef={props.threadRef}
             className="block size-full"
@@ -100,6 +107,25 @@ export function HtmlRenderFrame(props: {
             onFullscreenChange={onFullscreenChange}
           />
           <div className="absolute end-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100">
+            {remoteContent ? null : (
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    aria-label={gt`Load remote content`}
+                    size="icon-xs"
+                    variant="glass"
+                    onClick={() => {
+                      remoteContentRenders.add(attachmentId);
+                      setRemoteContent(true);
+                    }}
+                  />
+                }
+                label={gt`Load remote content. The sites that serve it see your IP address.`}
+                side="left"
+              >
+                <GlobeIcon className="size-3.5" />
+              </SharedTooltipTrigger>
+            )}
             <SharedTooltipTrigger
               render={
                 <Button
@@ -133,7 +159,7 @@ export function HtmlRenderFrame(props: {
           </div>
           {expandedSrc !== null ? (
             <HtmlRenderDialog
-              src={expandedSrc}
+              src={withRemoteContent(expandedSrc)}
               htmlRender={props.htmlRender}
               threadRef={props.threadRef}
               onClose={() => setExpandedSrc(null)}

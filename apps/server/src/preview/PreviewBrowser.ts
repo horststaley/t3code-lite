@@ -19,6 +19,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as NodeCrypto from "node:crypto";
 
 import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import { openZipArchive } from "../zipArchive.ts";
 
 // Update the version, sizes and hashes from each chrome-headless-shell zip listed at
@@ -114,6 +115,15 @@ export class PreviewBrowserInstallingError extends Schema.TaggedError<PreviewBro
   }
 }
 
+export class PreviewBrowserDownloadRequiredError extends Schema.TaggedError<PreviewBrowserDownloadRequiredError>()(
+  "PreviewBrowserDownloadRequiredError",
+  { totalBytes: Schema.Number },
+) {
+  override get message(): string {
+    return `T3's headless browser is not installed. It is Chrome for Testing's headless shell, a ${megabytes(this.totalBytes)} MB download from Google's storage.googleapis.com, which T3 fetches only when asked. Download it in Settings > Browser, or turn on "Download the headless browser when needed" there.`;
+  }
+}
+
 export class PreviewBrowserUnsupportedError extends Schema.TaggedError<PreviewBrowserUnsupportedError>()(
   "PreviewBrowserUnsupportedError",
   { platform: Schema.String, arch: Schema.String },
@@ -126,17 +136,36 @@ export class PreviewBrowserUnsupportedError extends Schema.TaggedError<PreviewBr
 export class PreviewBrowser extends Context.Service<
   PreviewBrowser,
   {
-    /** Starts installation on first call; returns progress after a bounded wait while installation continues. */
+    /**
+     * Starts installation on first call when downloads are allowed; returns progress after a
+     * bounded wait while installation continues.
+     */
     readonly executable: Effect.Effect<
       string,
-      PreviewBrowserInstallError | PreviewBrowserInstallingError | PreviewBrowserUnsupportedError
+      | PreviewBrowserInstallError
+      | PreviewBrowserInstallingError
+      | PreviewBrowserDownloadRequiredError
+      | PreviewBrowserUnsupportedError
+    >;
+    /** Installs at the user's request, whatever the download setting says. */
+    readonly install: Effect.Effect<
+      PreviewBrowserInstallProgress,
+      PreviewBrowserInstallError | PreviewBrowserUnsupportedError
     >;
     readonly installed: Effect.Effect<Option.Option<string>>;
   }
 >()("t3/preview/PreviewBrowser") {}
 
+export interface PreviewBrowserInstallProgress {
+  readonly installed: boolean;
+  readonly downloadedBytes: number;
+  readonly totalBytes: number;
+}
+
 export interface PreviewBrowserOptions {
   readonly baseDir: string;
+  /** Whether a caller other than the user's own request may start the download. */
+  readonly allowDownload?: Effect.Effect<boolean>;
   readonly release?: PreviewBrowserRelease | null;
   /** How long a caller waits on an install in progress. Provider tool calls time out near 60s. */
   readonly wait?: Duration.Input;
@@ -353,7 +382,7 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
     Effect.mapError(wrapFailure("Could not save the browser in T3's home directory.")),
   );
 
-  const join = (release: PreviewBrowserRelease) =>
+  const join = (release: PreviewBrowserRelease, start: boolean) =>
     gate.withPermit(
       Effect.gen(function* () {
         if (state._tag === "installing") return state;
@@ -367,6 +396,7 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
           state = { _tag: "installed", executable: installed.value };
           return state;
         }
+        if (!start) return { _tag: "absent" } as const;
         const done = yield* Deferred.make<string, PreviewBrowserInstallError>();
         progress.downloadedBytes = 0;
         progress.unpacking = false;
@@ -405,14 +435,18 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
       }),
     );
 
+  const allowDownload = options.allowDownload ?? Effect.succeed(true);
+
   const executable = Effect.gen(function* () {
     if (release === null) {
       return yield* new PreviewBrowserUnsupportedError({ platform, arch });
     }
-    const current = yield* join(release);
+    const current = yield* join(release, yield* allowDownload);
     switch (current._tag) {
       case "installed":
         return current.executable;
+      case "absent":
+        return yield* new PreviewBrowserDownloadRequiredError({ totalBytes: release.bytes });
       case "failed":
         return yield* current.error;
       case "installing":
@@ -433,15 +467,49 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
     }
   }).pipe(Effect.withSpan("PreviewBrowser.executable"));
 
+  const installRequested = Effect.gen(function* () {
+    if (release === null) {
+      return yield* new PreviewBrowserUnsupportedError({ platform, arch });
+    }
+    const current = yield* join(release, true);
+    const progressNow = (): PreviewBrowserInstallProgress => ({
+      installed: false,
+      downloadedBytes: progress.downloadedBytes,
+      totalBytes: release.bytes,
+    });
+    switch (current._tag) {
+      case "installed":
+        return { installed: true, downloadedBytes: release.bytes, totalBytes: release.bytes };
+      case "absent":
+        return progressNow();
+      case "failed":
+        return yield* current.error;
+      case "installing":
+        return yield* Deferred.await(current.done).pipe(
+          Effect.tapError(clearFailure),
+          Effect.as({ installed: true, downloadedBytes: release.bytes, totalBytes: release.bytes }),
+          Effect.timeoutOrElse({ duration: wait, orElse: () => Effect.succeed(progressNow()) }),
+        );
+    }
+  }).pipe(Effect.withSpan("PreviewBrowser.install"));
+
   const installed = release === null ? Effect.succeedNone : installedExecutable(release);
 
-  return PreviewBrowser.of({ executable, installed });
+  return PreviewBrowser.of({ executable, install: installRequested, installed });
 });
 
 export const layer = Layer.effect(
   PreviewBrowser,
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
-    return yield* makePreviewBrowser({ baseDir: config.baseDir });
+    const serverSettings = yield* ServerSettingsService;
+    return yield* makePreviewBrowser({
+      baseDir: config.baseDir,
+      // Unreadable settings fail closed, like the setting's default.
+      allowDownload: serverSettings.getSettings.pipe(
+        Effect.map((settings) => settings.allowHeadlessBrowserDownload),
+        Effect.orElseSucceed(() => false),
+      ),
+    });
   }),
 );

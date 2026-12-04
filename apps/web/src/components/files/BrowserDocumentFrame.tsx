@@ -14,6 +14,7 @@ import {
   type HtmlRenderShortcut,
   htmlRenderShortcutsMessage,
   HTML_RENDER_CONTAIN_SCROLL_FRAGMENT,
+  htmlRemoteContentUrl,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
   htmlRenderResult,
@@ -50,6 +51,7 @@ import { useOpenIssueLink } from "~/lib/openIssueLink";
 import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
+import { LoadRemoteContentButton } from "./LoadRemoteContentButton";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
 
 /**
@@ -163,31 +165,54 @@ export function BrowserDocumentFrame(props: {
   /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
   readonly pdfActions?: ReactNode;
 }) {
-  const key = props.documentKey ?? props.src;
-  return props.pdf ? (
-    <PdfDocument
-      key={props.documentId ?? key}
-      documentKey={key}
-      src={props.src}
-      title={props.title}
-      threadRef={props.threadRef}
-      actions={props.pdfActions}
-    />
-  ) : props.htmlRender ? (
+  // Remote content is allowed per page, so another document starts blocked again.
+  const pageId = props.documentId ?? props.src;
+  const [remotePageId, setRemotePageId] = useState<string | null>(null);
+  // Only pages the server serves carry its remote-content block; drafts are blob URLs.
+  const canLoadRemote = !props.pdf && /^https?:/i.test(props.src);
+  const remote = canLoadRemote && remotePageId === pageId;
+  const src = remote ? htmlRemoteContentUrl(props.src) : props.src;
+  const remoteSuffix = remote ? ":remote" : "";
+  const key = `${props.documentKey ?? props.src}${remoteSuffix}`;
+  if (props.pdf) {
+    return (
+      <PdfDocument
+        key={props.documentId ?? key}
+        documentKey={key}
+        src={props.src}
+        title={props.title}
+        threadRef={props.threadRef}
+        actions={props.pdfActions}
+      />
+    );
+  }
+  const page = props.htmlRender ? (
     <HtmlRenderDocument
       key={key}
-      src={props.src}
+      src={src}
       title={props.title}
       threadRef={props.threadRef}
       className="min-h-0 flex-1"
     />
   ) : (
     <FileDocument
-      key={props.documentId ?? key}
+      key={`${props.documentId ?? props.documentKey ?? props.src}${remoteSuffix}`}
       documentKey={key}
-      src={props.src}
+      src={src}
       title={props.title}
     />
+  );
+  if (!canLoadRemote) return page;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {page}
+      {remote ? null : (
+        <LoadRemoteContentButton
+          className="absolute end-2 bottom-2"
+          onClick={() => setRemotePageId(pageId)}
+        />
+      )}
+    </div>
   );
 }
 

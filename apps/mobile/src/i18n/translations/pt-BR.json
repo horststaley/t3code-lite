@@ -2785,6 +2785,12 @@
   "643c9b87c32198a6": "O agente tem o controle",
   "d7e20b83b8345d80": "Outro espectador tem o controle",
   "19dd7c79d1e9f4bd": "Assistindo",
+  "318ccab65e1c6e9a": "O navegador deste servidor não está instalado. É o shell headless do Chrome for Testing, baixado do storage.googleapis.com do Google, que o T3 só busca quando você pede.",
+  "40dbe04618948273": [
+    "O navegador deste servidor não está instalado. É o shell headless do Chrome for Testing, um download de ",
+    ["megabytes"],
+    " MB do storage.googleapis.com do Google, que o T3 só busca quando você pede."
+  ],
   "92e9afbfdc86045e": "O host deste servidor bloqueia o sandbox em que o navegador roda. Execute isto uma vez no host e tente novamente:",
   "edb75d060a9d1e01": "Faltam no host deste servidor bibliotecas de que o navegador precisa. Execute isto uma vez no host e tente novamente:",
   "ced6b5dc74e91b82": "O relay retornou o status de outro ambiente.",

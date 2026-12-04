@@ -526,6 +526,11 @@ const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {
     ) {
       return { need: value.need, command: value.command };
     }
+    if (value.need === "download") {
+      return typeof value.bytes === "number"
+        ? { need: "download", command: "", bytes: value.bytes }
+        : { need: "download", command: "" };
+    }
   } catch {}
   return { need: "sandbox", command: "sudo t3 browser setup" };
 };
@@ -534,14 +539,24 @@ export const previewStreamHostSetupMessage = (
   setup: PreviewStreamHostSetup,
   resolve: M = mFallback,
 ) =>
-  setup.need === "sandbox"
-    ? resolve(
-        msg(
-          "This server's host blocks the sandbox its browser runs in. Run this once on the host, then try again:",
-        ),
-      )
-    : resolve(
-        msg(
-          "This server's host is missing libraries its browser needs. Run this once on the host, then try again:",
-        ),
-      );
+  setup.need === "download"
+    ? setup.bytes === undefined
+      ? resolve(
+          msg(
+            "This server's browser is not installed. It is Chrome for Testing's headless shell, downloaded from Google's storage.googleapis.com, which T3 fetches only when you ask.",
+          ),
+        )
+      : resolve(
+          msg`This server's browser is not installed. It is Chrome for Testing's headless shell, a ${{ megabytes: Math.round(setup.bytes / 1_000_000) }} MB download from Google's storage.googleapis.com, which T3 fetches only when you ask.`,
+        )
+    : setup.need === "sandbox"
+      ? resolve(
+          msg(
+            "This server's host blocks the sandbox its browser runs in. Run this once on the host, then try again:",
+          ),
+        )
+      : resolve(
+          msg(
+            "This server's host is missing libraries its browser needs. Run this once on the host, then try again:",
+          ),
+        );

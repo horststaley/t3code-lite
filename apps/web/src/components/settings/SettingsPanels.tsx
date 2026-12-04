@@ -583,6 +583,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
       ? [gt`Show skills in slash menu`]
       : []),
+    ...(settings.remoteImagesAutoLoad !== DEFAULT_UNIFIED_SETTINGS.remoteImagesAutoLoad ||
+    settings.remoteImageAllowedHosts.length > 0
+      ? [gt`Remote images`]
+      : []),
     ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? [gt`Rich text composer`]
       : []),
@@ -649,6 +653,14 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...getChangedBrowserSettingLabels(settings, messages),
     ...(settings.enableAgentBrowserAccess !== DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess
       ? [gt`Agent browser access`]
+      : []),
+    ...(settings.allowAgentHtmlRemoteContent !==
+    DEFAULT_UNIFIED_SETTINGS.allowAgentHtmlRemoteContent
+      ? [gt`Agent HTML remote content`]
+      : []),
+    ...(settings.allowHeadlessBrowserDownload !==
+    DEFAULT_UNIFIED_SETTINGS.allowHeadlessBrowserDownload
+      ? [gt`Headless browser download`]
       : []),
   ];
 
@@ -723,6 +735,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
+      remoteImagesAutoLoad: DEFAULT_UNIFIED_SETTINGS.remoteImagesAutoLoad,
+      remoteImageAllowedHosts: DEFAULT_UNIFIED_SETTINGS.remoteImageAllowedHosts,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
@@ -778,8 +792,11 @@ export function useSettingsRestore(onRestored?: () => void) {
       browserSearchEngine: DEFAULT_UNIFIED_SETTINGS.browserSearchEngine,
       browserCustomSearchUrl: DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl,
       browserAutoShowFloatingPreview: DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
+      browserLocationRequestsEnabled: DEFAULT_UNIFIED_SETTINGS.browserLocationRequestsEnabled,
       pullRequestLinksOpenInApp: DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
       enableAgentBrowserAccess: DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess,
+      allowAgentHtmlRemoteContent: DEFAULT_UNIFIED_SETTINGS.allowAgentHtmlRemoteContent,
+      allowHeadlessBrowserDownload: DEFAULT_UNIFIED_SETTINGS.allowHeadlessBrowserDownload,
     });
     onRestored?.();
   };
@@ -1447,6 +1464,49 @@ export function ChatSettingsPanel() {
 
       <SettingsSection id="activity" title={gt`Activity`}>
         <ToolCallVisibilityRow />
+      </SettingsSection>
+
+      <SettingsSection id="remote-images" title={gt`Remote images`}>
+        <SettingsRow
+          {...setting("remote-images-auto-load")}
+          description={gt`Load images, favicons and logos from other sites as soon as they appear. When off, each Markdown image waits for you to load it and tools show a generic icon, so those sites don't learn when you read a thread.`}
+          resetAction={
+            settings.remoteImagesAutoLoad !== DEFAULT_UNIFIED_SETTINGS.remoteImagesAutoLoad ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset remote images to default`}
+                onClick={() =>
+                  updateSettings({
+                    remoteImagesAutoLoad: DEFAULT_UNIFIED_SETTINGS.remoteImagesAutoLoad,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.remoteImagesAutoLoad}
+              onCheckedChange={(checked) =>
+                updateSettings({ remoteImagesAutoLoad: Boolean(checked) })
+              }
+              aria-label={gt`Load remote images automatically`}
+            />
+          }
+        />
+        {settings.remoteImageAllowedHosts.length > 0 ? (
+          <SettingsRow
+            {...setting("remote-image-allowed-hosts")}
+            description={gt`Markdown images from these sites load without asking: ${{ hosts: settings.remoteImageAllowedHosts.join(", ") }}`}
+            control={
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => updateSettings({ remoteImageAllowedHosts: [] })}
+              >
+                <T>Clear</T>
+              </Button>
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection id="screen-reader" title={gt`Screen reader`}>

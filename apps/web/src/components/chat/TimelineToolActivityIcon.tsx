@@ -1,6 +1,6 @@
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { type ToolActivityIcon } from "@t3tools/contracts";
-import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
+import { remoteImageHost, toolActivityFaviconUrl } from "@t3tools/shared/favicon";
 import { getProjectFaviconCacheKey } from "@t3tools/shared/projectFavicon";
 import { use, useState } from "react";
 import { T3Wordmark } from "../T3Wordmark";
@@ -24,6 +24,7 @@ import {
   ZapIcon,
 } from "lucide-react";
 import { useAssetUrlState } from "../../assets/assetUrls";
+import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { TimelineRowCtx } from "./timelineRowContext";
 
@@ -83,13 +84,17 @@ export function ToolActivityIconView(props: {
   muted: boolean;
 }) {
   const { resolvedTheme } = use(TimelineRowCtx);
+  // Off: a site's favicon or a provider's logo would tell that site when the user reads the thread.
+  const remoteImagesAutoLoad = useClientSettings((settings) => settings.remoteImagesAutoLoad);
   const fallbackClassName = cn(props.className, props.muted && "opacity-70 light:brightness-60");
+  const loads = (src: string | null): src is string =>
+    src !== null && (remoteImagesAutoLoad || remoteImageHost(src) === null);
   if (!props.icon) {
     return <WorkEntryIcon name={props.fallbackName} className={fallbackClassName} />;
   }
   if (props.icon._tag === "website") {
     const src = toolActivityFaviconUrl(props.icon, resolvedTheme, 32);
-    return src ? (
+    return loads(src) ? (
       <ToolActivityImageIcon
         key={src}
         cacheKey={src}
@@ -107,7 +112,7 @@ export function ToolActivityIconView(props: {
       resolvedTheme === "dark"
         ? (props.icon.logoUrlDark ?? props.icon.logoUrl)
         : props.icon.logoUrl;
-    return (
+    return loads(src) ? (
       <ToolActivityImageIcon
         key={src}
         cacheKey={src}
@@ -116,6 +121,8 @@ export function ToolActivityIconView(props: {
         className={props.className}
         muted={props.muted}
       />
+    ) : (
+      <WorkEntryIcon name={props.fallbackName} className={fallbackClassName} />
     );
   }
   return (

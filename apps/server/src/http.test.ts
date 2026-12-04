@@ -37,6 +37,9 @@ import * as ServerConfig from "./config.ts";
 import { assetResponseHeaders, assetFileResponse, downloadContentDisposition } from "./http.ts";
 import * as ServerHttp from "./http.ts";
 
+const STRICT_HTML_POLICY =
+  "sandbox allow-scripts allow-forms allow-popups allow-downloads; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'";
+
 describe("MCP app asset responses", () => {
   it.effect(
     "transforms existing snapshots only with explicit render intent and fresh metadata",
@@ -955,7 +958,7 @@ describe("assetResponseHeaders", () => {
     for (const name of ["page.html", "page.HTM", "page.shtml"]) {
       expect(assetResponseHeaders(`/workspace/${name}`)).toMatchObject({
         "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+        "Content-Security-Policy": STRICT_HTML_POLICY,
       });
     }
     expect(assetResponseHeaders("/workspace/page.xhtml")).toMatchObject({
@@ -981,8 +984,19 @@ describe("assetResponseHeaders", () => {
       assetResponseHeaders("/attachments/upload.bin", { mimeType: "text/html" }),
     ).toMatchObject({
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+      "Content-Security-Policy": STRICT_HTML_POLICY,
     });
+  });
+
+  it("lets an HTML page load remote content only when the viewer asks", () => {
+    expect(assetResponseHeaders("/workspace/page.html", { remoteContent: true })).toHaveProperty(
+      "Content-Security-Policy",
+      "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+    );
+    expect(assetResponseHeaders("/workspace/page.html", { remoteContent: false })).toHaveProperty(
+      "Content-Security-Policy",
+      STRICT_HTML_POLICY,
+    );
   });
 
   it("downloads uploaded documents without executing their content", () => {

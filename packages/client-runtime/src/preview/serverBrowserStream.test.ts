@@ -247,4 +247,26 @@ describe("preview stream host setup", () => {
     );
     expect(onHostSetup).toHaveBeenCalledExactlyOnceWith({ need: "libraries", command });
   });
+
+  it("reads a missing browser and its download size from the close reason", () => {
+    const onHostSetup = vi.fn();
+    createPreviewStreamClient(target, {
+      onFrame: vi.fn(),
+      onHostSetup,
+      onViewport: vi.fn(),
+      onConnectedChange: vi.fn(),
+      onUnauthorized: vi.fn(),
+    });
+    FakeSocket.current.dispatchEvent(
+      Object.assign(new Event("close"), {
+        code: 4503,
+        reason: JSON.stringify({ need: "download", command: "", bytes: 132_000_000 }),
+      }),
+    );
+    expect(onHostSetup).toHaveBeenCalledExactlyOnceWith({
+      need: "download",
+      command: "",
+      bytes: 132_000_000,
+    });
+  });
 });

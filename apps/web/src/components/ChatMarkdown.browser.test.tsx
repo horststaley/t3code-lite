@@ -452,6 +452,24 @@ describe("ChatMarkdown favicon privacy", () => {
   });
 });
 
+describe("ChatMarkdown remote images", () => {
+  it("holds a remote image back until the user loads it", async () => {
+    setup();
+    await using screen = await render(
+      <ChatMarkdown cwd="/tmp/project" text="![Chart](https://images.example.com/chart.png)" />,
+    );
+    expect(screen.container.querySelector("img")).toBeNull();
+    expect(screen.container.textContent).toContain("Chart from images.example.com");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load image from images.example.com" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).not.toContain("Always load from this site"),
+    );
+  });
+});
+
 describe("ChatMarkdown external link labels", () => {
   it("keeps a leading emoji whole", async () => {
     setup();

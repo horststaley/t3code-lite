@@ -81,6 +81,7 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
     readonly body?: Stream.Stream<Uint8Array>;
     readonly wait?: Duration.Input;
     readonly unsupported?: boolean;
+    readonly allowDownload?: boolean;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -103,6 +104,9 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
           sha256,
         },
     ...(options.wait === undefined ? {} : { wait: options.wait }),
+    ...(options.allowDownload === undefined
+      ? {}
+      : { allowDownload: Effect.succeed(options.allowDownload) }),
   }).pipe(
     Effect.provideService(HostProcess.Platform, hostPlatform),
     Effect.provideService(HostProcess.Architecture, "x64"),
@@ -199,6 +203,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PreviewBrowser",
       expect(yield* fs.exists(path.join(baseDir, "tools", "chrome-headless-shell", "escape"))).toBe(
         false,
       );
+    }),
+  );
+
+  it.effect("downloads nothing until the user asks while downloads are off", () =>
+    Effect.gen(function* () {
+      const { browser, requests } = yield* makeHarness({ allowDownload: false });
+
+      const error = yield* browser.executable.pipe(Effect.flip);
+
+      expect(error._tag).toBe("PreviewBrowserDownloadRequiredError");
+      expect(error.message).toContain("storage.googleapis.com");
+      expect(requests).toEqual([]);
+
+      const progress = yield* browser.install;
+      expect(progress).toEqual({
+        installed: true,
+        downloadedBytes: browserArchive.byteLength,
+        totalBytes: browserArchive.byteLength,
+      });
+      expect(requests).toEqual([
+        "https://storage.googleapis.com/chrome-headless-shell-fixture.zip",
+      ]);
+      expect(yield* browser.executable).toMatch(new RegExp(`${executableName}$`));
+      expect(requests).toHaveLength(1);
     }),
   );
 });

@@ -56,12 +56,15 @@ With no setting changed and no account signed in:
   Google's favicon service
   ([O5](#o5-google-favicon-service); #5 removed it), and the clients load favicons and Markdown
   images straight from the sites that serve them
-  ([O2](#o2-favicons-and-remote-images)).
+  ([O2](#o2-favicons-and-remote-images)). #10 holds them back in the web and desktop
+  clients until the user loads them.
 - **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name, from
   the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)); the first
   such render or server preview downloads Chrome for Testing from `storage.googleapis.com` with no
   prompt ([C9](#c9-preview-browser)); and MCP apps load from the origins their MCP server declares
-  ([O8](#o8-mcp-app-frames)).
+  ([O8](#o8-mcp-app-frames)). #10 blocks a page's remote content in the server's render and in
+  the web and desktop clients until the user allows it, and downloads Chrome for Testing only when
+  the user asks.
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
@@ -123,7 +126,8 @@ way. `fj` and the Gitea CLI's `gt` send no usage data, and `cafe` sends it only 
 Connections the user asked for: model providers they configured
 ([C4](#c4-model-providers)), source control and issue trackers they signed in to
 ([C7](#c7-source-control-and-issue-trackers)), T3 Connect when they link it
-([C1](#c1-t3-connect)), agent activity publishing, on by default when they link
+([C1](#c1-t3-connect)), agent activity publishing, on by default when they link (off when
+linking from the web or desktop app since #10)
 ([C3](#c3-agent-activity-publishing-and-push-notifications)),
 OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
 webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
@@ -163,12 +167,13 @@ checks are kept too: the desktop app's, against the fork's own releases
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
 ([C2](#c2-clerk-loaded-at-startup); #5 defers it to the first T3 Connect sign-in); with agent
-activity publishing on (the linking default), project and thread titles and agent status go to the
-relay, and on to Apple or Google for registered phones
+activity publishing on (the linking default, still from the mobile app; #10 turns it off when
+linking from the web or desktop app), project and thread titles and agent status go to the relay, and on to Apple or Google for registered phones
 ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns the hostnames of links
 in rendered Markdown (chat, file previews, PR and issue bodies) ([O5](#o5-google-favicon-service);
 removed by #5); the clients load favicons and Markdown images straight from third-party sites
-([O2](#o2-favicons-and-remote-images)); whenever the server holds GitHub credentials (a sign-in,
+([O2](#o2-favicons-and-remote-images); held back until the user loads them in the web and desktop
+clients since #10); whenever the server holds GitHub credentials (a sign-in,
 `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app asks GitHub whether the user starred
 upstream's repository ([O6](#o6-github-star-check); removed by #5), and the server looks up each
 open project's and each thread's pull request in the background and probes each forge's sign-in when
@@ -737,9 +742,9 @@ its destination; entries don't repeat that.
 - **Component:** server, mobile, relay.
 - **Code:** `apps/server/src/relay/AgentAwarenessRelay.ts:508` (reads the preference), `:563`
   (posts; publishes when `PUBLISH_AGENT_ACTIVITY_SECRET` is `"true"`,
-  `apps/server/src/cloud/config.ts:43`); on by default when linking from the web
-  (`apps/web/src/components/cloud/ConnectOnboardingDialog.tsx:117`, toggle `:381`, applied
-  `:222`) and always when linking from the mobile app
+  `apps/server/src/cloud/config.ts:43`); off by default when linking from the web or desktop app
+  since #10 (`apps/web/src/components/cloud/ConnectOnboardingDialog.tsx:117`, toggle `:381`,
+  applied `:222`) and always on when linking from the mobile app
   (`apps/mobile/src/features/cloud/linkEnvironment.ts:241`); payload
   `packages/contracts/src/relay.ts:119`; mobile registration
   `apps/mobile/src/features/agent-awareness/remoteRegistration.ts:324`,
@@ -748,8 +753,9 @@ its destination; entries don't repeat that.
   a Google services file only when the build provides one, `apps/mobile/app.config.ts:310`).
 - **Destination:** the relay, which delivers through Apple Push Notification service and
   Firebase Cloud Messaging.
-- **Trigger:** the user links an environment to T3 Connect; publishing is the linking default,
-  and from then on the server posts each active thread's state to the relay whether or not a
+- **Trigger:** the user links an environment to T3 Connect with publishing on (the default from
+  the mobile app; from the web or desktop app the user turns it on), and from then on the server
+  posts each active thread's state to the relay whether or not a
   phone has registered. Notification permission on a phone governs only whether the relay
   delivers on to Apple or Google. In builds with a Google services file, Firebase's
   auto-init may register an FCM token with Google at app start (Firebase SDK behaviour, not
@@ -760,9 +766,10 @@ its destination; entries don't repeat that.
 - **User's control:** the Publish agent activity toggle; notification permission and
   preferences on the phone.
 - **Category:** user-requested service.
-- **Risk:** low: titles and status go to the relay by default once linked, and on through Apple
-  or Google for registered phones; it stays behind a Connect sign-in.
-- **Recommendation:** keep.
+- **Risk:** low: titles and status go to the relay once linked with publishing on, and on through
+  Apple or Google for registered phones; it stays behind a Connect sign-in.
+- **Recommendation:** keep. #10 starts the onboarding toggle off in the web and desktop apps;
+  the Settings toggle and the mobile app's linking are unchanged.
 
 #### C4. Model providers
 
@@ -1130,18 +1137,27 @@ its destination; entries don't repeat that.
   `apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift:277`).
 - **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
   picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
-  package mirrors, when the user runs `t3 browser setup`; any site the user or an agent opens.
-- **Trigger:** the first preview or HTML render (O7) that needs a headless browser when none is
-  installed (`apps/server/src/htmlRender/HtmlRender.ts:667`, through
-  `apps/server/src/preview/PreviewBrowser.ts:306`); a search typed in the preview browser's
-  address bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`.
+  package mirrors, when the user runs `t3 browser setup`; any site the user or an agent opens;
+  Chromium's network location service (Google's, from Electron's defaults; not observed) when a
+  site in the desktop preview asks for the user's location and the user allows it.
+- **Trigger:** the user presses Download in Settings → Browser or on a server preview, or turns on
+  "Download the headless browser when needed" (`allowHeadlessBrowserDownload`, default off since
+  #10), after which the first preview or HTML render (O7) that needs a headless browser
+  downloads it (`apps/server/src/preview/PreviewBrowser.ts`); until then that render or preview
+  stops with a message naming the download's size and host, which agents get as a tool error and
+  a server preview shows with a Download button; a search typed in the preview browser's address
+  bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`; a site's
+  location request in the desktop preview, which #10 refuses without asking unless "Let
+  preview sites ask for your location" is on (`browserLocationRequestsEnabled`, default off,
+  `apps/desktop/src/preview/BrowserSession.ts`), and then only after the user allows that site.
 - **Data sent:** a plain GET (the archive is checked against a pinned SHA-256,
   `apps/server/src/preview/PreviewBrowser.ts:231`); the search text to the chosen engine; page
   requests from the server's or the desktop's IP, with the chosen profile's cookies and saved
   sessions, or from the phone's IP in the mobile webview.
-- **User's control:** using previews, or an agent's HTML render or preview tools; the agent
-  browser access setting (global and per project, default on); the search engine setting; the
-  profile a tab uses.
+- **User's control:** using previews, or an agent's HTML render or preview tools; the headless
+  browser's Download button and its download setting (default off); the agent browser access
+  setting (global and per project, default on); the search engine setting; the profile a tab
+  uses; the location request setting (default off) and each site's prompt.
 - **Category:** user-requested service.
 - **Risk:** low: an agent's page loads go out with the user's browser sessions by default.
 - **Recommendation:** keep.
@@ -1486,12 +1502,20 @@ its destination; entries don't repeat that.
   provider names for its tools and connectors, and the avatar hosts the forge or tracker names
   (such as `avatars.githubusercontent.com`, or Gravatar for some Jira and GitLab accounts).
 - **Trigger:** rendering tool activity or Markdown that names them; rendering a PR or issue list
-  or view.
+  or view. Since #10 the web and desktop clients show a placeholder naming the site for each
+  remote Markdown image, video or audio clip, with Load and "Always load from this site", and a
+  generic icon in place of tool favicons and provider logos, unless "Load remote images
+  automatically" is on (`remoteImagesAutoLoad`, default off,
+  `apps/web/src/components/chat/RemoteImageGate.tsx`). Workspace files, `data:` images, loopback
+  hosts and forge attachments the server fetches keep loading, and so do forge avatars. The
+  mobile app still loads them (GEN-13's mobile PR).
 - **Data sent:** GETs from the client, with its IP address and referrer policy.
-- **User's control:** none.
+- **User's control:** "Load remote images automatically" (default off), each image's Load and
+  "Always load from this site" (`remoteImageAllowedHosts`), in Settings → Chat → Remote images.
+  Forge avatars have no setting.
 - **Category:** other.
 - **Risk:** low: third-party sites learn when a client renders their content.
-- **Recommendation:** keep.
+- **Recommendation:** keep, with remote images held back by default (#10).
 
 #### O3. Triage playbook and issue filing
 
@@ -1596,23 +1620,32 @@ its destination; entries don't repeat that.
 
 - **Component:** server, web, desktop renderer, mobile.
 - **Code:** `apps/server/src/mcp/toolkits/html/tools.ts:27` (`html_preview` and `html_render`:
-  "Remote URLs load as-is"); headless Chrome sends its traffic through a SOCKS proxy that
-  blocks only local networks (`apps/server/src/htmlRender/headlessChrome.ts:204`,
-  `apps/server/src/htmlRender/publicProxy.ts`) and intercepts only the page and document
+  "Remote URLs are blocked by default: no CDN scripts, styles or web fonts" since #10, before
+  that "Remote URLs load as-is"); headless Chrome sends its traffic through a SOCKS proxy that
+  refuses every remote host unless "Agent HTML may load remote content" is on
+  (`allowAgentHtmlRemoteContent`, default off), and otherwise blocks only local networks
+  (`apps/server/src/htmlRender/headlessChrome.ts:204`,
+  `apps/server/src/htmlRender/publicProxy.ts`), and intercepts only the page and document
   navigations (`headlessChrome.ts:470`); clients show renders and HTML file previews under a
-  sandbox CSP with no network limits (`apps/server/src/http.ts:79`, `:142`) in
+  sandbox CSP that, since #10, allows only inline content and the server's own resources
+  (`default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:`) unless the viewer presses
+  "Load remote content", which reloads that page with the old CSP (`?remote=1`,
+  `apps/server/src/http.ts:79`, `:142`), in
   `apps/web/src/components/files/BrowserDocumentFrame.tsx:270`,
   `apps/web/src/components/chat/HtmlRenderDialog.tsx` and
   `apps/mobile/src/features/threads/HtmlRenderWebView.tsx:97`, and the mobile HTML file preview
   `apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx:62`.
 - **Destination:** any host the page references (CDNs and the like).
 - **Trigger:** an agent calls `html_preview` or `html_render`, or the user opens an HTML file;
-  on by default.
+  since #10 the server loads remote content only with "Agent HTML may load remote content"
+  on, and the web and desktop clients only for a page whose "Load remote content" button the user
+  presses. The mobile app still loads it (GEN-13's mobile PR).
 - **Data sent:** GETs from the server's IP and from each viewing client's IP.
-- **User's control:** none.
+- **User's control:** the "Agent HTML may load remote content" setting (default off) and each
+  page's "Load remote content" button.
 - **Category:** other.
 - **Risk:** low: the page's hosts learn when it is rendered and viewed.
-- **Recommendation:** keep.
+- **Recommendation:** keep, with remote content blocked by default (#10).
 
 #### O8. MCP app frames
 

@@ -23,6 +23,7 @@ import { resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as HtmlRender from "./HtmlRender.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { HtmlRenderBrowserError } from "./headlessChrome.ts";
 import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
@@ -45,11 +46,13 @@ const layerHtmlRender = (
             executable === undefined
               ? Effect.die("This test has no preview browser.")
               : Effect.succeed(executable),
+          install: Effect.die("This test installs no preview browser."),
           installed,
         }),
       ),
     ),
     Layer.provideMerge(McpProviderSessions.layer),
+    Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-html-render-" })),
     Layer.provideMerge(NodeServices.layer),
   );

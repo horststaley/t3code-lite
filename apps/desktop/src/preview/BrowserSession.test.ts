@@ -7,6 +7,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
 import * as NodeEvents from "node:events";
 import { beforeEach, vi } from "vite-plus/test";
 
@@ -76,6 +78,7 @@ vi.mock("electron", () => ({
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as BrowserSession from "./BrowserSession.ts";
 
 const { showMessageBox, showErrorBox } = vi.hoisted(() => ({
@@ -97,9 +100,24 @@ const layerDialog = Layer.succeed(ElectronDialog.ElectronDialog, {
     })),
   showErrorBox: (title, content) => Effect.sync(() => showErrorBox(title, content)),
 });
-const layer = BrowserSession.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, layerDialog, ElectronApp.layer),
+const layerWithClientSettings = (
+  clientSettings: Layer.Layer<DesktopClientSettings.DesktopClientSettings>,
+) =>
+  BrowserSession.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        layerDialog,
+        ElectronApp.layer,
+        clientSettings,
+      ),
+    ),
+  );
+const layer = layerWithClientSettings(DesktopClientSettings.layerTest());
+const layerLocationRequestsEnabled = layerWithClientSettings(
+  DesktopClientSettings.layerTest(
+    Option.some({ ...DEFAULT_CLIENT_SETTINGS, browserLocationRequestsEnabled: true }),
   ),
 );
 
@@ -110,6 +128,7 @@ const layerDarwin = BrowserSession.layer.pipe(
       NodeCrypto.layer,
       layerDialog,
       ElectronApp.layer,
+      DesktopClientSettings.layerTest(),
       Layer.succeed(HostProcess.Platform, "darwin"),
     ),
   ),
@@ -259,6 +278,7 @@ describe("BrowserSession", () => {
                 NodeCrypto.layer,
                 layerDialog,
                 ElectronApp.layer,
+                DesktopClientSettings.layerTest(),
                 Layer.succeed(HostProcess.Platform, "linux"),
               ),
             ),
@@ -542,6 +562,29 @@ describe("BrowserSession", () => {
       assert.isFalse(checkPermission("https://blocked.test"));
       assert.isTrue(checkPermission("https://allowed.test"));
       assert.strictEqual(showMessageBox.mock.calls.length, 2);
+    }).pipe(Effect.provide(layerLocationRequestsEnabled)),
+  );
+
+  it.effect("refuses location requests without asking while the setting is off", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+      const checkHandler = browserSession.setPermissionCheckHandler.mock.calls[0]?.[0];
+
+      showMessageBox.mockReset();
+      const granted = yield* Effect.callback<boolean>((resume) => {
+        requestHandler(null, "geolocation", (value: boolean) => resume(Effect.succeed(value)), {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        });
+      });
+      assert.isFalse(granted);
+      assert.isFalse(checkHandler(null, "geolocation", "https://maps.test", {}) as boolean);
+      assert.strictEqual(showMessageBox.mock.calls.length, 0);
     }).pipe(Effect.provide(layer)),
   );
 

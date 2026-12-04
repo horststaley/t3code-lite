@@ -7,6 +7,17 @@ import {
 import { EVENT_CODE_SHORTCUT_KEYS } from "./keybindings.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
+
+/** Query parameter that asks the server to serve an HTML page without its remote-content block. */
+export const HTML_REMOTE_CONTENT_PARAM = "remote";
+
+/** The same page URL, served so it may load remote scripts, styles, fonts and images. */
+export function htmlRemoteContentUrl(src: string): string {
+  const hash = src.indexOf("#");
+  const base = hash === -1 ? src : src.slice(0, hash);
+  const fragment = hash === -1 ? "" : src.slice(hash);
+  return `${base}${base.includes("?") ? "&" : "?"}${HTML_REMOTE_CONTENT_PARAM}=1${fragment}`;
+}
 export const HTML_RENDER_MIN_HEIGHT = 80;
 export const HTML_RENDER_MAX_HEIGHT = 2000;
 // A client fits the frame to the live page up to this height. It only stops a

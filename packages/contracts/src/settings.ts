@@ -479,6 +479,20 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_AUTO_SHOW_FLOATING_PREVIEW)),
   ),
 
+  // Off: the desktop preview denies location requests without asking, so Chromium's lookup never runs.
+  browserLocationRequestsEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
+
+  // Off: remote Markdown images, tool favicons and provider logos wait for the user, so their
+  // sites never learn what the user is reading.
+  remoteImagesAutoLoad: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+
+  // Hosts whose Markdown images load without asking, added by "Always load from this site".
+  remoteImageAllowedHosts: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+
   browserProfiles: Schema.Array(BrowserProfile).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
@@ -1465,6 +1479,14 @@ export const ServerSettings = Schema.Struct({
   ),
 
   enableAgentBrowserAccess: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Lets the server download its headless browser (Chrome for Testing) the first time it needs it. */
+  allowHeadlessBrowserDownload: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
+  /** Lets the server's render of agent HTML load the remote scripts, styles, fonts and images it names. */
+  allowAgentHtmlRemoteContent: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   /** Lets clients reach this machine's loopback ports over `/api/preview/tunnel`. */
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
@@ -1941,6 +1963,8 @@ export const ServerSettingsPatch = Schema.Struct({
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
+  allowAgentHtmlRemoteContent: Schema.optionalKey(Schema.Boolean),
+  allowHeadlessBrowserDownload: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),
   cloudSpeechCredentials: Schema.optionalKey(
     Schema.Struct({
@@ -2184,6 +2208,9 @@ export const ClientSettingsPatch = Schema.Struct({
   browserSearchEngine: Schema.optionalKey(BrowserSearchEngine),
   browserCustomSearchUrl: Schema.optionalKey(BrowserCustomSearchUrl),
   browserAutoShowFloatingPreview: Schema.optionalKey(Schema.Boolean),
+  browserLocationRequestsEnabled: Schema.optionalKey(Schema.Boolean),
+  remoteImagesAutoLoad: Schema.optionalKey(Schema.Boolean),
+  remoteImageAllowedHosts: Schema.optionalKey(Schema.Array(Schema.String)),
   browserProfiles: Schema.optionalKey(Schema.Array(BrowserProfile)),
   browserDefaultProfileId: Schema.optionalKey(BrowserProfileId),
   confirmQuit: Schema.optionalKey(QuitConfirmationMode),
