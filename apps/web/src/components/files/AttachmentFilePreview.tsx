@@ -188,9 +188,11 @@ export function AttachmentFilePreview(props: {
     // No server serves a draft, so its page carries the remote-content block itself.
     if (kind === "html" && !draftRemoteContent) {
       void file
-        .text()
-        .then((html) =>
-          publish(new Blob([withHtmlLocalContentPolicy(html)], { type: "text/html" })),
+        .arrayBuffer()
+        .then((page) =>
+          publish(
+            new Blob([withHtmlLocalContentPolicy(new Uint8Array(page))], { type: "text/html" }),
+          ),
         );
     } else {
       publish(file);

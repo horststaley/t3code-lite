@@ -15,14 +15,37 @@ export const HTML_RENDER_TOOL_NAME = "html_render";
 export const HTML_LOCAL_CONTENT_POLICY =
   "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'";
 
-/** Puts the local-content policy into a page the client shows from a Blob, which no server header covers. */
-export function withHtmlLocalContentPolicy(html: string): string {
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
+const UTF8_BOM = [0xef, 0xbb, 0xbf];
+
+/**
+ * Puts the local-content policy into a page the client shows from a Blob, which no server header
+ * covers. It edits the page's bytes, so the browser still decodes the page as the page declares.
+ * A UTF-16 page, where ASCII bytes wouldn't read as markup, comes back as UTF-8 with a BOM.
+ */
+export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const utf16 =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? "utf-16le"
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? "utf-16be"
+        : null;
+  if (utf16 !== null) {
+    const utf8 = new TextEncoder().encode(new TextDecoder(utf16).decode(bytes));
+    return withHtmlLocalContentPolicy(new Uint8Array([...UTF8_BOM, ...utf8]));
+  }
+  const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
+  // One character per byte, so a match's length is its length in bytes.
+  const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
   // After the doctype, so the page keeps its standards mode.
-  const doctype = /^\uFEFF?\s*<!doctype[^>]*>/i.exec(html);
-  return doctype === null
-    ? `${meta}${html}`
-    : `${doctype[0]}${meta}${html.slice(doctype[0].length)}`;
+  const at = start + (/^[\t\n\f\r ]*<!doctype[^>]*>/i.exec(head)?.[0].length ?? 0);
+  const meta = new TextEncoder().encode(
+    `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
+  );
+  const page = new Uint8Array(bytes.length + meta.length);
+  page.set(bytes.subarray(0, at));
+  page.set(meta, at);
+  page.set(bytes.subarray(at), at + meta.length);
+  return page;
 }
 
 /** Query parameter that asks the server to serve an HTML page without its remote-content block. */

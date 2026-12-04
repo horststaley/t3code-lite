@@ -310,14 +310,35 @@ describe("withHtmlLocalContentPolicy", () => {
   const meta =
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'\">";
 
+  const bytes = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+  const text = (page: Uint8Array) => String.fromCharCode(...page);
+
   it("puts the policy after the doctype, so the page keeps standards mode", () => {
-    expect(withHtmlLocalContentPolicy("<!DOCTYPE html><html><body>Hi</body></html>")).toBe(
-      `<!DOCTYPE html>${meta}<html><body>Hi</body></html>`,
-    );
+    expect(
+      text(withHtmlLocalContentPolicy(bytes("<!DOCTYPE html><html><body>Hi</body></html>"))),
+    ).toBe(`<!DOCTYPE html>${meta}<html><body>Hi</body></html>`);
   });
 
   it("puts the policy first in a page without a doctype", () => {
-    expect(withHtmlLocalContentPolicy("<p>Hi</p>")).toBe(`${meta}<p>Hi</p>`);
+    expect(text(withHtmlLocalContentPolicy(bytes("<p>Hi</p>")))).toBe(`${meta}<p>Hi</p>`);
+  });
+
+  it("keeps the page's own bytes, so its declared encoding still applies", () => {
+    const page = '<meta charset="windows-1252"><p>caf\xe9</p>';
+    expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(`${meta}${page}`);
+    expect(text(withHtmlLocalContentPolicy(bytes(`\xef\xbb\xbf<!doctype html><p>Hi</p>`)))).toBe(
+      `\xef\xbb\xbf<!doctype html>${meta}<p>Hi</p>`,
+    );
+  });
+
+  it("re-encodes a UTF-16 page as UTF-8 with a BOM", () => {
+    const utf16 = new Uint8Array([
+      0xff,
+      0xfe,
+      ...[..."<p>é</p>"].flatMap((c) => [c.charCodeAt(0), 0]),
+    ]);
+    expect(new TextDecoder().decode(withHtmlLocalContentPolicy(utf16))).toBe(`${meta}<p>é</p>`);
+    expect([...withHtmlLocalContentPolicy(utf16).subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   });
 });
 

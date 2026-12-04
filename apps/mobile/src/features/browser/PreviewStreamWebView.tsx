@@ -608,7 +608,13 @@ function PreviewStreamDocumentView({
               {status === "error" ? error : gt`Connecting to browser...`}
             </AppText>
           )}
-          {status === "error" && hostSetup && !compact ? (
+          {status === "error" && hostSetup?.need === "download" && !compact ? (
+            // The app can't start the download yet; the web and desktop apps can.
+            <AppText className="text-center text-sm text-foreground-muted">
+              {gt`Start the download from Settings → Browser in the web or desktop app, then try again.`}
+            </AppText>
+          ) : null}
+          {status === "error" && hostSetup && hostSetup.command !== "" && !compact ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Copy ${{ command: hostSetup.command }}`}
