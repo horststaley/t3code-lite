@@ -227,7 +227,7 @@ describe("rebrandCatalog", () => {
     expect(renamed[renamedKey]).toBe("V3-Studio-Threads erstellen");
   });
 
-  it("leaves the translation of a message that also keeps a T3, and lists it", () => {
+  it("renames only listed phrases in a message that also keeps a T3, and lists it", () => {
     const sources = [
       "Restart the T3 server after calling T3.workflow().",
       "Restart the T3 server when the T3 relay client stops.",
@@ -245,6 +245,10 @@ describe("rebrandCatalog", () => {
       english,
     );
     expect(keys.map((key) => renamed[key])).toEqual(translations);
+    const [, , connect] = keys;
+    expect(rebrandCatalog({ [connect]: sources[2] }, english)[connect]).toBe(
+      "Restart the V3 Studio server, or sign in to T3 Connect.",
+    );
     expect(mixedShorthandMessages({ ...english, a: "Create T3 threads", b: "T3 Connect" })).toEqual(
       keys,
     );

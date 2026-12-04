@@ -39,7 +39,7 @@ const keepsT3 = (renamedSource: unknown) =>
 
 /**
  * English messages that name the app by the shorthand beside a "T3" that stays. Their translations
- * are left as they are, since no rule can tell which of their "T3"s is the app.
+ * get only the listed phrases renamed, as English does: which other "T3" is the app, no rule can tell.
  */
 export function mixedShorthandMessages(english: Readonly<Record<string, unknown>>): string[] {
   return Object.entries(english)
