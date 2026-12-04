@@ -535,6 +535,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     code: true,
   },
   {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's managed auth shells named in main.tsx only by its gated imports",
+    in: "apps/web/src/main.tsx",
+    pattern: /["'`][^"'`]*\b(Electron|Browser)ManagedAuthShell(\.tsx?)?["'`]/g,
+    count: 2,
+    max: 2,
+  },
+  {
     kind: "absent",
     audit: "C2",
     what: "Clerk's native instance created outside the gated attach",
@@ -649,6 +658,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O1",
     what: "pairing links through the hosted app",
     pattern: /\bbuildHostedPairingUrl\b|\bresolveHostedPairingUrl\b/,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "a pairing link built on the hosted app's origin",
+    pattern:
+      /\bnew URL\(\s*["'`]\/pair\b[^)]*\b(DEFAULT_HOSTED_APP_URL|configuredHostedAppUrl|\w*[Hh]ostedApp\w*)\b/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "the hosted app's origin used in hostedPairing.ts only to recognize it and to pick its channel",
+    in: "apps/web/src/hostedPairing.ts",
+    pattern: /\bconfiguredHostedAppUrl\(\)/g,
+    max: 3,
   },
   {
     kind: "present",
@@ -839,13 +864,23 @@ function lineOf(text: string, index: number): number {
   return line;
 }
 
-/** The patch files pnpm-workspace.yaml's patchedDependencies applies to `name`, at any version. */
-export function patchFiles(workspace: string, name: string): Array<string> {
+/** pnpm-workspace.yaml's patchedDependencies: each package spec and the patch file it applies. */
+export function patchedDependencies(workspace: string): Map<string, string> {
   const block =
     /^patchedDependencies:\n((?:[ \t]+.*\n|[ \t]*\n|#.*\n)*)/m.exec(workspace)?.[1] ?? "";
-  return Array.from(block.matchAll(/^[ \t]+["']?([^"'\s#]+?)["']?:[ \t]*["']?([^"'\s#]+)["']?/gm))
-    .filter(([, spec]) => spec === name || spec!.startsWith(`${name}@`))
-    .map(([, , file]) => file!);
+  return new Map(
+    Array.from(
+      block.matchAll(/^[ \t]+["']?([^"'\s#]+?)["']?:[ \t]*["']?([^"'\s#]+)["']?/gm),
+      ([, spec, file]) => [spec!, file!],
+    ),
+  );
+}
+
+/** The patch files pnpm-workspace.yaml's patchedDependencies applies to `name`, at any version. */
+export function patchFiles(workspace: string, name: string): Array<string> {
+  return [...patchedDependencies(workspace)]
+    .filter(([spec]) => spec === name || spec.startsWith(`${name}@`))
+    .map(([, file]) => file);
 }
 
 /** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */

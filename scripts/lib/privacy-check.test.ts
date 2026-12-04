@@ -893,6 +893,38 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what,
     change: [add(path, `const loaded = await import(\`${specifier}\`);\n`)],
   })),
+  {
+    what: "Clerk's managed auth shells named in main.tsx only by its gated imports",
+    change: [
+      edit(
+        "apps/web/src/main.tsx",
+        'import { AppRoot } from "./AppRoot";\n',
+        'import { AppRoot } from "./AppRoot";\nimport Shell from "./components/clerk/BrowserManagedAuthShell";\n',
+      ),
+    ],
+  },
+  {
+    what: "a pairing link built on the hosted app's origin",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        'const url = new URL("/pair", DEFAULT_HOSTED_APP_URL);\n',
+      ),
+    ],
+  },
+  ...[
+    "a pairing link built on the hosted app's origin",
+    "the hosted app's origin used in hostedPairing.ts only to recognize it and to pick its channel",
+  ].map((what) => ({
+    what,
+    change: [
+      edit(
+        "apps/web/src/hostedPairing.ts",
+        "export function buildHostedChannelSelectionUrl(",
+        'export function buildPairingUrl(input: { host: string; token: string }): string {\n  const url = new URL("/pair", configuredHostedAppUrl());\n  url.searchParams.set("host", input.host);\n  return url.toString();\n}\n\nexport function buildHostedChannelSelectionUrl(',
+      ),
+    ],
+  })),
   ...["FirebaseAnalyticsCore", "FirebaseAnalyticsIdentitySupport"].map((product) => ({
     what: "an analytics or crash-reporting SDK in a native module or crate",
     change: [
@@ -1536,6 +1568,8 @@ describe("syncReport", () => {
         'const DSN = "https://k3y@o1.ingest.oldsentry.io/1";\nconst DNS = "https://[2606:4700:4700::1111]/dns-query";\n',
       );
       write("package.json", '{"scripts":{"privacy:check":"node scripts/privacy-check.ts"}}\n');
+      const patchHead = "--- a/index.js\n+++ b/index.js\n@@ -1 +1,2 @@\n x();\n";
+      write("patches/kept@1.0.0.patch", `${patchHead}+track("old-event");\n`);
       git(["init", "-q"]);
       git(["add", "-A"]);
       git(["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "base"]);
@@ -1567,6 +1601,7 @@ describe("syncReport", () => {
           '  Schema.Literals(["off", "local"]),',
           '  "T3CODE_CRASH_UPLOAD_TARGET",',
           ");",
+          "const response = await Undici.request(destination);",
           "",
         ].join("\n"),
       );
@@ -1585,8 +1620,14 @@ describe("syncReport", () => {
       );
       write(
         "pnpm-workspace.yaml",
-        'packages:\n  - apps/*\nallowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\n',
+        'packages:\n  - apps/*\nallowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\npatchedDependencies:\n  kept@1.1.0: patches/kept@1.1.0.patch\n  new-pkg@1.0.0: patches/new-pkg@1.0.0.patch\n',
       );
+      NodeFS.rmSync(NodePath.join(dir, "patches/kept@1.0.0.patch"));
+      write(
+        "patches/kept@1.1.0.patch",
+        `${patchHead}+track("old-event");\n+void fetch("https://patch.newvendor.io/v1");\n`,
+      );
+      write("patches/new-pkg@1.0.0.patch", `${patchHead}+const a = 1;\n+const b = 2;\n`);
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
       // A JS template's `${NAME}` on a removed line isn't an env read, so NAME read now is new.
       NodeFS.rmSync(NodePath.join(dir, "apps/server/src/c.ts"));
@@ -1614,6 +1655,8 @@ describe("syncReport", () => {
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
         "package.json",
+        "patches/kept@1.1.0.patch",
+        "patches/new-pkg@1.0.0.patch",
       ];
       const tree: SourceTree = {
         paths,
@@ -1623,9 +1666,21 @@ describe("syncReport", () => {
       const report = syncReport({ root: dir, since: base, tree, git });
 
       assert.include(report, "**collector.newvendor.io** (not listed yet)");
+      assert.include(
+        report,
+        '- [ ] `patches/kept@1.1.0.patch:6` +void fetch("https://patch.newvendor.io/v1");',
+      );
+      assert.notInclude(report, "old-event");
+      assert.include(
+        report,
+        "- [ ] `patches/new-pkg@1.0.0.patch` adds 2 more lines to its package",
+      );
+      assert.include(report, "**new-pkg@1.0.0** patched with `patches/new-pkg@1.0.0.patch`");
+      assert.include(report, "**kept@1.1.0** patched with `patches/kept@1.1.0.patch`");
       assert.include(report, "`apps/server/src/a.ts:2` void fetch(");
       assert.include(report, "**T3CODE_NEW_COLLECTOR_URL** `apps/server/src/a.ts:3`");
       assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
+      assert.include(report, "`apps/server/src/a.ts:24` const response = await Undici.request(");
       assert.include(report, "**NEW_OUTBOUND_URL** `apps/server/src/a.ts:4`");
       assert.include(report, "**edge.newvendor.io** (not listed yet)");
       assert.notInclude(report, "edge.oldvendor.io");

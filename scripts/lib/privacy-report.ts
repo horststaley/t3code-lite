@@ -8,9 +8,13 @@ import {
   isReservedHost,
   isShippedSource,
   lockfilePackages,
+  patchedDependencies,
   workspaceManifests,
   type SourceTree,
 } from "./privacy-check.ts";
+
+// pnpm's patches to dependencies, wherever patchedDependencies keeps them.
+const PATCH_FILE = /\.patch$/;
 
 export interface AddedLine {
   readonly path: string;
@@ -71,7 +75,7 @@ function diffLines(diff: string, sign: "+" | "-"): Array<AddedLine> {
 export const addedLines = (diff: string) => diffLines(diff, "+");
 
 const NETWORK_CALL =
-  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient\b|\bHttpClientRequest\.\w+\(|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\b[Uu]ndici\.(request|stream|pipeline|connect|upgrade)\(|\bsession\.fetch\(|\bHttpClient\b|\bHttpClientRequest\.\w+\(|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
@@ -348,6 +352,32 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       !/^\s*(\/\/|#)/.test(entry.text)
     )
       depItems.push(item(entry));
+  }
+  // A patch changes what a dependency does. Its own added lines (`+…`) that it didn't have before:
+  // those that connect, mention telemetry or name a host each get a line, the rest a count per file.
+  const patchAdds = (lines: ReadonlyArray<AddedLine>) =>
+    lines.filter((entry) => PATCH_FILE.test(entry.path) && /^\+(?!\+\+ )/.test(entry.text));
+  const patchBefore = new Set(patchAdds(removedLines).map((entry) => entry.text.trim()));
+  const patchCounts = new Map<string, number>();
+  for (const entry of patchAdds(added)) {
+    const text = entry.text.slice(1);
+    if (text.trim() === "" || patchBefore.has(entry.text.trim())) continue;
+    if (
+      NETWORK_CALL.test(text) ||
+      TELEMETRY_WORD.test(text) ||
+      hostsIn(text).some((host) => !isReservedHost(host))
+    )
+      depItems.push(item(entry));
+    else patchCounts.set(entry.path, (patchCounts.get(entry.path) ?? 0) + 1);
+  }
+  for (const [path, count] of patchCounts)
+    depItems.push(
+      `- [ ] \`${path}\` adds ${count} more line${count === 1 ? "" : "s"} to its package`,
+    );
+  const patchedBefore = patchedDependencies(readBase("pnpm-workspace.yaml") ?? "");
+  for (const [spec, file] of patchedDependencies(tree.read("pnpm-workspace.yaml") ?? "")) {
+    if (patchedBefore.get(spec) !== file)
+      depItems.push(`- [ ] **${spec}** patched with \`${file}\` (\`patchedDependencies\`)`);
   }
   section(
     "Dependencies",

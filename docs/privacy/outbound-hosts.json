@@ -122,7 +122,7 @@
       "audit": ["C2"]
     },
     "chatgpt.com": {
-      "audit": ["C5", "C14", "C16"]
+      "audit": ["C4", "C5", "C14", "C16"]
     },
     "cla-assistant.io": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
@@ -221,7 +221,7 @@
       "audit": ["C7"]
     },
     "gitea.com": {
-      "audit": ["U3"]
+      "audit": ["U3", "C7"]
     },
     "github-app-statics.socket.dev": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
@@ -413,10 +413,10 @@
       "notContacted": "a script file name, not a host"
     },
     "ssh.bitbucket.org": {
-      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
+      "audit": ["C7"]
     },
     "ssh.dev.azure.com": {
-      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
+      "audit": ["C7"]
     },
     "staging.git.cafe": {
       "audit": ["C7"]
