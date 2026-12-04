@@ -281,6 +281,11 @@ describe("rebrandCatalog", () => {
     expect(rebrand("Create T3 threads", "T3\u2011Threads erstellen")).toBe(
       "V3-Studio\u2011Threads erstellen",
     );
+    // Upstream's full name, joined with any dash, is renamed on its own and isn't counted.
+    expect(rebrand("Open T3 Code", "T3\u2011Code öffnen")).toBe("V3-Studio öffnen");
+    expect(rebrand("Open T3 Code in this T3 home", "Öppna T3\u2011Code i detta T3\u2011hem")).toBe(
+      "Öppna V3-Studio i detta V3-Studio\u2011hem",
+    );
     // Upstream's full name, renamed on its own, isn't counted.
     expect(rebrand("Open T3 Code in this T3 home", "Öppna T3 Codes T3-hem")).toBe(
       "Öppna V3 Studios V3-Studio-hem",

@@ -9,8 +9,11 @@ import {
   SHORTHAND,
 } from "./brand.ts";
 
+// A hyphen as a translation writes it: ASCII, a Unicode dash such as the non-breaking "‑", or soft.
+const DASH = String.raw`\p{Pd}\u00ad`;
+
 // Translations also write the name as a compound, as German does in "T3-Code-Server".
-const UPSTREAM_COMPOUND = /T3-Code/g;
+const UPSTREAM_COMPOUND = new RegExp(String.raw`T3[${DASH}]Code`, "gu");
 const PRODUCT_COMPOUND = PRODUCT_NAME.replaceAll(" ", "-");
 
 // And the command joined to the words around it: German compounds ("t3-Befehl"), Korean particles
@@ -22,8 +25,6 @@ const rebrandTranslation = (text: string) => {
   return NOT_COMMAND.test(renamed) ? renamed : renamed.replace(TRANSLATED_COMMAND, CLI_NAME);
 };
 
-// A hyphen as a translation writes it: ASCII, a Unicode dash such as the non-breaking "‑", or soft.
-const DASH = String.raw`\p{Pd}\u00ad`;
 const SHORTHAND_COMPOUND = new RegExp(String.raw`(?<![\w${DASH}])T3([${DASH}])(?=\p{L})`, "gu");
 const SHORTHAND_GENITIVE = new RegExp(String.raw`(?<![\w${DASH}])T3:s(?!\w)`, "gu");
 const SHORTHAND_WORD = new RegExp(
@@ -52,7 +53,7 @@ const namesShorthand = (source: unknown) => countIn(source, SHORTHAND) > 0;
 const keepsT3 = (renamedSource: unknown) => countIn(renamedSource, /\bT3\b/g) > 0;
 // A "T3" in a translation as written that `renameShorthand` would rename: not upstream's full name,
 // which is renamed first, inflected too ("T3 Codes"), or kept with a no-break space.
-const TRANSLATED_T3 = new RegExp(String.raw`(?<![\w${DASH}])T3(?!\w|[ \u00a0-]Code)`, "gu");
+const TRANSLATED_T3 = new RegExp(String.raw`(?<![\w${DASH}])T3(?!\w|[ \u00a0${DASH}]Code)`, "gu");
 
 /**
  * Whether a translation's every "T3" names the app: its English names the app by the shorthand
