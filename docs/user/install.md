@@ -66,7 +66,7 @@ This fork installs beside T3 Code and keeps its own state: its data lives in `~/
 
 Nothing moves over by itself. To start with your T3 Code threads and settings, quit both apps, then copy once:
 
-- **Server data**: copy `~/.t3/userdata` to `~/.v3studio/userdata` (on Windows, `%USERPROFILE%\.t3\userdata` to `%USERPROFILE%\.v3studio\userdata`).
+- **Server data**: copy `~/.t3/userdata` to `~/.v3studio/userdata` (on Windows, `%USERPROFILE%\.t3\userdata` to `%USERPROFILE%\.v3studio\userdata`). Then, in the copy, delete `environment-id`, `secrets/server-signing-key.bin` and every `secrets/cloud-relay-*.bin` file: without that, both servers share one environment id, one session signing key and one T3 Connect credential. V3 Studio makes new ones on its next start; pair your devices with it and sign in to T3 Connect again. Saved remote environments don't carry over either (they're encrypted with T3 Code's key); add them again.
 - **Desktop app**: window size and position come over with `userdata`. The desktop app's own preferences, such as its sidebar layout, are kept per app and don't carry over; set them again.
 - **Background service**: run `t3 service install` from this fork. T3 Code's own service keeps running until you remove it from T3 Code.
 

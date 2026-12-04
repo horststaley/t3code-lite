@@ -1,5 +1,13 @@
 import { expect, it } from "vite-plus/test";
+import { resolveLinuxDesktopEntryName } from "../src/app/DesktopEarlyElectronStartup.ts";
 import { CaptureService, CLIENT_NAMES, isWaylandSession } from "./captureService.js";
+
+it("accepts the bus names this app requests, in production and development", () => {
+  for (const isDevelopment of [false, true]) {
+    const appId = resolveLinuxDesktopEntryName(isDevelopment).replace(/\.desktop$/, "");
+    expect(CLIENT_NAMES).toContain(`${appId}.SnapShot`);
+  }
+});
 
 it("supports GNOME 50 without the removed X11 API, rejecting older X11 sessions", () => {
   expect(isWaylandSession({})).toBe(true);

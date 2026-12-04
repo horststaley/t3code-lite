@@ -121,8 +121,7 @@ of `main` for that work, never the tag-pinned diagnosis clone.
 - Give the user the title and the complete report in this conversation, and tell
   them that Issues are off on horststaley/t3code-lite, so the report is theirs to
   keep or share; there is no form to file it in. Never post it anywhere yourself,
-  with `gh` or otherwise, and never open an issue form, here or on T3 Code's
-  repository.
+  with `gh` or otherwise, and never open an issue form, here or upstream.
 - If the user pasted screenshots, remind them to keep the images with the report;
   they cannot be attached from here.
 
