@@ -1366,14 +1366,6 @@ export const GUARDS: ReadonlyArray<Guard> = [
       /\bconst load = \(event: MouseEvent\) => \{[^}]*\};\s*const alwaysLoad = \(event: MouseEvent\) => \{[\s\S]*?\bload\(event\);\s*\};\s*return \([\s\S]*?onClick=\{load\}[\s\S]*?onClick=\{alwaysLoad\}/,
   },
   {
-    kind: "absent",
-    audit: "O2",
-    what: "an always-yes answer handed where the remote image gate's answer goes",
-    pattern:
-      /\b(?:mayLoad|modelChipIcon|modelChipIconUri|galleryImageMayLoad|markdownWithHeldBackVideoText|resolvePreviewUri|messageImageGallery|presentation)\b.*=>\s*(?:true|!0)\b/,
-    code: true,
-  },
-  {
     kind: "present",
     audit: "O2",
     what: "<source> dropped from chat Markdown, where it would load outside the remote image gate",
@@ -1452,13 +1444,6 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^packages\/shared\/src\//,
     pattern:
       /\breturn page\.searchParams\.has\(HTML_REMOTE_CONTENT_PARAM\) \|\| new URL\(src\)\.origin === page\.origin;/,
-  },
-  {
-    kind: "absent",
-    audit: "O7",
-    what: "an agent page's image request read without the page's URL, which skips that check",
-    pattern: /\breadHtmlRenderImageRequest\(\s*[^,()]+(?:,\s*undefined\s*)?\)/,
-    code: true,
   },
   {
     kind: "present",

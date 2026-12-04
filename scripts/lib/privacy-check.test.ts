@@ -1555,13 +1555,13 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "kind === null ? media.uri : null",
       ],
       [
-        "an agent page's image request read without the page's URL, which skips that check",
+        "the web and mobile apps reading an agent page's image request with the page's URL",
         "apps/web/src/components/files/BrowserDocumentFrame.tsx",
         "readHtmlRenderImageRequest(event.data, src)",
         "readHtmlRenderImageRequest(event.data)",
       ],
       [
-        "an agent page's image request read without the page's URL, which skips that check",
+        "the web and mobile apps reading an agent page's image request with the page's URL",
         "apps/mobile/src/features/threads/HtmlRenderWebView.tsx",
         "readHtmlRenderImageRequest(message, pageSrc)",
         "readHtmlRenderImageRequest(message, undefined)",
@@ -1705,19 +1705,19 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         'const remoteImageAllowedHosts: ReadonlyArray<string> = ["github.com"];\nlet clientSettingsSnapshot = { ...DEFAULT_CLIENT_SETTINGS, remoteImageAllowedHosts };',
       ],
       [
-        "an always-yes answer handed where the remote image gate's answer goes",
+        "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
         "apps/mobile/src/native/T3ComposerEditor.native.tsx",
         "modelChipIcon(model, mayLoad).accent",
         "modelChipIcon(model, () => true).accent",
       ],
       [
-        "an always-yes answer handed where the remote image gate's answer goes",
+        "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
         "apps/mobile/src/native/EnrichedMarkdownText.tsx",
         "markdownWithHeldBackVideoText(markdown, mayLoad)",
         "markdownWithHeldBackVideoText(markdown, (_href) => true)",
       ],
       [
-        "an always-yes answer handed where the remote image gate's answer goes",
+        "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
         "apps/mobile/src/native/useEnrichedLinkVariants.ts",
         "presentation(url, { linkCustomization, skills, models, textStyle }, mayLoad)",
         "presentation(url, { linkCustomization, skills, models, textStyle }, () => true)",
