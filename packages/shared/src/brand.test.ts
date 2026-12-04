@@ -107,6 +107,28 @@ describe("rebrandCatalog", () => {
     expect(renamed[renamedKey]).toBe("Führe `v3studio up` aus.");
   });
 
+  it("renames the command where a translation joins it to the words around it", () => {
+    const keys = ["a", "b", "c", "d", "e"];
+    const translations = [
+      "Der t3-Befehl ist nicht verfügbar.",
+      "t3를 PATH에 추가할 수 없습니다",
+      "然后使用你常用的选项重启 t3。",
+      "Zum Beispiel ergibt t3 oder t3/ den Namen t3/add-search.",
+      "t3-thread",
+    ];
+    const renamed = rebrandCatalog(
+      Object.fromEntries(keys.map((key, index) => [key, translations[index]])),
+      {},
+    );
+    expect(keys.map((key) => renamed[key])).toEqual([
+      "Der v3studio-Befehl ist nicht verfügbar.",
+      "v3studio를 PATH에 추가할 수 없습니다",
+      "然后使用你常用的选项重启 v3studio。",
+      "Zum Beispiel ergibt t3 oder t3/ den Namen t3/add-search.",
+      "t3-thread",
+    ]);
+  });
+
   it("renames a bare t3 that is an element's child, under its renamed hash too", () => {
     const tree = ["Use ", { t: "code", i: 1, c: "t3" }, " from any terminal."];
     const key = hashContent(tree as never, { $format: "JSX" });

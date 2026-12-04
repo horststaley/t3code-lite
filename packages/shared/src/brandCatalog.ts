@@ -1,13 +1,19 @@
 import { hashContent } from "gt-i18n/internal";
 
-import { CLI_NAME, PRODUCT_NAME, rebrandText } from "./brand.ts";
+import { CLI_NAME, NOT_COMMAND, PRODUCT_NAME, rebrandText } from "./brand.ts";
 
 // Translations also write the name as a compound, as German does in "T3-Code-Server".
 const UPSTREAM_COMPOUND = /T3-Code/g;
 const PRODUCT_COMPOUND = PRODUCT_NAME.replaceAll(" ", "-");
 
-const rebrandTranslation = (text: string) =>
-  rebrandText(text).replace(UPSTREAM_COMPOUND, PRODUCT_COMPOUND);
+// And the command joined to the words around it: German compounds ("t3-Befehl"), Korean particles
+// ("t3를") and full-width punctuation ("重启 t3。").
+const TRANSLATED_COMMAND = /(?<=^|[\s`'"(])t3(?=-\p{Lu}|\p{Script=Hangul}|[。，、：；！？）])/gu;
+
+const rebrandTranslation = (text: string) => {
+  const renamed = rebrandText(text).replace(UPSTREAM_COMPOUND, PRODUCT_COMPOUND);
+  return NOT_COMMAND.test(renamed) ? renamed : renamed.replace(TRANSLATED_COMMAND, CLI_NAME);
+};
 
 /**
  * A message with `rename` applied to every string. An element's children sit under `c`, where a
