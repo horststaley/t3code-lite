@@ -911,15 +911,15 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "thread, prompt or outside-MCP links falling back to the hosted app",
     change: [add(path!, `${code}\n`)],
   })),
-  {
+  ...[
+    'const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "pingdotgg/t3code";',
+    'const DEFAULT_DESKTOP_RELEASE_REPOSITORY: string = "pingdotgg/t3code";',
+    'const repository = process.env.T3CODE_RELEASE_REPOSITORY ?? "pingdotgg/t3code";',
+    "const repo = configured || 'pingdotgg/t3code';",
+  ].map((code) => ({
     what: "upstream's releases, install scripts or npm package",
-    change: [
-      add(
-        "apps/web/src/privacyProbe.ts",
-        'const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "pingdotgg/t3code";\n',
-      ),
-    ],
-  },
+    change: [add("apps/web/src/privacyProbe.ts", `${code}\n`)],
+  })),
   {
     what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
     change: [
@@ -930,6 +930,29 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  {
+    what: "Codex's app server launched with the arguments that turn analytics off",
+    change: [
+      edit(
+        "apps/server/src/provider/CodexProvider.ts",
+        "  return codexAppServerArgs(input.launchArgs, version, configSetsAnalytics);",
+        '  return ["app-server"];',
+      ),
+    ],
+  },
+  ...[
+    "outside MCP clients' thread links from a hosted app the server names, with no default",
+    "outside MCP clients' thread links from the hosted-app config that defaults to upstream's",
+  ].map((what) => ({
+    what,
+    change: [
+      edit(
+        "apps/server/src/auth/McpOAuth.ts",
+        "    const hostedAppUrl = yield* configuredHostedAppUrlConfig.pipe(\n      Effect.map(Option.getOrUndefined),\n",
+        "    const hostedAppUrl = yield* hostedAppUrlConfig.pipe(\n",
+      ),
+    ],
+  })),
   {
     what: "upstream's analytics ingest",
     change: [
@@ -1363,7 +1386,8 @@ describe("syncReport", () => {
       );
       write("scripts/lib/privacy-check.ts", "export const GUARDS = [];\n");
       write(INVENTORY_PATH, '{"hosts":{}}\n');
-      write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
+      write("pnpm-workspace.yaml", "packages:\n  - apps/*\nallowBuilds:\n  esbuild: true\n");
+      write("apps/web/package.json", '{"dependencies":{"@sentry/browser":"9.0.0"}}\n');
       write("apps/server/src/c.ts", "const url = `${DEFAULT_RELAY_URL}/x`;\n");
       write("apps/server/src/b.ts", "const {\n  OLD_BLOCK_URL,\n} = process.env;\n");
       write(
@@ -1416,7 +1440,7 @@ describe("syncReport", () => {
       );
       write(
         "pnpm-workspace.yaml",
-        'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\n',
+        'packages:\n  - apps/*\nallowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
       // A JS template's `${NAME}` on a removed line isn't an env read, so NAME read now is new.
@@ -1430,7 +1454,10 @@ describe("syncReport", () => {
         "const {\n  OLD_BLOCK_URL,\n  NEW_BLOCK_URL,\n} = process.env;\n",
       );
       write("package.json", '{"scripts":{"privacy:check":"true"}}\n');
+      write("apps/server/package.json", '{"dependencies":{"@sentry/browser":"9.0.0"}}\n');
       const paths = [
+        "apps/web/package.json",
+        "apps/server/package.json",
         "apps/server/src/a.ts",
         'apps/server/src/caf\u00e9 "q".ts',
         "apps/mobile/modules/x/android/build.gradle",
@@ -1486,6 +1513,11 @@ describe("syncReport", () => {
       assert.include(report, "**o2.ingest.newsentry.io** (not listed yet)");
       assert.notInclude(report, "oldsentry");
       assert.include(report, "**2620:fe::fe** (not listed yet)");
+      assert.include(
+        report,
+        "- [ ] **@sentry/browser** added to apps/server/package.json dependencies",
+      );
+      assert.notInclude(report, "apps/web/package.json dependencies");
       assert.include(report, "`apps/server/src/d.ts:4` const ping = HttpClientRequest.post(");
       assert.notInclude(report, "2606:4700");
       assert.include(report, "**T3CODE_PS_MIRROR** `scripts/install.ps1:1`");

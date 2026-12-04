@@ -408,6 +408,13 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: "apps/server/src/provider/codexLaunchArgs.ts",
     pattern: /\.\.\.codexAnalyticsOffArgs\(/,
   },
+  {
+    kind: "present",
+    audit: "C4",
+    what: "Codex's app server launched with the arguments that turn analytics off",
+    in: "apps/server/src/provider/CodexProvider.ts",
+    pattern: /\breturn codexAppServerArgs\(/,
+  },
   ...["apps/server/src/textGeneration/CodexTextGeneration.ts", "apps/server/src/cli/triage.ts"].map(
     (file): Guard => ({
       kind: "present",
@@ -569,7 +576,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "U4",
     what: "upstream's releases, install scripts or npm package",
     pattern:
-      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|\b\w*(REPOSITORY|REPO|[Rr]epository|[Rr]epo)\w*\s*=\s*["'`]pingdotgg\/t3code["'`]|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|(registry\.npmjs\.org|npmjs\.com\/package)\/t3(?![\w.-])/,
+      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|\b\w*(REPOSITORY|REPO|[Rr]epository|[Rr]epo)\w*(\s*:\s*[\w.<>| ]+)?\s*=\s*["'`]pingdotgg\/t3code["'`]|(\?\?|\|\|)\s*["'`]pingdotgg\/t3code["'`]|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|(registry\.npmjs\.org|npmjs\.com\/package)\/t3(?![\w.-])/,
   },
   {
     kind: "present",
@@ -635,6 +642,21 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
     in: "apps/server/src/mcp/McpInvocationContext.ts",
     pattern: /!copyableThreadLink\(ref, null\)/,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "outside MCP clients' thread links from a hosted app the server names, with no default",
+    in: "apps/server/src/auth/McpOAuth.ts",
+    pattern: /\byield\* configuredHostedAppUrlConfig\b/,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "outside MCP clients' thread links from the hosted-app config that defaults to upstream's",
+    in: "apps/server/src/auth/McpOAuth.ts",
+    pattern: /\bhostedAppUrlConfig\b/,
+    code: true,
   },
   {
     kind: "absent",

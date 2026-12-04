@@ -122,11 +122,12 @@ function allowedBuilds(workspace: string): Set<string> {
   );
 }
 
+/** Each workspace's direct dependencies, keyed by manifest and name, so one added to another workspace is new. */
 function directDependencies(
   read: (path: string) => string | undefined,
   paths: ReadonlyArray<string>,
 ) {
-  const names = new Map<string, string>();
+  const edges = new Map<string, { readonly name: string; readonly where: string }>();
   for (const path of workspaceManifests(paths, read("pnpm-workspace.yaml") ?? "")) {
     const manifest = JSON.parse(read(path) ?? "{}");
     for (const field of [
@@ -136,11 +137,12 @@ function directDependencies(
       "devDependencies",
     ]) {
       for (const name of Object.keys(manifest[field] ?? {})) {
-        if (!names.has(name)) names.set(name, `${path} ${field}`);
+        const key = `${path}\0${name}`;
+        if (!edges.has(key)) edges.set(key, { name, where: `${path} ${field}` });
       }
     }
   }
-  return names;
+  return edges;
 }
 
 const clip = (text: string) => {
@@ -310,12 +312,13 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   const directBefore = directDependencies(readBase, basePaths);
   const directAfter = directDependencies(tree.read, tree.paths);
   const depItems: Array<string> = [];
-  for (const [name, where] of directAfter) {
-    if (!directBefore.has(name)) depItems.push(`- [ ] **${name}** added to ${where}`);
+  for (const [key, { name, where }] of directAfter) {
+    if (!directBefore.has(key)) depItems.push(`- [ ] **${name}** added to ${where}`);
   }
+  const directNames = new Set([...directAfter.values()].map(({ name }) => name));
   const transitive: Array<string> = [];
   for (const [name, versions] of lockAfter) {
-    if (!lockBefore.has(name) && !directAfter.has(name))
+    if (!lockBefore.has(name) && !directNames.has(name))
       transitive.push(`${name}@${[...versions].join(", ")}`);
   }
   if (transitive.length > 0)
