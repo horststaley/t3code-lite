@@ -82,4 +82,4 @@ Issues are off on this repository. Before you dig into a problem or ask someone 
 - **Copy diagnostics** from the environment's **Details**
 - Output of `t3 connect status` on the host
 - Trace ID (if shown)
-- `~/.t3/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)
+- `~/.v3studio/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)
