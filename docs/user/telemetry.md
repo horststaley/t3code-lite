@@ -1,6 +1,6 @@
 # Telemetry and diagnostics
 
-t3-lite collects no telemetry. Its server, desktop app, web app, and mobile app send no usage events, crash reports, connection traces, or agent feedback reports, and there is no setting or environment variable that turns any of it back on. Some tools and libraries t3-lite runs send their own; see [Tools t3-lite runs](#tools-t3-lite-runs).
+t3-lite collects no telemetry. Its server, desktop app, web app, and mobile app send no usage events, crash reports, connection traces, or agent feedback reports, and there is no setting or environment variable that turns any of it back on. Some tools and libraries t3-lite runs send their own; see [Tools V3 Studio runs](#tools-v3-studio-runs).
 
 What was removed:
 
@@ -19,7 +19,7 @@ Removing telemetry did not delete what earlier versions stored. t3-lite no longe
 
 A [managed policy](./managed-policy.md) that sets `limits.telemetry` still loads; the value is ignored.
 
-## Tools t3-lite runs
+## Tools V3 Studio runs
 
 Some command-line tools and agent providers the server runs send their own usage data. The server turns that off for every command it starts, and its integrated terminals and agent shells inherit the same settings. If one of these variables is already set in the server's environment, its value is kept. The desktop app reads only a fixed set of variables from your login shell, so a value you export in your shell profile reaches its terminals but not the server:
 

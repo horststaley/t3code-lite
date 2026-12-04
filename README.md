@@ -1,14 +1,18 @@
-# V3 Studio
+# <img src="./assets/prod/logo.svg" alt="V3 Studio logo: a white v3 on a teal tile" width="40" height="40"> V3 Studio
 
 **An unofficial fork based on the T3 Code source code.** It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. [T3 Code](https://github.com/pingdotgg/t3code) is T3 Tools' project; this repository changes its code so that the app sends no telemetry and no longer makes the calls to T3 Tools' services, Google and GitHub listed below. It still connects to some services by itself; [what still connects](#what-still-connects) says which.
 
-Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. Its command is `v3studio` where T3 Code's is `t3`, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says what it keeps apart from T3 Code and how to move your T3 Code data over.
+V3 Studio shows its own name and icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. Its command is `v3studio` where T3 Code's is `t3`. [Install](./docs/user/install.md#running-beside-t3-code) says what it keeps apart from T3 Code and how to move your T3 Code data over.
+
+Its features and docs come from T3 Code. The docs about privacy, installing and updating describe V3 Studio; others may still describe T3 Code's own builds, apps and services, or call the app by an older name.
+
+![V3 Studio in dark mode: a thread in the tidepool project where Claude has planned the work as a task list, run a search and changed two files, and now waits for approval to run the upload tests](./.github/readme/thread.webp)
 
 ## What it is
 
-It runs the coding agents on your machine and gives them one interface. Start a thread at your desk, then follow it from another computer or your phone.
+V3 Studio runs the coding agents on your machine and gives them one interface. Start a thread at your desk, then follow it from another computer or your phone.
 
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, the app can control it.
+It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, V3 Studio can control it.
 
 - **Your subscriptions.** It drives the agents you are already signed in to, and resells nothing.
 - **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
@@ -16,22 +20,28 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 - **Remote ready.** Run agents on any machine, and connect over your local network or Tailscale ([remote access](./docs/user/remote-access.md)).
 - **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request.
 
-All of this comes from T3 Code. What this fork changes is below.
+![The finished thread beside the Diff panel, which shows the new rate limiter file and the lines added to the upload route](./.github/readme/diff.webp)
+
+<p align="center">
+  <img src="./.github/readme/phone-approval.webp" alt="The same thread at a phone's width, waiting for approval to run the upload tests" width="300">
+  &nbsp;&nbsp;
+  <img src="./.github/readme/phone-done.webp" alt="The thread at a phone's width after approval, with Claude's summary of the change" width="300">
+</p>
 
 ## What this fork changes
 
 - **No telemetry.** The server, desktop app, web app and mobile app send no usage events, analytics install or device IDs, crash reports, connection traces or agent feedback reports, and no setting turns them back on ([telemetry](./docs/user/telemetry.md)).
-- **The tools the app starts are asked not to report.** For the agent and forge CLIs it runs (Claude Code, Codex, `gh`, `glab`, `az` and others), the server sets their telemetry opt-outs where the tool has a switch the server can set, and turns off the update checks of Claude Code, OpenCode, Pi, Gitea's `gt` and, on Windows, Kiro, in most cases leaving a value you set yourself alone. [Telemetry](./docs/user/telemetry.md#tools-t3-lite-runs) lists the tools with no telemetry switch the server can set, with what you can do, and the audit's [provider version checks](./docs/privacy/outbound-connections.md#u3-provider-version-checks) entry says which update checks are off.
-- **Three unasked-for calls removed.** Link favicons no longer come from Google's favicon service, the check whether you starred T3 Code on GitHub is gone, and the desktop app's spellchecker, which downloaded its dictionaries from Google, is off on Windows and Linux (macOS keeps its own).
-- **Nothing fetched from upstream at run time.** The app uses the model manifest and triage playbook it ships with, and files no issues on T3 Code's repository.
+- **The tools the app starts are asked not to report.** For the agent and forge CLIs it runs (Claude Code, Codex, `gh`, `glab`, `az` and others), the server sets their telemetry opt-outs where the tool has a switch the server can set, and turns off the update checks of Claude Code, OpenCode, Pi, Gitea's `gt` and, on Windows, Kiro, in most cases leaving a value you set yourself alone. [Telemetry](./docs/user/telemetry.md#tools-v3-studio-runs) lists the tools with no telemetry switch the server can set, with what you can do, and the audit's [provider version checks](./docs/privacy/outbound-connections.md#u3-provider-version-checks) entry says which update checks are off.
+- **Three unasked-for calls removed.** Link favicons no longer come from Google's favicon service, the check whether you starred the upstream repository on GitHub is gone, and the desktop app's spellchecker, which downloaded its dictionaries from Google, is off on Windows and Linux (macOS keeps its own).
+- **Nothing fetched from upstream at run time.** The app uses the model manifest and triage playbook it ships with, and files no issues on the upstream repository.
 - **Pairing, prompt and thread links point at your own environment.** Pairing links open your environment's own pairing page, and prompt and thread links copied from the web app use its own address, not T3 Code's hosted app. Some links still go to T3 Code's sites: legal and docs links, T3 Connect's sign-in and approval pages, and a thread link whose ids an in-app link can't hold ([hosted web app links](./docs/privacy/outbound-connections.md#o1-hosted-web-app-links)).
-- **Updates and installs come from this fork.** `v3studio update`, `v3studio service install`, the release lookups in Settings and the install scripts use this repository's releases, not T3 Code's.
+- **Updates and installs come from this fork.** `v3studio update`, `v3studio service install`, the release lookups in Settings and the install scripts use this repository's releases, not upstream's.
 
-These changes reach the desktop and mobile apps' code too: the mobile app has no crash reports, performance metrics, connection traces or over-the-air updates, and the desktop and mobile apps load T3 Connect's sign-in only once you start a T3 Connect sign-in. **This fork has no desktop or mobile builds yet.** The desktop and phone apps on T3 Code's website and in the app stores are T3 Tools' own builds of T3 Code's code, which includes the telemetry and calls this fork removed.
+These changes reach the desktop and mobile apps' code too: the mobile app has no crash reports, performance metrics, connection traces or over-the-air updates, and the desktop and mobile apps load T3 Connect's sign-in only once you start a T3 Connect sign-in. **This fork has no desktop or mobile builds yet.** The desktop and phone apps on T3 Code's website and in the app stores are T3 Tools' own builds of T3 Code, which include the telemetry and calls this fork removed.
 
 ## What still connects
 
-The app still makes the connections its features need: to the agents and model providers you set up, to your Git remotes and forges (it runs `git fetch` for open projects and looks up their pull requests with the credentials you have), to npm and the agents' vendors to check for newer agent versions, to the sites that serve the favicons and images in what you read, to anything an HTML page an agent renders or an MCP app loads, and to the pages an agent opens in the preview browser. The first render or server preview that needs a headless browser, when none is installed, downloads Chrome for Testing from Google without asking. The desktop app checks for updates against the releases of the repository it was built from.
+V3 Studio still makes the connections its features need: to the agents and model providers you set up, to your Git remotes and forges (it runs `git fetch` for open projects and looks up their pull requests with the credentials you have), to npm and the agents' vendors to check for newer agent versions, to the sites that serve the favicons and images in what you read, to anything an HTML page an agent renders or an MCP app loads, and to the pages an agent opens in the preview browser. The first render or server preview that needs a headless browser, when none is installed, downloads Chrome for Testing from Google without asking. The desktop app checks for updates against the releases of the repository it was built from.
 
 T3 Connect, the remote tunnel, is T3 Tools' hosted service. It's there only when a build or the server is given its settings, as `.env.example` does once copied to `.env`. With those settings, signing in works from the web app and the `v3studio` command but not from this fork's desktop or mobile app, because T3 Tools' sign-in accepts only T3 Code's app links; those need a Clerk instance of your own ([setup](./docs/operations/02_connect-setup.md)). Once you sign in to it, it connects through T3 Tools' servers, and linking an environment by default sends your threads' project and thread titles, model and status to T3 Tools' relay (**Settings → Sharing & access → Publish agent activity** turns that off).
 
@@ -67,8 +77,6 @@ irm https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.
 You need one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. The [provider guides](./docs/README.md#providers) have the steps for each agent.
 
 ## Documentation
-
-The docs come from T3 Code. The pages about privacy, installing and updating describe this fork, but others may still describe T3 Code's own builds, apps and services.
 
 - [Remote access from a phone or another machine](./docs/user/remote-access.md)
 - [Permission modes](./docs/user/permission-modes.md)
