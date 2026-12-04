@@ -56,9 +56,9 @@ export const UPSTREAM_SHORTHAND = [
 
 /**
  * What, just before "T3", makes it part of a longer word or a compound: a letter of an alphabet that
- * spaces its words, a digit, an underscore or any dash.
+ * spaces its words or a mark on one ("Cafe\u0301"), a digit, an underscore or any dash.
  */
-export const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_\p{Pd}\u00ad`;
+export const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}_\p{Pd}\u00ad`;
 
 /** Any phrase of `UPSTREAM_SHORTHAND`, never inside a word or a compound. */
 export const SHORTHAND = new RegExp(

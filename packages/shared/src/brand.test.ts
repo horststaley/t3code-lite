@@ -99,6 +99,7 @@ describe("rebrandText", () => {
       "X-T3 home",
       "X\u2011T3 thread",
       "ÄT3 home",
+      "Cafe\u0301T3 thread",
       "9T3 server",
     ]) {
       expect(rebrandText(text)).toBe(text);

@@ -39,7 +39,7 @@ const UPSTREAM_SHORTHAND = [
   "Run {T3} as",
   "run {T3} with",
 ];
-const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_\p{Pd}\u00ad`;
+const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}_\p{Pd}\u00ad`;
 const SHORTHAND = new RegExp(
   `(?<![${JOINS_T3}])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
   "gu",
