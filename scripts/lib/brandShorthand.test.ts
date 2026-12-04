@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 import { rebrandText } from "@t3tools/shared/brand";
+import { mixedShorthandMessages } from "@t3tools/shared/brandCatalog";
 import ts from "typescript-legacy";
 import { expect, it } from "vite-plus/test";
 
@@ -70,4 +71,16 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
     return /\bT3\b(?!\u00a0Code)/.test(rest) ? [`${at}: ${renamed}`] : [];
   });
   expect(left).toEqual([]);
+});
+
+it("finds no message naming the app by the shorthand beside a T3 that stays", () => {
+  // Their translations keep "T3" for the app: give such a message a phrase-free wording upstream
+  // can't sync over, or ask the owner.
+  for (const app of ["web", "mobile", "desktop"]) {
+    const english = NodeFS.readFileSync(
+      NodePath.join(ROOT, `apps/${app}/src/i18n/translations/en.json`),
+      "utf8",
+    );
+    expect(mixedShorthandMessages(JSON.parse(english))).toEqual([]);
+  }
 });

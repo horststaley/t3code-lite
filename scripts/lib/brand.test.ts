@@ -2,6 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 
 import { Rolldown } from "vite-plus/pack";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -74,6 +75,22 @@ describe("rebrandPlugin", () => {
     expect(chunk.code).toContain(
       '"T3", "Sign in to T3 Connect", "T3-Head-Moved-At", "Call T3.workflow(…)"',
     );
+  });
+
+  it("leaves the brand module's own phrase list working once bundled", async () => {
+    const chunk = await bundle(
+      'export { rebrandText } from "' +
+        NodeURL.fileURLToPath(new URL("../../packages/shared/src/brand.ts", import.meta.url)) +
+        '";',
+    );
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-rebrand-"));
+    directories.push(directory);
+    const output = NodePath.join(directory, "brand.mjs");
+    NodeFS.writeFileSync(output, chunk.code.replace(/\/\/# sourceMappingURL=.*$/m, ""));
+    const bundled: { rebrandText: (text: string) => string } = await import(
+      NodeURL.pathToFileURL(output).href
+    );
+    expect(bundled.rebrandText("Create T3 threads")).toBe("Create V3 Studio threads");
   });
 
   it("renames a bare t3 only as an element's child", async () => {

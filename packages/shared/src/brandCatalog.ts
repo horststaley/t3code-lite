@@ -15,18 +15,44 @@ const rebrandTranslation = (text: string) => {
   return NOT_COMMAND.test(renamed) ? renamed : renamed.replace(TRANSLATED_COMMAND, CLI_NAME);
 };
 
-// A translation of a message that names the app "T3" does so as a word, in a compound
-// ("T3-Threads") or with a Swedish genitive ("T3:s"), beside T3 Tools' own services, which stay.
+// A translation of a message whose English names the app only by the shorthand writes "T3" as a
+// word, in a compound ("T3-Threads") or with a Swedish genitive ("T3:s").
 const renameShorthand = (text: string) =>
   text
-    .replace(/(?<![\w-])T3-(?!Connect|Chat)(?=\p{L})/gu, `${PRODUCT_COMPOUND}-`)
+    .replace(/(?<![\w-])T3-(?=\p{L})/gu, `${PRODUCT_COMPOUND}-`)
     .replace(/(?<![\w-])T3:s(?!\w)/g, `${PRODUCT_NAME}s`)
-    .replace(/(?<![\w-])T3(?![\w-]|:s| (?:Connect|Chat|Tools|Account|account)\b)/g, PRODUCT_NAME);
+    .replace(/(?<![\w-])T3(?![\w-]|:s)/g, PRODUCT_NAME);
 
-const namesShorthand = (value: unknown): boolean =>
+/** Whether some string in a message passes `test`. */
+const someString = (value: unknown, test: (text: string) => boolean): boolean =>
   typeof value === "string"
-    ? value.search(SHORTHAND) !== -1
-    : value !== null && typeof value === "object" && Object.values(value).some(namesShorthand);
+    ? test(value)
+    : value !== null &&
+      typeof value === "object" &&
+      Object.values(value).some((entry) => someString(entry, test));
+
+const namesShorthand = (text: string) => text.search(SHORTHAND) !== -1;
+// What still says "T3" once renamed: T3 Tools' services, code, or upstream's name kept on purpose.
+const keepsT3 = (text: string) => /\bT3\b/.test(text);
+
+/**
+ * Whether a message's translations name the app "T3" only where its English does by the shorthand.
+ * A message that also keeps a "T3" is left as translated: which of its "T3"s is the app, no rule
+ * can tell (`mixedShorthandMessages` lists them).
+ */
+const translatesShorthand = (source: unknown, renamedSource: unknown) =>
+  someString(source, namesShorthand) && !someString(renamedSource, keepsT3);
+
+/** English messages that name the app by the shorthand beside a "T3" that stays. */
+export function mixedShorthandMessages(english: Readonly<Record<string, unknown>>): string[] {
+  return Object.entries(english)
+    .filter(
+      ([, source]) =>
+        someString(source, namesShorthand) &&
+        someString(rebrandMessage(source, rebrandText), keepsT3),
+    )
+    .map(([key]) => key);
+}
 
 /**
  * A message with `rename` applied to every string. An element's children sit under `c`, where a
@@ -56,8 +82,10 @@ export function rebrandCatalog(
   const renamed = rebrandMessage({ ...catalog }, rebrandTranslation) as Record<string, unknown>;
   for (const [key, source] of Object.entries(english)) {
     if (!(key in catalog)) continue;
-    if (namesShorthand(source)) renamed[key] = rebrandMessage(renamed[key], renameShorthand);
     const renamedSource = rebrandMessage(source, rebrandText);
+    if (translatesShorthand(source, renamedSource)) {
+      renamed[key] = rebrandMessage(renamed[key], renameShorthand);
+    }
     if (JSON.stringify(renamedSource) === JSON.stringify(source)) continue;
     for (const $format of ["MESSAGE_TREE", "JSX"] as const) {
       if (hashContent(source as never, { $format }) !== key) continue;

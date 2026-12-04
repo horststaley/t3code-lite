@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - loads Babel and the plugin the way babel.config.js does.
+import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import { expect, it } from "vite-plus/test";
 
@@ -61,6 +62,16 @@ it("renames the shorthand in listed phrases but keeps T3 Tools' services and cod
   expect(out).toContain("`${a} V3 Studio's browser`");
   expect(out).toContain("Sign in to T3 Connect");
   expect(out).toContain('"T3.workflow"');
+});
+
+it("leaves the shared brand module's own phrase list as it is", () => {
+  const source = NodeFS.readFileSync(
+    new URL("../../packages/shared/src/brand.ts", import.meta.url),
+    "utf8",
+  );
+  const out = transform(source);
+  for (const phrase of UPSTREAM_SHORTHAND) expect(out).toContain(JSON.stringify(phrase));
+  expect(out).not.toContain("V3 Studio thread");
 });
 
 it("makes the same swaps as the shared brand module", () => {
