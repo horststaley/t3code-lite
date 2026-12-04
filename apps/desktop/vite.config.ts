@@ -138,6 +138,8 @@ export default defineConfig({
       entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
       clean: false,
       deps: {
+        // The shared package exports ESM only, which these CommonJS files cannot require at runtime.
+        alwaysBundle: (id) => id === "@t3tools/shared/brand",
         neverBundle: (id) => id === "./main.cjs" || id === "./compileCache.cjs",
       },
     },

@@ -1,3 +1,4 @@
+import { CLI_RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type EnvironmentId,
@@ -75,7 +76,7 @@ export function getWorkflowsShortcutContext() {
   };
 }
 
-const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
+const WORKFLOWS_GUIDE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/blob/main/docs/user/workflows.md`;
 const EVERY_WORKFLOW = "";
 // Never a kind: the questions of no kind are filtered by the empty kind.
 const EVERY_KIND = "*";
