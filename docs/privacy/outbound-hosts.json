@@ -94,9 +94,6 @@
     "app.t3.codes": {
       "audit": ["C1", "O1"]
     },
-    "apps.apple.com": {
-      "notContacted": "a page the user opens from a link or button"
-    },
     "ark85zxq4z.com.t3tools.t3code.dev": {
       "notContacted": "an Apple app id (team and bundle id), not a host"
     },
@@ -330,9 +327,6 @@
     },
     "platform.openai.com": {
       "notContacted": "a source comment or generated doc string"
-    },
-    "play.google.com": {
-      "notContacted": "a page the user opens from a link or button"
     },
     "pocket-pi.t3.sh": {
       "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
