@@ -1627,6 +1627,48 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "onPress={() => {\n            void hosts;",
       ],
       [
+        "a signed HTML asset served with remote content only for the key in its own request",
+        HTTP,
+        "onSome: (key) => verifyHtmlRemoteContentKey(token, key),\n          },\n        ),",
+        "onSome: (key) => verifyHtmlRemoteContentKey(token, key),\n          },\n        ).pipe(Effect.map(() => true)),",
+      ],
+      [
+        "the headless browser's unasked-for install answering the user's Install request",
+        "apps/server/src/ws.ts",
+        "previewBrowser.install.pipe(",
+        "Effect.void.pipe(",
+      ],
+      [
+        "the web gate's consent handlers, called only by its two buttons",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "    load(event);\n  };\n",
+        '    load(event);\n  };\n  load(new MouseEvent("click"));\n',
+      ],
+      [
+        "the web gate's consent handlers, called only by its two buttons",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "onClick={load}",
+        "onClick={() => undefined}",
+      ],
+      [
+        "a site's images allowed in code, not by the user",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "remoteImageAllowedHosts: [...allowedHosts, host]",
+        'remoteImageAllowedHosts: ["github.com"]',
+      ],
+      [
+        "a site's images allowed in code, not by the user",
+        "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx",
+        "updatePreferences({ remoteImageAllowedHosts: [] })",
+        "updatePreferences({ remoteImageAllowedHosts: [host] })",
+      ],
+      [
+        "a site's images allowed in code, not by the user",
+        "apps/web/src/hooks/useSettings.ts",
+        "let clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;",
+        'let clientSettingsSnapshot = {\n  ...DEFAULT_CLIENT_SETTINGS,\n  remoteImageAllowedHosts: ["github.com"],\n};',
+      ],
+      [
         "an always-yes answer handed where the remote image gate's answer goes",
         "apps/mobile/src/native/T3ComposerEditor.native.tsx",
         "modelChipIcon(model, mayLoad).accent",

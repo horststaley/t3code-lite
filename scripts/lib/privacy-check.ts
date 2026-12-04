@@ -1331,6 +1331,23 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "absent",
     audit: "O2",
+    what: "a site's images allowed in code, not by the user",
+    // Writing a host list literally; the user's own additions spread the list they had.
+    pattern: /\bremoteImageAllowedHosts\s*[:=]\s*\[\s*(?!\.\.\.|\])\S/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web gate's consent handlers, called only by its two buttons",
+    in: /^apps\/web\/src\//,
+    // From the handlers' definitions to the markup nothing runs, so neither is called on its own.
+    pattern:
+      /\bconst load = \(event: MouseEvent\) => \{[^}]*\};\s*const alwaysLoad = \(event: MouseEvent\) => \{[\s\S]*?\bload\(event\);\s*\};\s*return \([\s\S]*?onClick=\{load\}[\s\S]*?onClick=\{alwaysLoad\}/,
+  },
+  {
+    kind: "absent",
+    audit: "O2",
     what: "an always-yes answer handed where the remote image gate's answer goes",
     pattern:
       /\b(?:mayLoad|modelChipIcon|modelChipIconUri|galleryImageMayLoad|markdownWithHeldBackVideoText|resolvePreviewUri|messageImageGallery|presentation)\b.*=>\s*(?:true|!0)\b/,
@@ -1518,7 +1535,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "a signed HTML asset served with remote content only for the key in its own request",
     in: /^apps\/server\/src\//,
     pattern:
-      /\bremoteContent: yield\* Option\.match\(\s*Option\.fromNullishOr\(url\.value\.searchParams\.get\(HTML_REMOTE_CONTENT_PARAM\)\),/,
+      /\bremoteContent: yield\* Option\.match\(\s*Option\.fromNullishOr\(url\.value\.searchParams\.get\(HTML_REMOTE_CONTENT_PARAM\)\),\s*\{\s*onNone: \(\) => Effect\.succeed\(false\),\s*onSome: \(key\) => verifyHtmlRemoteContentKey\(token, key\),\s*\},?\s*\),\s*\}/,
   },
   {
     kind: "present",
@@ -1586,6 +1603,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: /\bpreviewBrowser\.install\b/g,
     count: 1,
     max: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the headless browser's unasked-for install answering the user's Install request",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\[WS_METHODS\.previewInstallBrowser\]: \(_input\) =>\s*previewBrowser\.install\.pipe\(/,
   },
   ...offByDefault(
     "C9",
