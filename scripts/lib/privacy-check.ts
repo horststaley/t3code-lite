@@ -40,6 +40,11 @@ const SHIPPED = [
   /^apps\/web\/vercel\.ts$/,
   // Release builds read their relay URL and Clerk ids from it.
   /^\.env\.example$/,
+  // Build configs whose `define`s and profile env write values into the shipped bundles.
+  /^apps\/(server|web|desktop)\/vite\.config\.ts$/,
+  /^apps\/mobile\/eas\.json$/,
+  // Reads the public config (relay URL, Clerk ids) the Vite configs write into the bundles.
+  /^scripts\/lib\/public-config\.ts$/,
   /^\.github\/triage\//,
 ];
 const NOT_SHIPPED = [
@@ -57,6 +62,8 @@ const NOT_SHIPPED = [
   /(^|\/)(test\.c|[^/]*_tests?\.rs)$/,
   /^native\/libghostty-vt\//,
   /(^|\/)Cargo\.lock$/,
+  // Notices and READMEs beside the code; the triage playbook is the one document the app reads.
+  /^(?!\.github\/triage\/).*\.md$/,
 ];
 
 /** The native modules' and crates' own dependency manifests, which pnpm-lock.yaml doesn't cover. */
@@ -67,9 +74,10 @@ export function isShippedSource(path: string): boolean {
   return SHIPPED.some((re) => re.test(path)) && !NOT_SHIPPED.some((re) => re.test(path));
 }
 
-// An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one.
+// An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one, with or
+// without a user part (`https://<key>@o1.ingest.sentry.io/2`, `http://user:pass@proxy.example.org`).
 const HOST_IN_URL =
-  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
 // A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
 // listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
@@ -80,6 +88,12 @@ const BARE_HOST =
 const REVERSE_DNS = /^(com|org|net|io)\./;
 // A whole quoted string that is an IPv4 address, such as `"8.8.8.8"` or `"9.9.9.9:53"`.
 const BARE_ADDRESS = /["'`](\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?=["'`/])/g;
+// An IPv6 address in a URL's brackets, or quoted on its own (with or without brackets and a port).
+const IPV6_IN_URL = /\b[a-z][a-z0-9+.-]*:\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
+const BARE_IPV6 = /["'`]\[?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})\]?(?::\d+)?(?=["'`/])/gi;
+// Leaves out times and other colon-separated strings: an address has `::` or all eight groups.
+const isIpv6 = (host: string) =>
+  /[0-9a-f]/.test(host) && (host.includes("::") || host.split(":").length === 8);
 
 /** Each host named in `text`, lowercased, with where it starts: absolute URLs' hosts and quoted bare host names. */
 function hostMatches(text: string): Array<{ host: string; index: number }> {
@@ -95,7 +109,10 @@ function hostMatches(text: string): Array<{ host: string; index: number }> {
     host: match[1]!,
     index: match.index,
   }));
-  return [...urls, ...bare, ...addresses].sort((a, b) => a.index - b.index);
+  const ipv6 = [...text.matchAll(IPV6_IN_URL), ...text.matchAll(BARE_IPV6)]
+    .map((match) => ({ host: match[1]!.toLowerCase(), index: match.index }))
+    .filter(({ host }) => isIpv6(host) || host === "::");
+  return [...urls, ...bare, ...addresses, ...ipv6].sort((a, b) => a.index - b.index);
 }
 
 /** The hosts `text` names, lowercased, in order of appearance: absolute URLs' hosts and quoted bare host names. */
@@ -104,11 +121,29 @@ export function hostsIn(text: string): Array<string> {
 }
 
 /**
- * IPv4 addresses that aren't a third party's host: loopback, private, link-local (the cloud metadata address
- * included) and shared address space, which the audit leaves out as local-network probes; the documentation,
- * benchmarking and multicast ranges; and network addresses such as `10.0.0.0`, written as range bounds.
+ * Addresses that aren't a third party's host: loopback, private, link-local, shared and unique-local space (local-network
+ * probes, which the audit leaves out); documentation, benchmarking and multicast ranges; IPv4-mapped local addresses;
+ * and range bounds such as `10.0.0.0` or `64:ff9b::`.
  */
 function isLocalAddress(host: string): boolean {
+  if (host.includes(":")) {
+    const mapped = /^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))?$/.exec(host);
+    if (mapped !== null) {
+      const [, dotted, high, low] = mapped;
+      if (dotted !== undefined) return isLocalAddress(dotted);
+      if (high === undefined || low === undefined) return true;
+      const [h, l] = [parseInt(high, 16), parseInt(low, 16)];
+      return isLocalAddress(`${h >> 8}.${h & 255}.${l >> 8}.${l & 255}`);
+    }
+    return (
+      host.endsWith("::") ||
+      /^::1?$/.test(host) ||
+      /^f[cd][0-9a-f]{2}:/.test(host) ||
+      /^fe[89ab][0-9a-f]:/.test(host) ||
+      /^ff[0-9a-f]{2}:/.test(host) ||
+      /^2001:0?db8:/.test(host)
+    );
+  }
   const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)?.slice(1).map(Number);
   if (octets === undefined) return false;
   const [a, b, c, d] = octets as [number, number, number, number];
@@ -527,7 +562,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "I1",
     what: "a hint to run upstream's `t3` npm package",
     pattern:
-      /\b(npx|bunx|pnpm dlx|yarn dlx) t3\b|\b(npm (install|i|add)|pnpm (add|install|i)|bun (add|install|i)|yarn (global )?add)( (-g|--global))* t3\b/,
+      /\b(npx|bunx|pnpm dlx|yarn dlx)( -{1,2}[\w-]+(=\S+)?)* t3\b|\b(npm (install|i|add)|pnpm (add|install|i)|bun (add|install|i)|yarn (global )?add)( -{1,2}[\w-]+)* t3\b/,
     code: true,
   },
   {
@@ -606,7 +641,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "O4",
     what: "a new Electron session, whose spellchecker is on by default",
-    pattern: /\b(fromPartition|fromPath)\(|\bpartition:\s*(?!null\b|string\b|Schema\.)\S/,
+    pattern:
+      /\b(fromPartition|fromPath)\(|\bpartition:\s*(?!null\b|string\b|Schema\.)\S|(?:^|[{,])\s*partition\s*(?:[,}]|$)/,
     in: /^apps\/desktop\/src\//,
     // The preview browser's session, which turns its spellchecker off, and the IPC method that hands its
     // partition to the renderer; a diagnostics field; and tests.

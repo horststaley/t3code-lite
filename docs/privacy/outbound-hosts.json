@@ -1,5 +1,5 @@
 {
-  "description": "Every host t3-lite's shipped source names in an absolute URL or as a quoted host name or IPv4 address, other than local-network addresses and reserved example names (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
+  "description": "Every host t3-lite's shipped source names in an absolute URL or as a quoted host name or IP address, other than local-network addresses and reserved example names (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
   "hosts": {
     "1.1.1.1": {
       "audit": ["C1"]

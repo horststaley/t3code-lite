@@ -13,6 +13,7 @@ import {
   checkGuards,
   checkInventory,
   hostsIn,
+  isReservedHost,
   isShippedSource,
   lockfilePackages,
   scanBundle,
@@ -366,6 +367,10 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "a hint to run upstream's `t3` npm package",
     change: [add("apps/web/src/privacyProbe.ts", `const hint = "npx t3 serve";`)],
   },
+  ...["npx -y t3 serve", "npx --yes t3 serve", "npm install --global --silent t3"].map((hint) => ({
+    what: "a hint to run upstream's `t3` npm package",
+    change: [add("apps/web/src/privacyProbe.ts", `const hint = "${hint}";`)],
+  })),
   {
     what: "a hint to run upstream's `t3` npm package",
     change: [
@@ -694,6 +699,15 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  ...[
+    "new BrowserWindow({ webPreferences: { partition } });\n",
+    "new BrowserWindow({\n  webPreferences: {\n    preload,\n    partition,\n  },\n});\n",
+  ].map((code) => ({
+    what: "a new Electron session, whose spellchecker is on by default",
+    change: [
+      add("apps/desktop/src/privacyProbe.ts", `const partition = "persist:oauth";\n${code}`),
+    ],
+  })),
   {
     what: "spellchecker languages set, which fetches their dictionaries off macOS",
     change: [
@@ -1032,6 +1046,24 @@ describe("hostsIn", () => {
     ]);
   });
 
+  it("reads the host after a URL's user part", () => {
+    assert.deepStrictEqual(
+      hostsIn(
+        `const DSN = "https://3f2a9c1b7e4d4f6a@o450123.ingest.us.sentry.io/4505", proxy = "http://user:pass@proxy.corp.com:8080";`,
+      ),
+      ["o450123.ingest.us.sentry.io", "proxy.corp.com"],
+    );
+  });
+
+  it("reads IPv6 addresses in URLs and quoted, not times", () => {
+    assert.deepStrictEqual(
+      hostsIn(
+        `fetch("https://[2606:4700:4700::1111]/dns-query"); const DNS = ["2001:4860:4860::8888", "[2620:fe::fe]:53"], at = "12:30:45";`,
+      ),
+      ["2606:4700:4700::1111", "2001:4860:4860::8888", "2620:fe::fe"],
+    );
+  });
+
   it("reads URLs of any scheme", () => {
     assert.deepStrictEqual(hostsIn(`const target = "grpc://collector.newvendor.io:443";`), [
       "collector.newvendor.io",
@@ -1048,6 +1080,25 @@ describe("hostsIn", () => {
   });
 });
 
+describe("isReservedHost", () => {
+  it("leaves out local, documentation and range-bound IPv6 addresses", () => {
+    for (const host of [
+      "::",
+      "::1",
+      "fd12:3456::1",
+      "fe80::1",
+      "ff02::1",
+      "2001:db8::1",
+      "64:ff9b::",
+      "::ffff:127.0.0.1",
+      "::ffff:7f00:1",
+    ])
+      assert.isTrue(isReservedHost(host), host);
+    for (const host of ["2606:4700:4700::1111", "::ffff:808:808", "::ffff:8.8.8.8"])
+      assert.isFalse(isReservedHost(host), host);
+  });
+});
+
 describe("isShippedSource", () => {
   it("takes the apps' and packages' sources, not their tests or tooling", () => {
     assert.isTrue(isShippedSource("apps/server/src/bin.ts"));
@@ -1057,6 +1108,15 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/global.css"));
     assert.isTrue(isShippedSource("apps/web/vercel.ts"));
     assert.isTrue(isShippedSource(".env.example"));
+    assert.isTrue(isShippedSource("apps/web/vite.config.ts"));
+    assert.isTrue(isShippedSource("apps/desktop/vite.config.ts"));
+    assert.isTrue(isShippedSource("apps/server/vite.config.ts"));
+    assert.isTrue(isShippedSource("apps/mobile/eas.json"));
+    assert.isFalse(isShippedSource("apps/marketing/vite.config.ts"));
+    assert.isTrue(isShippedSource("scripts/lib/public-config.ts"));
+    assert.isTrue(isShippedSource(".github/triage/PLAYBOOK.md"));
+    assert.isFalse(isShippedSource("apps/mobile/modules/t3-terminal/README.md"));
+    assert.isFalse(isShippedSource("apps/mobile/assets/fonts/THIRD_PARTY_NOTICES.md"));
     assert.isFalse(isShippedSource("apps/web/src/test-fixtures.ts"));
     assert.isFalse(isShippedSource("apps/mobile/src/lib/mobileTheme.test-support.ts"));
     assert.isFalse(isShippedSource("native/browser-secret/test.c"));
@@ -1187,6 +1247,10 @@ describe("syncReport", () => {
       write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
       write("apps/server/src/c.ts", "const url = `${DEFAULT_RELAY_URL}/x`;\n");
       write("apps/server/src/b.ts", "const {\n  OLD_BLOCK_URL,\n} = process.env;\n");
+      write(
+        "apps/server/src/e.ts",
+        'const DSN = "https://k3y@o1.ingest.oldsentry.io/1";\nconst DNS = "https://[2606:4700:4700::1111]/dns-query";\n',
+      );
       write("package.json", '{"scripts":{"privacy:check":"node scripts/privacy-check.ts"}}\n');
       git(["init", "-q"]);
       git(["add", "-A"]);
@@ -1238,7 +1302,10 @@ describe("syncReport", () => {
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
       // A JS template's `${NAME}` on a removed line isn't an env read, so NAME read now is new.
       NodeFS.rmSync(NodePath.join(dir, "apps/server/src/c.ts"));
-      write("apps/server/src/d.ts", "export const relay = process.env.DEFAULT_RELAY_URL;\n");
+      write(
+        "apps/server/src/d.ts",
+        'export const relay = process.env.DEFAULT_RELAY_URL;\nconst DSN = "https://k3y@o2.ingest.newsentry.io/4";\nconst DNS = "[2620:fe::fe]:53";\n',
+      );
       write(
         "apps/server/src/b.ts",
         "const {\n  OLD_BLOCK_URL,\n  NEW_BLOCK_URL,\n} = process.env;\n",
@@ -1252,6 +1319,7 @@ describe("syncReport", () => {
         "scripts/install.ps1",
         "apps/server/src/d.ts",
         "apps/server/src/b.ts",
+        "apps/server/src/e.ts",
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
         "package.json",
@@ -1296,6 +1364,10 @@ describe("syncReport", () => {
       assert.include(report, "**NEW_SHELL_URL** `scripts/install.sh:3`");
       assert.include(report, "**NEW_BLOCK_URL** `apps/server/src/b.ts:3`");
       assert.notInclude(report, "OLD_BLOCK_URL");
+      assert.include(report, "**o2.ingest.newsentry.io** (not listed yet)");
+      assert.notInclude(report, "oldsentry");
+      assert.include(report, "**2620:fe::fe** (not listed yet)");
+      assert.notInclude(report, "2606:4700");
       assert.include(report, "**T3CODE_PS_MIRROR** `scripts/install.ps1:1`");
       assert.include(
         report,
