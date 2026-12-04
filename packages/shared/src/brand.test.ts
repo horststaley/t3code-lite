@@ -263,6 +263,10 @@ describe("rebrandCatalog", () => {
       "Skapa T3-trådar via T3\u00a0Connects tjänst",
       "T3-Threads über T3\u2011Connect laufen",
       "T3-Threads über T3\u00adConnect laufen",
+      "T3\u2011Threads mit dem Trailer T3\u2011Head\u2011Moved\u2011At",
+      "T3\u2011Threads: T3\u2011Mode\u2011Limit",
+      "T3\u2011Threads: [!T3\u2011INSIGHT\u2011",
+      "T3-Threads: \u2011Namespace T3",
     ]) {
       expect(rebrand("Create T3 threads on the T3 server", translation)).toBe(translation);
     }
