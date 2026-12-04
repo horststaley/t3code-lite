@@ -50,7 +50,8 @@ the PR merges. Done when the PR passes Fork CI, the Privacy job and Build's bund
    message, any workflow that would start on its own, added lines that name upstream's app ids, URL scheme, home
    folder, Electron profile, service or app names, and then the privacy report. It runs the privacy checks and fails when they or any of
    its own checks fail. Answer each item as 06's step 4 says, and say how you resolved each conflict. A report
-   longer than a PR description allows (65,536 characters) goes in a file under `docs/` that the PR links.
+   longer than a PR description allows (65,536 characters) goes on in comments on the PR, not in a file in the
+   repository: it names what the fork keeps out, so `report` would fail on its own output.
 5. Fixes after review go in commits of their own on top of the sync commit, each with a message that has no `#`
    number. If `main` moves while the PR is open, rebase the branch onto it. The branch keeps no merges, so `report`
    fails on one, and a merge of upstream's can't slip in.

@@ -100,6 +100,21 @@ function upstreamIn(range: string, upstream: string): Set<string> {
   );
 }
 
+/**
+ * What's on disk where `path` would go: `path` itself, or a file (not a folder) at one of its parent folders, which
+ * the merge would have to replace with a folder. Undefined when nothing is in the way.
+ */
+function inTheWay(path: string): string | undefined {
+  const parts = path.split("/");
+  for (let end = 1; end <= parts.length; end++) {
+    const prefix = parts.slice(0, end).join("/");
+    const stat = NodeFS.lstatSync(NodePath.join(root, prefix), { throwIfNoEntry: false });
+    if (stat === undefined) return undefined;
+    if (end === parts.length || !stat.isDirectory()) return prefix;
+  }
+  return undefined;
+}
+
 function merge(target: string | undefined) {
   if (git("rev-parse", "--abbrev-ref", "HEAD") === "main")
     fail("Run the sync on a branch from main, not on main.");
@@ -122,20 +137,18 @@ function merge(target: string | undefined) {
   if (count === "0") return;
   // Upstream's history stays out of the fork: its messages name upstream's PRs, which GitHub links from here.
   const { tree, output } = mergeTree(previous, "HEAD", upstream);
-  // read-tree --reset -u writes over any file git doesn't track where the merge has one at that path, an ignored
-  // file included, so look on disk rather than at what `git status` would show.
+  // read-tree --reset -u writes over any file git doesn't track where the merge has one at that path, or where it
+  // needs a folder, an ignored file included, so look on disk rather than at what `git status` would show.
   const tracked = new Set(git("ls-files", "-z").split("\0"));
-  const clash = git("ls-tree", "-r", "-z", "--name-only", tree)
-    .split("\0")
-    .filter(
-      (path) =>
-        path !== "" &&
-        !tracked.has(path) &&
-        NodeFS.lstatSync(NodePath.join(root, path), { throwIfNoEntry: false }) !== undefined,
-    );
-  if (clash.length > 0)
+  const clash = new Set<string>();
+  for (const path of git("ls-tree", "-r", "-z", "--name-only", tree).split("\0")) {
+    if (path === "" || tracked.has(path)) continue;
+    const found = inTheWay(path);
+    if (found !== undefined && !tracked.has(found)) clash.add(found);
+  }
+  if (clash.size > 0)
     fail(
-      `The merge would write over these files git doesn't track (untracked or ignored); move them first:\n${clash.join("\n")}`,
+      `The merge would write over these files git doesn't track (untracked or ignored); move them first:\n${[...clash].join("\n")}`,
     );
   git("read-tree", "--reset", "-u", tree);
   const found = conflicts(output);
