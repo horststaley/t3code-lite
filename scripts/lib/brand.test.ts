@@ -44,14 +44,14 @@ describe("rebrandPlugin", () => {
       [
         "const t3 = (value) => value;",
         'console.log(t3("Run `t3 up`, or npx t3@latest"), `run t3.exe ${t3(1)} t3`);',
-        'console.log("t3", "t3.json", "t3-thread://x", "refs/t3/a", "t3code", { t3: 1 });',
+        'console.log("t3", "t3.", "t3.json", "t3-thread://x", "refs/t3/a", "t3code", { t3: 1 });',
         `console.log("tab\\t3", "f(t3)", "${"AAAA/t3+".repeat(10)}", "Run\\nt3 up");`,
       ].join("\n"),
     );
     expect(chunk.code).toContain('t3("Run `v3studio up`, or npx v3studio@latest")');
     expect(chunk.code).toContain("`run v3studio.exe ${t3(1)} v3studio`");
     expect(chunk.code).toContain(
-      '"t3", "t3.json", "t3-thread://x", "refs/t3/a", "t3code", { t3: 1 }',
+      '"t3", "t3.", "t3.json", "t3-thread://x", "refs/t3/a", "t3code", { t3: 1 }',
     );
     // A tab before `3`, code inside a string and encoded data stay as they were.
     expect(chunk.code).toContain('3", "f(t3)", "AAAA/t3+AAAA');

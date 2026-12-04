@@ -3,6 +3,7 @@ import * as NodeModule from "node:module";
 import { expect, it } from "vite-plus/test";
 
 import {
+  BARE_ID,
   CLI_NAME,
   ENCODED,
   NOT_COMMAND,
@@ -57,6 +58,7 @@ it("makes the same swaps as the shared brand module", () => {
     PRODUCT_NAME,
     UPSTREAM_COMMAND,
     ENCODED,
+    BARE_ID,
     NOT_COMMAND,
     CLI_NAME,
   });

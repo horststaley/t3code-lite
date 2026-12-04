@@ -38,6 +38,7 @@ describe("rebrandText", () => {
   it("keeps ids, paths and words that only contain t3", () => {
     for (const text of [
       "t3",
+      "t3.",
       "t3.json",
       "t3.codes",
       "t3code",

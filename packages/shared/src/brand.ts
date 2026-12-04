@@ -35,15 +35,19 @@ export const UPSTREAM_COMMAND =
 // Encoded data, where `/t3` can occur by chance.
 export const ENCODED = /^(?:data:[^,]*,)?[\w+/=-]{64,}$/;
 
+// Text that is only `t3`, perhaps with a mark after it: an id such as a git branch prefix, a
+// credential owner or the `t3.` event namespace.
+export const BARE_ID = /^t3[.,:;!?]?$/;
+
 // Text where `t3` is upstream's branch prefix (`t3/add-search`) or T3 Chat, not the command.
 export const NOT_COMMAND = /(?<![\w./-])t3\/[\w-]|\bt3 chat\b/i;
 
 /**
- * Text with upstream's command renamed, unless the text is only `t3`, which names ids (git branch
- * prefixes, credential owners), is encoded data or names the branch prefix or T3 Chat.
+ * Text with upstream's command renamed, unless the text is a bare id, is encoded data or names the
+ * branch prefix or T3 Chat.
  */
 function rebrandCommand(text: string): string {
-  return text === "t3" || ENCODED.test(text) || NOT_COMMAND.test(text)
+  return BARE_ID.test(text) || ENCODED.test(text) || NOT_COMMAND.test(text)
     ? text
     : text.replace(UPSTREAM_COMMAND, CLI_NAME);
 }

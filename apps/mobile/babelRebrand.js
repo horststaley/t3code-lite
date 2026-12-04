@@ -6,13 +6,16 @@ const UPSTREAM_NAME = /T3\x20Code/g;
 const PRODUCT_NAME = "V3 Studio";
 const UPSTREAM_COMMAND = /(?<=^|[\s`'"/\\(])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|[.,:;!?](?!\w)))/g;
 const ENCODED = /^(?:data:[^,]*,)?[\w+/=-]{64,}$/;
+const BARE_ID = /^t3[.,:;!?]?$/;
 const NOT_COMMAND = /(?<![\w./-])t3\/[\w-]|\bt3 chat\b/i;
 const CLI_NAME = "v3studio";
 
 // A bare `t3` names an id, except as JSX text, where it is the command shown.
 const rename = (value, jsxText = false) => {
   const named = value.replace(UPSTREAM_NAME, PRODUCT_NAME);
-  if ((named === "t3" && !jsxText) || ENCODED.test(named) || NOT_COMMAND.test(named)) return named;
+  if ((BARE_ID.test(named) && !jsxText) || ENCODED.test(named) || NOT_COMMAND.test(named)) {
+    return named;
+  }
   return named.replace(UPSTREAM_COMMAND, CLI_NAME);
 };
 
@@ -50,6 +53,7 @@ module.exports.swaps = {
   PRODUCT_NAME,
   UPSTREAM_COMMAND,
   ENCODED,
+  BARE_ID,
   NOT_COMMAND,
   CLI_NAME,
 };
