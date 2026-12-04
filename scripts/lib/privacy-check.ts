@@ -88,7 +88,7 @@ export function isShippedSource(path: string): boolean {
 // without a user part (`https://<key>@o1.ingest.sentry.io/2`, `http://user:pass@proxy.example.org`); a first label
 // built at run time (`https://${org}.visualstudio.com`) leaves the literal domain after it.
 const HOST_IN_URL =
-  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?(?:\$\{[^}]*\}\.)*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?(?:[\w-]*\$\{[^}]*\}[\w-]*\.)*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|xn--[a-z0-9-]+|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
 // A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
 // listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
@@ -160,13 +160,13 @@ export function hostsIn(text: string): Array<string> {
 /**
  * Addresses that aren't a third party's host: loopback, private, link-local, shared and unique-local space (local-network
  * probes, which the audit leaves out); documentation, benchmarking and multicast ranges; IPv4-mapped local addresses;
- * and range bounds such as `10.0.0.0` or `64:ff9b::`.
+ * and the NAT64, 6to4 and Teredo translation ranges.
  */
 function isLocalAddress(host: string): boolean {
   if (host.includes(":")) {
     const groups = ipv6Groups(host);
     if (groups === undefined) return false;
-    const [a, b, , , , f, g, h] = groups as [
+    const [a, b, c, , , f, g, h] = groups as [
       number,
       number,
       number,
@@ -179,28 +179,33 @@ function isLocalAddress(host: string): boolean {
     if (groups.slice(0, 5).every((group) => group === 0) && f === 0xffff)
       return isLocalAddress(`${g >> 8}.${g & 255}.${h >> 8}.${h & 255}`);
     return (
-      host.endsWith("::") ||
       (groups.slice(0, 7).every((group) => group === 0) && h <= 1) ||
       (a & 0xfe00) === 0xfc00 ||
       (a & 0xffc0) === 0xfe80 ||
       (a & 0xff00) === 0xff00 ||
-      (a === 0x2001 && b === 0xdb8)
+      (a === 0x2001 && b === 0xdb8) ||
+      (a === 0x3fff && b < 0x1000) ||
+      (a === 0x64 &&
+        b === 0xff9b &&
+        (c === 1 || groups.slice(2, 6).every((group) => group === 0))) ||
+      (a === 0x2001 && b === 0) ||
+      a === 0x2002
     );
   }
   const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)?.slice(1).map(Number);
   if (octets === undefined) return false;
-  const [a, b, c, d] = octets as [number, number, number, number];
+  const [a, b, c] = octets as [number, number, number];
   return (
     a === 0 ||
     a === 10 ||
     a === 127 ||
     a >= 224 ||
-    d === 0 ||
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
     (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) ||
     (a === 198 && (b === 18 || b === 19)) ||
     (a === 198 && b === 51 && c === 100) ||
     (a === 203 && b === 0 && c === 113)

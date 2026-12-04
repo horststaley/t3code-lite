@@ -1217,6 +1217,15 @@ describe("hostsIn", () => {
       ),
       ["visualstudio.com", "ingest.vendor.io"],
     );
+    assert.deepStrictEqual(hostsIn("fetch(`https://${region}-eu.collect.vendor.io/v1`);"), [
+      "collect.vendor.io",
+    ]);
+  });
+
+  it("reads URLs under punycode top-level domains", () => {
+    assert.deepStrictEqual(hostsIn(`fetch("https://collector.xn--p1ai/v1");`), [
+      "collector.xn--p1ai",
+    ]);
   });
 
   it("reads URLs of any scheme", () => {
@@ -1250,9 +1259,20 @@ describe("isReservedHost", () => {
       "0:0:0:0:0:0:0:1",
       "0:0:0:0:0:ffff:7f00:1",
       "::ffff:10.1.2.3",
+      "3fff::1",
+      "64:ff9b:1::5",
+      "2001::1",
+      "2002::1",
+      "192.88.99.1",
     ])
       assert.isTrue(isReservedHost(host), host);
-    for (const host of ["2606:4700:4700::1111", "::ffff:808:808", "::ffff:8.8.8.8"])
+    for (const host of [
+      "2606:4700:4700::1111",
+      "::ffff:808:808",
+      "::ffff:8.8.8.8",
+      "2606:4700::",
+      "8.8.8.0",
+    ])
       assert.isFalse(isReservedHost(host), host);
   });
 });

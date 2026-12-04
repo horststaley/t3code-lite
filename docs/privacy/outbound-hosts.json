@@ -4,6 +4,9 @@
     "1.1.1.1": {
       "audit": ["C1"]
     },
+    "2000::": {
+      "notContacted": "the start of the global unicast range, a bound the server checks addresses against before connecting"
+    },
     "a.dev": {
       "notContacted": "a source comment or generated doc string"
     },
@@ -197,7 +200,7 @@
       "notContacted": "a span name in code, not a host"
     },
     "freesound.org": {
-      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+      "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
     },
     "gateway.example.ts.net": {
       "notContacted": "a placeholder in an input field"
@@ -383,7 +386,7 @@
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "rsms.me": {
-      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+      "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
     },
     "schemas.android.com": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
@@ -398,7 +401,7 @@
       "audit": ["C9"]
     },
     "sindresorhus.com": {
-      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+      "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
     },
     "sonarsource.github.io": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
@@ -452,7 +455,7 @@
       "notContacted": "a type URL and error domain in a provider's error payload, matched, never fetched"
     },
     "unlicense.org": {
-      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+      "notContacted": "a URL inside a bundled license text, shown as plain text in the open-source licenses view, never fetched or linked"
     },
     "user-images.githubusercontent.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
@@ -473,7 +476,7 @@
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "www.apache.org": {
-      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+      "notContacted": "a URL inside a bundled license text, shown as plain text in the open-source licenses view, never fetched or linked"
     },
     "www.apple.com": {
       "notContacted": "plist DTD identifiers, and the source URLs of the bundled device models, recorded at build time"
