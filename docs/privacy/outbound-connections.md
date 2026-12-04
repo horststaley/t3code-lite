@@ -107,7 +107,7 @@ says what it removed.
 Removing T1–T7 does not touch reporting that dependencies carry themselves. GEN-14 (#15) checked
 each case below in the tool's current release. Confirmed in source: `cloudflared`'s Sentry crash
 reports while a T3 Connect tunnel runs ([C1](#c1-t3-connect)), and the bundled Cursor SDK's
-analytics, loaded only for a Cursor provider, which #NN patches out; its Statsig client contacts no
+analytics, loaded only for a Cursor provider, which #17 patches out; its Statsig client contacts no
 Statsig server (see Limits). Google's ML Kit logs usage during Android voice input
 ([C8](#c8-speech)) and in the Android pairing QR scanner (see Limits), by Google's documentation,
 with no switch; the owner keeps it, to be looked at again once GEN-15 builds the app. What the
@@ -127,7 +127,7 @@ Kiro gets `KIRO_DISABLE_TELEMETRY=1` the same way (#15): its docs name only a sa
 Kiro CLI 3.8.2's binary names the variable beside `Q_DISABLE_TELEMETRY`, which the Amazon Q Developer
 CLI it grew from reads as off when set. `cloudflared`, Antigravity, and the fx, Muse and ACP
 registry agents have no switch the server can set; `docs/user/telemetry.md` lists them with what
-the user can do and the release each was checked at. The Cursor SDK has none either, so #NN drops
+the user can do and the release each was checked at. The Cursor SDK has none either, so #17 drops
 its analytics events in the patch the SDK is installed with (see Limits). Of the
 other forge CLIs, Cursor's `origin` gets `ORIGIN_NO_TELEMETRY=1` and Graphite's `gt`, which forge
 discovery starts when it's the `gt` on the PATH, gets `GRAPHITE_DISABLE_TELEMETRY=1`, set the same
@@ -509,9 +509,9 @@ its destination; entries don't repeat that.
   (`downloads.claude.ai`), `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google
   Cloud Run manifest service and `storage.googleapis.com`),
   `packages/provider-fx/src/server/maintenance.ts:19` (`releases.fx.sh`),
-  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`; until #NN, the Muse driver
+  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`; until #17, the Muse driver
   also asked it on every fresh maintenance lookup, a provider refresh at startup included, Muse
-  enabled and installed or not, as GEN-11's Connections job saw; since #NN only an enabled Muse
+  enabled and installed or not, as GEN-11's Connections job saw; since #17 only an enabled Muse
   whose launcher was found, the one install with an update command, asks there,
   `packages/provider-muse/src/server/driver.ts:155`). The other drivers' latest-version lookups
   run only through the gated advisory, the update runner or the install-state subscriptions below.
@@ -549,7 +549,7 @@ its destination; entries don't repeat that.
   Gitea's `gt` switch, `GITEA_CLI_NO_UPDATE_NOTIFIER=1` (its gt-environment(1) page and the
   `gitea/cli` README), in its own environment at start (`apps/server/src/cliUpdateCheckOptOuts.ts`),
   unless the user set it, so every command it runs, its terminals and agent shells inherit it; in a
-  terminal, a value the user's shell profile sets wins (the owner kept the terminals in, #NN, with
+  terminal, a value the user's shell profile sets wins (the owner kept the terminals in, #17, with
   a test in `apps/server/src/terminal/Manager.test.ts`).
   #15 adds GitHub's and GitLab's to the same table: `GH_NO_UPDATE_NOTIFIER=1` and
   `GH_NO_EXTENSION_UPDATE_NOTIFIER=1` (`gh help environment`; gh 2.106.1 checks github.com daily,
@@ -1153,7 +1153,7 @@ its destination; entries don't repeat that.
   and version, a per-installation identifier, performance metrics such as latency, the API
   configuration, input and output sizes, the feature version, event types and error codes; GenAI
   features such as `genai-speech-recognition` add user or device identifiers and the configured
-  languages. It lists no audio or transcript. The owner keeps it (#NN), to be looked at again once
+  languages. It lists no audio or transcript. The owner keeps it (#17), to be looked at again once
   GEN-15 builds the app.
 - **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or uses
   voice input on Android; opening OpenRouter's speech settings has the server fetch OpenRouter's
@@ -1894,7 +1894,7 @@ its destination; entries don't repeat that.
   and no image or barcode contents; the barcode scanner's extra auto-zoom data (a session id, zoom
   changes and a predicted barcode box) comes only with auto zoom, which `expo-camera`'s camera view
   doesn't turn on, and the app doesn't call the code scanner's `launchScanner`. The owner keeps it
-  (#NN), to be looked at again once GEN-15 builds the app; iOS scans with Apple's AVFoundation,
+  (#17), to be looked at again once GEN-15 builds the app; iOS scans with Apple's AVFoundation,
   with no Google SDK. The provider CLIs and SDKs the app runs
   (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
   can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
@@ -1915,7 +1915,7 @@ its destination; entries don't repeat that.
   `sdk.mcp.admin_tool_limit` and `sdk.request.pr_opened` events, with the SDK version, OS and
   architecture, the model, the prompt's length and SHA-256 hash, error codes and request ids, to
   `TrackEvents` on Cursor's backend (`CURSOR_BACKEND_URL`, or `api2.cursor.sh`), batched every 3
-  seconds with an access token for the user's API key; no setting turns it off, so #NN empties the
+  seconds with an access token for the user's API key; no setting turns it off, so #17 empties the
   function every event goes through (`tt` in the `require` and `import` builds, `e0e` in the Bun
   build) in `patches/@cursor__sdk@1.5.3.patch`: no event is queued, batched or sent, and the
   Privacy check guards all three. The Statsig client
