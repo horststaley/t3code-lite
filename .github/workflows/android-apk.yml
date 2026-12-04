@@ -188,11 +188,19 @@ jobs:
 
       - id: apk
         name: Collect APK
+        shell: bash
         run: |
           src=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)"
+          test -n "$aapt2"
           # The package, versionCode and versionName the APK really carries.
-          "$aapt2" dump badging "$src" | head -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+          badging="$("$aapt2" dump badging "$src")"
+          package="$(head -n 1 <<<"$badging")"
+          echo "$package" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! grep -q " versionCode='${T3CODE_ANDROID_VERSION_CODE}' " <<<"$package"; then
+            echo "::error::The APK doesn't carry versionCode ${T3CODE_ANDROID_VERSION_CODE}."
+            exit 1
+          fi
           name="v3studio-android-${APP_VARIANT}-${T3CODE_ANDROID_VERSION_CODE}"
           mkdir -p "$RUNNER_TEMP/apk"
           cp "$src" "$RUNNER_TEMP/apk/$name-unsigned.apk"
