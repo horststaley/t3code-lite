@@ -597,6 +597,64 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    change: [
+      edit(
+        "apps/mobile/modules/t3-agent-notifications/android/build.gradle",
+        "  implementation 'androidx.core:core:1.17.0'",
+        "  implementation 'com.google.firebase:firebase-crashlytics:19.4.0'\n  implementation 'androidx.core:core:1.17.0'",
+      ),
+    ],
+  },
+  {
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    change: [
+      edit(
+        "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
+        "  s.dependency 'ExpoModulesCore'",
+        "  s.dependency 'ExpoModulesCore'\n  s.dependency 'Sentry', '~> 8.0'",
+      ),
+    ],
+  },
+  {
+    what: "a new Electron session, whose spellchecker is on by default",
+    change: [
+      add(
+        "apps/desktop/src/privacyProbe.ts",
+        `const oauth = session.fromPartition("persist:oauth");\n`,
+      ),
+    ],
+  },
+  {
+    what: "Clerk's native instance attached on mobile only once T3 Connect is started",
+    change: [
+      edit(
+        "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+        "if (isT3ConnectStarted()) {",
+        "if (true) {",
+      ),
+    ],
+  },
+  {
+    what: "Clerk's native instance created outside the gated attach",
+    change: [add("apps/mobile/src/privacyProbe.ts", "getClerkInstance({ publishableKey });\n")],
+  },
+  ...[
+    "the native Clerk SDKs started with telemetry off (Android)",
+    "the native Clerk SDKs started with telemetry off (iOS)",
+  ].map((what) => ({
+    what,
+    change: [
+      add("patches/@clerk__expo-native-components@0.4.9.patch", "+export const version = 9;\n"),
+      edit(
+        "pnpm-workspace.yaml",
+        `  "@clerk/expo-native-components@0.4.8": patches/@clerk__expo-native-components@0.4.8.patch\n`,
+        `  "@clerk/expo-native-components@0.4.8": patches/@clerk__expo-native-components@0.4.8.patch\n` +
+          `  "@clerk/expo-native-components@0.4.9": patches/@clerk__expo-native-components@0.4.9.patch\n`,
+      ),
+    ],
+  })),
+  {
     what: "expo-updates used by the app",
     change: [add("apps/mobile/src/privacyProbe.ts", `import "expo-updates";`)],
   },
@@ -792,6 +850,12 @@ describe("hostsIn", () => {
     );
   });
 
+  it("reads quoted host names in any case, lowercased", () => {
+    assert.deepStrictEqual(hostsIn(`const HOST = "COLLECTOR.Tracker.IO";`), [
+      "collector.tracker.io",
+    ]);
+  });
+
   it("reads protocol-relative URLs after a quote, parenthesis or equals sign", () => {
     assert.deepStrictEqual(
       hostsIn(
@@ -810,6 +874,9 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/index.ts"));
     assert.isTrue(isShippedSource("apps/mobile/global.css"));
     assert.isTrue(isShippedSource("apps/web/vercel.ts"));
+    assert.isTrue(isShippedSource(".env.example"));
+    assert.isFalse(isShippedSource("apps/server/src/testUtils/processProbe.ts"));
+    assert.isFalse(isShippedSource("apps/server/src/provider/testUtils/providerRegistryMock.ts"));
     assert.isTrue(isShippedSource("scripts/npm-launcher/t3.mjs"));
     assert.isFalse(isShippedSource("apps/server/src/bin.test.ts"));
     assert.isFalse(isShippedSource("apps/marketing/src/pages/index.astro"));
@@ -865,9 +932,13 @@ describe("addedLines", () => {
       "+++ /dev/null",
       "@@ -1 +0,0 @@",
       "-bye",
+      "diff --git a/with space.ts b/with space.ts",
       "+++ b/with space.ts\t",
-      "@@ -0,0 +1 @@",
+      "@@ -0,0 +1,3 @@",
       "+spaced",
+      "+++ i;",
+      "+fetch(endpoint);",
+      'diff --git "a/caf\\303\\251 \\"q\\".ts" "b/caf\\303\\251 \\"q\\".ts"',
       '+++ "b/caf\\303\\251 \\"q\\".ts"',
       "@@ -0,0 +1 @@",
       "+quoted",
@@ -877,6 +948,8 @@ describe("addedLines", () => {
       { path: "x.ts", line: 5, text: "two" },
       { path: "x.ts", line: 11, text: "new" },
       { path: "with space.ts", line: 1, text: "spaced" },
+      { path: "with space.ts", line: 2, text: "++ i;" },
+      { path: "with space.ts", line: 3, text: "fetch(endpoint);" },
       { path: 'caf\u00e9 "q".ts', line: 1, text: "quoted" },
     ]);
   });
@@ -928,13 +1001,18 @@ describe("syncReport", () => {
       );
       write('apps/server/src/caf\u00e9 "q".ts', 'void fetch("https://collector.newvendor.io/");\n');
       write(
+        "apps/mobile/modules/x/android/build.gradle",
+        "dependencies {\n  // a comment\n  implementation 'io.sentry:sentry-android:8.0.0'\n}\n",
+      );
+      write(
         "pnpm-workspace.yaml",
-        'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n',
+        'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
       const paths = [
         "apps/server/src/a.ts",
         'apps/server/src/caf\u00e9 "q".ts',
+        "apps/mobile/modules/x/android/build.gradle",
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
       ];
@@ -953,6 +1031,11 @@ describe("syncReport", () => {
       assert.include(report, "**edge.newvendor.io** (not listed yet)");
       assert.notInclude(report, "edge.oldvendor.io");
       assert.notInclude(report, "edge.portvendor.io");
+      assert.include(
+        report,
+        "- [ ] `apps/mobile/modules/x/android/build.gradle:3` implementation 'io.sentry:sentry-android:8.0.0'",
+      );
+      assert.notInclude(report, "// a comment");
       assert.include(report, "`apps/server/src/a.ts:7` const socket = NodeNet.connect(");
       assert.include(report, "**T3CODE_USAGE_PING_URL** `apps/server/src/a.ts:8`");
       assert.include(report, "**T3CODE_OTHER_BASE** `apps/server/src/a.ts:9`");
@@ -966,6 +1049,7 @@ describe("syncReport", () => {
         report,
         "**new-package@file:packages/new.tgz** may now run its install script",
       );
+      assert.include(report, "**new-native-package** may now run its install script");
       assert.notInclude(report, "**esbuild** may now");
       assert.include(report, "### Checks changed (1)");
       assert.include(report, "- [ ] `scripts/lib/privacy-check.ts`");

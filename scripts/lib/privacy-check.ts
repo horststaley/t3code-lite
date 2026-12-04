@@ -38,6 +38,8 @@ const SHIPPED = [
   /^scripts\/npm-launcher\//,
   // The hosted web app's routes, which Vercel serves.
   /^apps\/web\/vercel\.ts$/,
+  // Release builds read their relay URL and Clerk ids from it.
+  /^\.env\.example$/,
   /^\.github\/triage\//,
 ];
 const NOT_SHIPPED = [
@@ -45,11 +47,16 @@ const NOT_SHIPPED = [
   /\.(stories|testkit)\.[jt]sx?$/,
   /^apps\/mobile\/modules\/[^/]+\/scripts\//,
   /\.(gradle|gradle\.kts|podspec)$/,
-  /\/(test|tests|__tests__|__mocks__|testkit|testing|fixtures|__fixtures__|Vendor)\//,
+  /\/(test|tests|__tests__|__mocks__|testkit|testing|testUtils|fixtures|__fixtures__|Vendor)\//,
+  /\.setup\.[cm]?[jt]s$/,
   /^packages\/[^/]+-testing\//,
   /^native\/libghostty-vt\//,
   /(^|\/)Cargo\.lock$/,
 ];
+
+/** The native modules' and crates' own dependency manifests, which pnpm-lock.yaml doesn't cover. */
+export const NATIVE_MANIFEST =
+  /^(apps|native|packages)\/(.+\.gradle(\.kts)?|.+\.podspec|(.+\/)?(Podfile|Package\.swift|Cargo\.toml))$/;
 
 export function isShippedSource(path: string): boolean {
   return SHIPPED.some((re) => re.test(path)) && !NOT_SHIPPED.some((re) => re.test(path));
@@ -62,7 +69,7 @@ const HOST_IN_URL =
 // top-level domains count, so names in code such as `"cli.update.run"` or `"libtranscribe.so"` don't, and
 // reverse-DNS ids such as `"com.t3tools.t3code"` are skipped.
 const BARE_HOST =
-  /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse))(?::\d+)?(?=["'`/])/g;
+  /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse))(?::\d+)?(?=["'`/])/gi;
 const REVERSE_DNS = /^(com|org|net|io)\./;
 
 /** Each host named in `text`, lowercased, with where it starts: absolute URLs' hosts and quoted bare host names. */
@@ -72,7 +79,7 @@ function hostMatches(text: string): Array<{ host: string; index: number }> {
     index: match.index,
   }));
   const bare = Array.from(text.matchAll(BARE_HOST), (match) => ({
-    host: match[1]!,
+    host: match[1]!.toLowerCase(),
     index: match.index,
   })).filter(({ host }) => !REVERSE_DNS.test(host));
   return [...urls, ...bare].sort((a, b) => a.index - b.index);
@@ -241,6 +248,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|logrocket.*|@datadog\/.+|dd-trace|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
   },
   {
+    kind: "absent",
+    audit: "T1",
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    in: NATIVE_MANIFEST,
+    pattern:
+      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|["'](Sentry|PostHog|Mixpanel|Amplitude\w*|Bugsnag|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase\/(Analytics|Crashlytics|Performance))["'/]|^\s*(sentry|posthog|bugsnag|datadog|mixpanel|amplitude)[\w-]*\s*=/,
+    code: true,
+  },
+  {
     kind: "noPackage",
     audit: "T1",
     what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
@@ -352,6 +368,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "Clerk mounted on mobile only once T3 Connect is started",
     in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
     pattern: /if \(!publishableKey \|\| !started\)/,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's native instance attached on mobile only once T3 Connect is started",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern:
+      /const attach = \(\) => cloudAccountService\.attach\(getClerkInstance\([^)]*\)\);\s*if \(isT3ConnectStarted\(\)\) \{\s*attach\(\);\s*\} else \{\s*const unsubscribe = subscribeT3ConnectStarted\(/,
+  },
+  {
+    kind: "absent",
+    audit: "C2",
+    what: "Clerk's native instance created outside the gated attach",
+    pattern: /\bgetClerkInstance\(/,
+    except: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    code: true,
   },
   {
     kind: "absent",
@@ -490,6 +522,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "absent",
     audit: "O4",
+    what: "a new Electron session, whose spellchecker is on by default",
+    pattern: /\bfromPartition\(|\bpartition:\s*["'`]/,
+    in: /^apps\/desktop\/src\//,
+    // The preview browser's session, which turns its spellchecker off; and tests.
+    except: /^apps\/desktop\/src\/preview\/BrowserSession\.ts$|\.test\.ts$/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
     what: "spellchecker languages set, which fetches their dictionaries off macOS",
     pattern: /\bsetSpellCheckerLanguages\(/,
     in: /^apps\/desktop\/src\//,
@@ -585,7 +627,6 @@ function lineOf(text: string, index: number): number {
   return line;
 }
 
-/** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */
 /** The patch files pnpm-workspace.yaml's patchedDependencies applies to `name`, at any version. */
 export function patchFiles(workspace: string, name: string): Array<string> {
   const block = /^patchedDependencies:\n((?:[ \t]+.*\n|[ \t]*\n)*)/m.exec(workspace)?.[1] ?? "";
@@ -594,6 +635,7 @@ export function patchFiles(workspace: string, name: string): Array<string> {
     .map(([, , file]) => file!);
 }
 
+/** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */
 export function workspaceManifests(paths: ReadonlyArray<string>, workspace: string): Array<string> {
   const block = /^packages:\n((?:[ \t]+-.*\n?)*)/m.exec(workspace)?.[1] ?? "";
   const globs = Array.from(
@@ -675,11 +717,11 @@ export function checkGuards(
       }
       case "present": {
         const where = guard.in;
-        const files =
-          typeof where === "object" && "patchOf" in where
-            ? patchFiles(tree.read("pnpm-workspace.yaml") ?? "", where.patchOf)
-            : tree.paths.filter((p) => matchesPath(where, p));
-        const found = files.some((path) => {
+        const patch = typeof where === "object" && "patchOf" in where;
+        const files = patch
+          ? patchFiles(tree.read("pnpm-workspace.yaml") ?? "", where.patchOf)
+          : tree.paths.filter((p) => matchesPath(where, p));
+        const satisfies = (path: string) => {
           const text = withoutComments(tree.read(path) ?? "");
           const count = guard.pattern.global
             ? (text.match(guard.pattern)?.length ?? 0)
@@ -687,12 +729,16 @@ export function checkGuards(
               ? 1
               : 0;
           return count >= (guard.count ?? 1);
-        });
+        };
+        // Every patch pnpm applies to the package must keep the setting; elsewhere one file is enough.
+        const failing = patch ? files.find((path) => !satisfies(path)) : undefined;
+        const found = patch ? files.length > 0 && failing === undefined : files.some(satisfies);
         if (!found) {
-          const path =
-            typeof where === "string"
+          const path = patch
+            ? (failing ?? "pnpm-workspace.yaml")
+            : typeof where === "string"
               ? where
-              : (files[0] ?? ("patchOf" in where ? "pnpm-workspace.yaml" : undefined));
+              : files[0];
           findings.push({
             audit: guard.audit,
             message: `${guard.what}: no longer found`,

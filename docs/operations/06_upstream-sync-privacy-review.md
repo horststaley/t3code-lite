@@ -60,7 +60,10 @@ bundles for removed hosts that only a dependency would bring in. That scan runs 
    the bundle scan in Build.
 
 The report can't see a host built at run time, what a dependency or a CLI sends by itself, or native code it
-doesn't recognize as a network call. The new-call and new-package sections are where to look for those.
+doesn't recognize as a network call. The new-call and new-package sections are where to look for those. The
+native modules' and crates' own manifests (`*.gradle`, `*.podspec`, `Podfile`, `Package.swift`, `Cargo.toml`)
+aren't in pnpm's lockfile: the report lists each line a sync adds to them, under Dependencies, and the check only
+knows the common analytics and crash-reporting SDKs there.
 
 ## Adding a check
 

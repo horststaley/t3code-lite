@@ -34,6 +34,9 @@
     "antigravity-cli-auto-updater-974169037036.us-central1.run.app": {
       "audit": ["U3", "C14"]
     },
+    "antigravity.app": {
+      "notContacted": "a macOS app bundle name in a source comment, not a host"
+    },
     "antigravity.google": {
       "audit": ["C4"]
     },
@@ -93,6 +96,9 @@
     },
     "apps.apple.com": {
       "notContacted": "a page the user opens from a link or button"
+    },
+    "ark85zxq4z.com.t3tools.t3code.dev": {
+      "notContacted": "an Apple app id (team and bundle id), not a host"
     },
     "atlassian.net": {
       "audit": ["C7"]
@@ -189,6 +195,9 @@
     },
     "duckduckgo.com": {
       "audit": ["C9"]
+    },
+    "forgejopullrequestprovider.page": {
+      "notContacted": "a span name in code, not a host"
     },
     "gateway.example.ts.net": {
       "notContacted": "a placeholder in an input field"
@@ -360,6 +369,9 @@
     },
     "registry.npmjs.org": {
       "audit": ["U3", "C10", "C14", "I1"]
+    },
+    "relay.t3.codes": {
+      "audit": ["C1"]
     },
     "releases.fx.sh": {
       "audit": ["U3"]

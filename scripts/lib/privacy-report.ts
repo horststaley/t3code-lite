@@ -2,6 +2,7 @@
 // judge item by item. The checks in privacy-check.ts catch what was removed coming back; this shows what's new.
 import {
   INVENTORY_PATH,
+  NATIVE_MANIFEST,
   hostUses,
   hostsIn,
   isReservedHost,
@@ -43,13 +44,19 @@ export function addedLines(diff: string): Array<AddedLine> {
   const added: Array<AddedLine> = [];
   let path: string | undefined;
   let line = 0;
+  // A `+++` line is a file's header only before its first hunk: inside one, `+++ i;` is an added `++ i;`.
+  let inHeader = false;
   for (const text of diff.split("\n")) {
-    if (text.startsWith("+++ ")) {
+    if (text.startsWith("diff --git ")) {
+      inHeader = true;
+      path = undefined;
+    } else if (inHeader && text.startsWith("+++ ")) {
       // Git ends a name that has a space with a tab, and quotes one with special characters.
       const name = text.slice(4).replace(/\t$/, "");
       const unquoted = name.startsWith('"') ? unquoteGitPath(name) : name;
       path = unquoted === "/dev/null" ? undefined : unquoted.replace(/^b\//, "");
     } else if (text.startsWith("@@")) {
+      inHeader = false;
       line = Number(/\+(\d+)/.exec(text)?.[1] ?? 0);
     } else if (text.startsWith("+") && path !== undefined) {
       added.push({ path, line, text: text.slice(1) });
@@ -70,7 +77,7 @@ function allowedBuilds(workspace: string): Set<string> {
   const block = /^allowBuilds:\n((?: {2}.*\n|\s*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
   return new Set(
     Array.from(
-      block.matchAll(/^ {2}(?:'([^']+)'|"([^"]+)"|([^\s:'"]+)):\s*true\s*$/gm),
+      block.matchAll(/^ {2}(?:'([^']+)'|"([^"]+)"|([^\s:'"]+)):\s*true\s*(#.*)?$/gm),
       (match) => match[1] ?? match[2] ?? match[3]!,
     ),
   );
@@ -254,6 +261,15 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   for (const name of allowedBuilds(tree.read("pnpm-workspace.yaml") ?? "")) {
     if (!buildsBefore.has(name))
       depItems.push(`- [ ] **${name}** may now run its install script (\`allowBuilds\`)`);
+  }
+  // The native modules and crates declare their own dependencies, outside pnpm's lockfile.
+  for (const entry of added) {
+    if (
+      NATIVE_MANIFEST.test(entry.path) &&
+      entry.text.trim() !== "" &&
+      !/^\s*(\/\/|#)/.test(entry.text)
+    )
+      depItems.push(item(entry));
   }
   section(
     "Dependencies",
