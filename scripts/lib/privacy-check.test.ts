@@ -1669,6 +1669,18 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         'let clientSettingsSnapshot = {\n  ...DEFAULT_CLIENT_SETTINGS,\n  remoteImageAllowedHosts: ["github.com"],\n};',
       ],
       [
+        "a site's images allowed in code, not by the user",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "remoteImageAllowedHosts: [...allowedHosts, host]",
+        'remoteImageAllowedHosts: [\n        "github.com",\n      ]',
+      ],
+      [
+        "a site's images allowed in code, not by the user",
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "remoteImageAllowedHosts: [...allowedHosts, host]",
+        'remoteImageAllowedHosts: [...allowedHosts, "github.com"]',
+      ],
+      [
         "an always-yes answer handed where the remote image gate's answer goes",
         "apps/mobile/src/native/T3ComposerEditor.native.tsx",
         "modelChipIcon(model, mayLoad).accent",

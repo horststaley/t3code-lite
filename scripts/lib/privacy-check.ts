@@ -1332,8 +1332,9 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "O2",
     what: "a site's images allowed in code, not by the user",
-    // Writing a host list literally; the user's own additions spread the list they had.
-    pattern: /\bremoteImageAllowedHosts\s*[:=]\s*\[\s*(?!\.\.\.|\])\S/,
+    // Writing a host list literally: one that starts with a host, names one in quotes, or opens on a line of its
+    // own. The user's own additions spread the list they had and add a variable, on one line.
+    pattern: /\bremoteImageAllowedHosts\s*[:=]\s*\[(?:\s*$|\s*(?!\.\.\.|\])\S|[^\]]*["'`])/,
     code: true,
   },
   {
