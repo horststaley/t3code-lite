@@ -1372,6 +1372,10 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       change: [add("apps/web/src/privacyProbe.ts", `void updateSettings({ ${setting}: true });`)],
     },
   ]),
+  ...["||=", "??="].map((assign) => ({
+    what: "remote images loading without asking turned on in code (remoteImagesAutoLoad)",
+    change: [add("apps/mobile/src/privacyProbe.ts", `remoteImagesAutoLoad ${assign} true;`)],
+  })),
   ...["?? true", "|| true"].map((flip) => ({
     what: "remote images loading without asking turned on in code (remoteImagesAutoLoad)",
     change: [
@@ -2190,6 +2194,8 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     "const page = serve({ remoteContent: true });",
     "const proxy = yield* makePublicProxy({ allowRemote: true });",
     "const proxy = yield* publicProxy;",
+    "allowRemote ||= true;",
+    "remoteContent ??= true;",
   ].map((line) => ({
     what: "agent HTML's remote content turned on in code",
     change: [serverProbe(line)],
@@ -2255,6 +2261,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     "applyLocationRequestsEnabled(true);",
     "yield* browserSession.setLocationRequestsEnabled(true);",
     "locationRequestsEnabled = true;",
+    "locationRequestsEnabled ||= true;",
   ].map((line) => ({
     what: "the desktop preview's location requests turned on in code",
     change: [add("apps/desktop/src/privacyProbe.ts", `${line}\n`)],

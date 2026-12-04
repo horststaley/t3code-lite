@@ -374,7 +374,7 @@ const offByDefault = (audit: string, setting: string, what: string): Array<Guard
     kind: "absent",
     audit,
     what: `${what} turned on in code (${setting})`,
-    pattern: new RegExp(`\\b${setting}\\s*(:|=|\\?\\?|\\|\\|)\\s*true\\b`),
+    pattern: new RegExp(`\\b${setting}\\s*(:|(?:\\?\\?|\\|\\|)?=|\\?\\?|\\|\\|)\\s*true\\b`),
     code: true,
   },
 ];
@@ -1557,7 +1557,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "agent HTML's remote content turned on in code",
     // The always-open proxy publicProxy.ts exports for its tests may stay, but nothing may render through it.
     pattern:
-      /\bremoteContent\s*[:=]\s*true\b|(?<!export const publicProxy = makePublicProxy\(\{ )\ballowRemote\s*[:=]\s*true\b|\byield\* publicProxy\b/,
+      /\bremoteContent\s*(?:[:=]|(?:\?\?|\|\|)=)\s*true\b|(?<!export const publicProxy = makePublicProxy\(\{ )\ballowRemote\s*(?:[:=]|(?:\?\?|\|\|)=)\s*true\b|\byield\* publicProxy\b/,
     code: true,
   },
   ...offByDefault("C9", "allowHeadlessBrowserDownload", "the headless browser downloading unasked"),
@@ -1727,7 +1727,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^apps\/desktop\/src\//,
     except: /\.test\.ts$/,
     pattern:
-      /\b(apply|set)LocationRequestsEnabled\(\s*true\b|\blocationRequestsEnabled\s*=\s*true\b/,
+      /\b(apply|set)LocationRequestsEnabled\(\s*true\b|\blocationRequestsEnabled\s*(?:\?\?|\|\|)?=\s*true\b/,
     code: true,
   },
   {
