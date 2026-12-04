@@ -171,6 +171,9 @@ export function AttachmentFilePreview(props: {
   const [contentError, setContentError] = useState<string | null>(null);
   const copyContents = useRef<(() => Promise<string>) | null>(null);
   const authorizedAt = useRef(0);
+  // The draft whose page the user let load remote content; another file starts blocked again.
+  const [remoteDraft, setRemoteDraft] = useState<Blob | null>(null);
+  const draftRemoteContent = props.file != null && remoteDraft === props.file;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates an object URL for the local file and revokes it on cleanup
   useEffect(() => {
     const file = props.file;
@@ -183,7 +186,7 @@ export function AttachmentFilePreview(props: {
       setLocalUrl(url);
     };
     // No server serves a draft, so its page carries the remote-content block itself.
-    if (kind === "html") {
+    if (kind === "html" && !draftRemoteContent) {
       void file
         .text()
         .then((html) =>
@@ -196,7 +199,7 @@ export function AttachmentFilePreview(props: {
       cancelled = true;
       if (url !== null) URL.revokeObjectURL(url);
     };
-  }, [props.file, kind]);
+  }, [props.file, kind, draftRemoteContent]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server and ignores the result after cleanup
   useEffect(() => {
     if (props.file) return;
@@ -386,6 +389,11 @@ export function AttachmentFilePreview(props: {
       htmlRender={props.htmlRender === true}
       threadRef={props.threadRef}
       environmentId={props.file ? undefined : props.asset?.environmentId}
+      onLoadRemoteContent={
+        props.file && kind === "html" && !draftRemoteContent
+          ? () => setRemoteDraft(props.file ?? null)
+          : undefined
+      }
       // Each mount signs or creates a new URL, so the URL cannot identify the file across visits.
       // A draft keeps its Blob key after upload, so finishing the upload does not reload the PDF.
       documentKey={

@@ -60,7 +60,7 @@ With no setting changed and no account signed in:
   clients until the user loads them.
 - **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name, from
   the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)); the first
-  such render or server preview downloads Chrome for Testing from `storage.googleapis.com` with no
+  `html_preview` or server preview downloads Chrome for Testing from `storage.googleapis.com` with no
   prompt ([C9](#c9-preview-browser)); and MCP apps load from the origins their MCP server declares
   ([O8](#o8-mcp-app-frames)). #10 blocks a page's remote content in the server's render and in
   the web and desktop clients until the user allows it, and downloads Chrome for Testing only when
@@ -1142,10 +1142,11 @@ its destination; entries don't repeat that.
   site in the desktop preview asks for the user's location and the user allows it.
 - **Trigger:** the user presses Download in Settings → Browser or on a server preview, or turns on
   "Download the headless browser when needed" (`allowHeadlessBrowserDownload`, default off since
-  #10), after which the first preview or HTML render (O7) that needs a headless browser
-  downloads it (`apps/server/src/preview/PreviewBrowser.ts`); until then that render or preview
-  stops with a message naming the download's size and host, which agents get as a tool error and
-  a server preview shows with a Download button; a search typed in the preview browser's address
+  #10), after which the first server preview or `html_preview` (O7) that needs a headless
+  browser downloads it (`apps/server/src/preview/PreviewBrowser.ts`); until then `html_preview` and server
+  previews stop with a message naming the download's size and host, which agents get as a tool
+  error and a server preview shows with a Download button, and `html_render` publishes the page
+  without measuring its height (`apps/server/src/htmlRender/HtmlRender.ts`); a search typed in the preview browser's address
   bar; the user's navigation, or an agent's `preview_open` or `preview_navigate`; a site's
   location request in the desktop preview, which #10 refuses without asking unless "Let
   preview sites ask for your location" is on (`browserLocationRequestsEnabled`, default off,

@@ -349,8 +349,25 @@ interface HtmlRenderImage {
   readonly name: string;
 }
 
-function readHtmlRenderImage(src: unknown, name: unknown): HtmlRenderImage | undefined {
+/**
+ * Whether the page served at `pageSrc` may load `src` itself: any image once the viewer allowed
+ * its remote content, otherwise only inline images and its own server's files. The app shows a
+ * page's images outside the page's policy, so it must not show one the page was refused.
+ */
+function htmlRenderPageMayLoad(pageSrc: string, src: string): boolean {
+  if (/^data:/i.test(src)) return true;
+  if (!URL.canParse(pageSrc) || !URL.canParse(src)) return false;
+  const page = new URL(pageSrc);
+  return page.searchParams.has(HTML_REMOTE_CONTENT_PARAM) || new URL(src).origin === page.origin;
+}
+
+function readHtmlRenderImage(
+  src: unknown,
+  name: unknown,
+  pageSrc: string | undefined,
+): HtmlRenderImage | undefined {
   if (typeof src !== "string" || !/^(?:https?:\/\/|data:image\/)/i.test(src)) return undefined;
+  if (pageSrc !== undefined && !htmlRenderPageMayLoad(pageSrc, src)) return undefined;
   const trimmed = typeof name === "string" ? name.trim() : "";
   // The page sends any alt text; never end the label on half an emoji.
   const last = trimmed.charCodeAt(HTML_RENDER_MAX_TITLE_LENGTH - 1);
@@ -362,16 +379,18 @@ function readHtmlRenderImage(src: unknown, name: unknown): HtmlRenderImage | und
 /**
  * Published local images arrive as `data:image/` URLs. `images` and `index` carry the
  * page's other images; a page bootstrapped by an older server sends only `src` and `name`.
+ * With `pageSrc`, images the page's policy refused are dropped (see htmlRenderPageMayLoad).
  */
 export function readHtmlRenderImageRequest(
   data: unknown,
+  pageSrc?: string,
 ): { readonly images: ReadonlyArray<HtmlRenderImage>; readonly index: number } | undefined {
   if (typeof data !== "object" || data === null) return undefined;
   const { jsonrpc, method, params } = data as Record<string, unknown>;
   if (jsonrpc !== "2.0" || method !== OPEN_IMAGE_METHOD) return undefined;
   if (typeof params !== "object" || params === null) return undefined;
   const { src, name, images, index } = params as Record<string, unknown>;
-  const clicked = readHtmlRenderImage(src, name);
+  const clicked = readHtmlRenderImage(src, name, pageSrc);
   if (clicked === undefined) return undefined;
   const gallery: HtmlRenderImage[] = [];
   let at = -1;
@@ -381,6 +400,7 @@ export function readHtmlRenderImageRequest(
       const image = readHtmlRenderImage(
         (entry as Record<string, unknown>).src,
         (entry as Record<string, unknown>).name,
+        pageSrc,
       );
       if (image === undefined) return;
       if (position === index) at = gallery.length;

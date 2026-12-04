@@ -145,7 +145,14 @@ export function HtmlRenderFrame(props: {
                     aria-label={gt`Load remote content`}
                     size="icon-xs"
                     variant="glass"
-                    onClick={() => {
+                    onClick={async () => {
+                      // The server grants remote content only for a URL it would still serve.
+                      if (loaded !== null && loaded.expiresAt - Date.now() <= MIN_URL_LIFE_MS) {
+                        const url = await refresh().catch(() => null);
+                        if (url === null) return blockRemoteContent();
+                        // Its real expiry is later; this only makes full screen refresh sooner.
+                        setLoaded({ src: url, expiresAt: Date.now() + MIN_URL_LIFE_MS });
+                      }
                       remoteContentRenders.add(attachmentId);
                       setRemoteContent(true);
                     }}

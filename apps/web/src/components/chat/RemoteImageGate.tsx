@@ -1,7 +1,7 @@
 import { remoteImageAllowed, remoteImageHost } from "@t3tools/shared/favicon";
 import { T, useGT, Var } from "gt-react";
 import { ImageIcon } from "lucide-react";
-import { useReducer, type ReactNode } from "react";
+import { useReducer, type MouseEvent, type ReactNode } from "react";
 
 import { getClientSettings, updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 
@@ -9,6 +9,11 @@ import { Button } from "../ui/button";
 
 // Images the user loaded, so a remounted message keeps showing them.
 const loadedRemoteImages = new Set<string>();
+
+/** Whether the gate would show `src` now, for views that load an image outside a gate. */
+export function remoteImageMayLoad(src: string): boolean {
+  return remoteImageAllowed(src, getClientSettings()) || loadedRemoteImages.has(src);
+}
 
 /**
  * Holds back a Markdown image, video or audio clip from another site until the user loads it,
@@ -26,16 +31,19 @@ export function RemoteImageGate(props: {
   // The set decides, so a gate reused for another image does not carry over this one's load.
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   if (host === null || allowed || loadedRemoteImages.has(props.src)) return props.children;
-  const load = () => {
+  // A linked image puts the gate inside the link, whose handler must not see these clicks.
+  const load = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
     loadedRemoteImages.add(props.src);
     rerender();
   };
-  const alwaysLoad = () => {
+  const alwaysLoad = (event: MouseEvent) => {
     const allowedHosts = getClientSettings().remoteImageAllowedHosts;
     if (!allowedHosts.includes(host)) {
       void updateClientSettings({ remoteImageAllowedHosts: [...allowedHosts, host] });
     }
-    load();
+    load(event);
   };
   return (
     <span

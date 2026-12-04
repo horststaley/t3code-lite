@@ -232,6 +232,29 @@ describe("readHtmlRenderImageRequest", () => {
     expect(request({ index: 0 })).toEqual({ images: [b], index: 0 });
     expect(request({ index: -1 })).toEqual({ images: [b], index: 0 });
   });
+
+  it("shows only images the page's policy let it load", () => {
+    const page = "https://host:3773/api/assets/p.s/page.html#theme=dark";
+    const own = { src: "https://host:3773/api/assets/q.t/a.png", name: "Own" };
+    const inline = { src: "data:image/png;base64,AA", name: "Inline" };
+    const remote = { src: "https://cdn.example.com/b.png", name: "Remote" };
+    const open = (clicked: object, pageSrc: string) =>
+      readHtmlRenderImageRequest(
+        {
+          jsonrpc: "2.0",
+          method: "t3/notifications/open-image",
+          params: { ...clicked, images: [own, remote, inline], index: 0 },
+        },
+        pageSrc,
+      );
+    expect(open(remote, page)).toBeUndefined();
+    expect(open(own, page)).toEqual({ images: [own, inline], index: 0 });
+    expect(open(inline, "blob:https://app.example/1")).toEqual({ images: [inline], index: 0 });
+    expect(open(own, htmlRemoteContentUrl(page, "k"))).toEqual({
+      images: [own, remote, inline],
+      index: 0,
+    });
+  });
 });
 
 describe("htmlRenderFromToolItem", () => {

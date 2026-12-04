@@ -588,6 +588,36 @@ describe("BrowserSession", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("forgets location grants when the setting is turned off", () =>
+    Effect.gen(function* () {
+      const browserSessions = yield* BrowserSession.BrowserSession;
+      const partition = yield* browserSessions.getPartition("scope-a");
+      yield* browserSessions.getSession("scope-a");
+      const browserSession = sessions.get(partition);
+      assert.isDefined(browserSession);
+      const requestHandler = browserSession.setPermissionRequestHandler.mock.calls[0]?.[0];
+      const checkHandler = browserSession.setPermissionCheckHandler.mock.calls[0]?.[0];
+      const check = () => checkHandler(null, "geolocation", "https://maps.test", {}) as boolean;
+
+      showMessageBox.mockReset();
+      showMessageBox.mockReturnValueOnce(0);
+      const granted = yield* Effect.callback<boolean>((resume) => {
+        requestHandler(null, "geolocation", (value: boolean) => resume(Effect.succeed(value)), {
+          requestingUrl: "https://maps.test/",
+          isMainFrame: true,
+        });
+      });
+      assert.isTrue(granted);
+      assert.isTrue(check());
+
+      yield* browserSessions.setLocationRequestsEnabled(false);
+      assert.isFalse(check());
+      // Turning it back on asks again rather than restoring the old grant.
+      yield* browserSessions.setLocationRequestsEnabled(true);
+      assert.isFalse(check());
+    }).pipe(Effect.provide(layerLocationRequestsEnabled)),
+  );
+
   it.effect("asks once per origin and device before a page uses the camera", () =>
     Effect.gen(function* () {
       const browserSessions = yield* BrowserSession.BrowserSession;

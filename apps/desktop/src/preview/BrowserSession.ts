@@ -322,6 +322,8 @@ export class BrowserSession extends Context.Service<
     readonly clearCache: (
       partitions?: ReadonlyArray<string>,
     ) => Effect.Effect<void, BrowserSessionCacheClearError>;
+    /** Applies "Let preview sites ask for your location"; turning it off forgets every grant. */
+    readonly setLocationRequestsEnabled: (enabled: boolean) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/preview/BrowserSession") {}
 
@@ -362,12 +364,19 @@ export const make = Effect.gen(function* BrowserSessionMake() {
   const platform = yield* HostProcess.Platform;
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
-  // Read on every request, so turning the setting off applies to the next one.
+  // Read on every request, so turning the setting off applies to the next one. Permission checks
+  // can't wait for a read, so they use the last value, which a settings write also updates.
   const readLocationRequestsEnabled = clientSettings.get.pipe(
     Effect.map(Option.exists((settings) => settings.browserLocationRequestsEnabled)),
     Effect.orElseSucceed(() => false),
   );
-  let locationRequestsEnabled = false;
+  let locationRequestsEnabled = yield* readLocationRequestsEnabled;
+  // Each session's remembered location decisions, so turning the setting off forgets them all.
+  const locationDecisions = new Set<Map<string, boolean>>();
+  const applyLocationRequestsEnabled = (enabled: boolean) => {
+    locationRequestsEnabled = enabled;
+    if (!enabled) for (const decisions of locationDecisions) decisions.clear();
+  };
   // One prompt at a time, so a page cannot stack dialogs by looping a deep link.
   let permissionPromptOpen = false;
   let mediaRecoveryOpen = false;
@@ -734,6 +743,7 @@ ${{ url: truncateForPrompt(url) }}`),
             "clipboard-read": new Map<string, boolean>(),
             geolocation: new Map<string, boolean>(),
           };
+          locationDecisions.add(permissionDecisions.geolocation);
           const confirmOriginPermission = (
             requester: WebContents,
             permission: keyof typeof permissionDecisions,
@@ -887,13 +897,12 @@ ${{ url: truncateForPrompt(url) }}`),
                 runFork(
                   readLocationRequestsEnabled.pipe(
                     Effect.map((enabled) => {
-                      locationRequestsEnabled = enabled;
+                      applyLocationRequestsEnabled(enabled);
                       if (enabled) {
                         confirmOriginPermission(webContents, permission, requestingUrl, callback);
                         return;
                       }
                       // Refused without a prompt, so Chromium's location lookup never runs.
-                      permissionDecisions.geolocation.clear();
                       callback(false);
                     }),
                   ),
@@ -988,6 +997,9 @@ ${{ url: truncateForPrompt(url) }}`),
       partition.startsWith(PREVIEW_PARTITION_PREFIX) ||
       partition.startsWith(PREVIEW_EPHEMERAL_PARTITION_PREFIX),
     getSession,
+    setLocationRequestsEnabled: Effect.fn("BrowserSession.setLocationRequestsEnabled")(
+      (enabled: boolean) => Effect.sync(() => applyLocationRequestsEnabled(enabled)),
+    ),
     clearCookies: Effect.fn("BrowserSession.clearCookies")(function* (partitions?) {
       const sessions = yield* SynchronizedRef.get(sessionsRef);
       const selected = selectSessions(sessions, partitions);

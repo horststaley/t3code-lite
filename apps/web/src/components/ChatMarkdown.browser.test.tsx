@@ -469,6 +469,23 @@ describe("ChatMarkdown remote images", () => {
     );
   });
 
+  it("loads a linked image without following its link", async () => {
+    setup();
+    await using screen = await render(
+      <ChatMarkdown
+        cwd="/tmp/project"
+        text="[![Chart](https://images.example.com/chart.png)](https://images.example.com/full.png)"
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load image from images.example.com" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).not.toContain("Chart from images.example.com"),
+    );
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it("holds back a different image that replaces a loaded one", async () => {
     setup();
     const markdown = (name: string) => (

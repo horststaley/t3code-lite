@@ -1729,6 +1729,29 @@ describe("attachment HTML preview recovery", () => {
     expect(alert(screen)).toBeNull();
     expect(screen.container.querySelector("iframe")?.title).toBe("document.html");
   });
+
+  it("blocks a draft page's remote content until the reader loads it", async () => {
+    setup();
+    const file = new Blob(["<p>Draft</p>"], { type: "text/html" });
+    await using screen = await render(
+      <AttachmentFilePreview
+        name="draft.html"
+        mimeType="text/html"
+        sizeBytes={file.size}
+        file={file}
+      />,
+    );
+    const shownPage = async () => {
+      const frames = screen.container.querySelectorAll("iframe");
+      const src = frames[frames.length - 1]?.getAttribute("src");
+      return src ? (await fetch(src)).text() : null;
+    };
+    await vi.waitFor(async () => expect(await shownPage()).toContain("Content-Security-Policy"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Load remote content" }));
+    await vi.waitFor(async () => expect(await shownPage()).toBe("<p>Draft</p>"));
+    expect(screen.container.textContent).not.toContain("Load remote content");
+  });
 });
 
 describe("document output sanitization", () => {

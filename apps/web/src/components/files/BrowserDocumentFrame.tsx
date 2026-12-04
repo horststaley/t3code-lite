@@ -169,15 +169,18 @@ export function BrowserDocumentFrame(props: {
   readonly pdfActions?: ReactNode;
   /** The environment that served `src`, which grants its remote content. Without it, none loads. */
   readonly environmentId?: EnvironmentId | undefined;
+  /** For a page the caller serves itself, such as a draft: reloads it without the block. */
+  readonly onLoadRemoteContent?: (() => void) | undefined;
 }) {
   const gt = useGT();
   // Remote content is allowed per page, so another document starts blocked again.
   const pageId = props.documentId ?? props.src;
   const [remotePageId, setRemotePageId] = useState<string | null>(null);
-  // Only pages the server serves carry its remote-content block; drafts are blob URLs.
-  const canLoadRemote =
+  // The server lifts its remote-content block for pages it serves; the caller lifts its own.
+  const servedRemote =
     !props.pdf && props.environmentId !== undefined && /^https?:/i.test(props.src);
-  const wantsRemote = canLoadRemote && remotePageId === pageId;
+  const canLoadRemote = servedRemote || (!props.pdf && props.onLoadRemoteContent !== undefined);
+  const wantsRemote = servedRemote && remotePageId === pageId;
   const remote = useHtmlRemoteContentUrl({
     environmentId: props.environmentId,
     url: wantsRemote ? props.src : null,
@@ -232,7 +235,7 @@ export function BrowserDocumentFrame(props: {
       {wantsRemote ? null : (
         <LoadRemoteContentButton
           className="absolute end-2 bottom-2"
-          onClick={() => setRemotePageId(pageId)}
+          onClick={() => (servedRemote ? setRemotePageId(pageId) : props.onLoadRemoteContent?.())}
         />
       )}
     </div>
@@ -478,7 +481,7 @@ export function HtmlRenderDocument(props: {
       }
       return;
     }
-    const imageRequest = readHtmlRenderImageRequest(event.data);
+    const imageRequest = readHtmlRenderImageRequest(event.data, src);
     if (imageRequest !== undefined) {
       setExpandedImage({ images: [...imageRequest.images], index: imageRequest.index });
     }
