@@ -89,7 +89,9 @@ jobs:
       EXPO_NO_TELEMETRY: "1"
     steps:
       # app.config.ts reads T3CODE_MOBILE_VERSION with `??`, so it's set only when given.
+      # Bash's =~ anchors the whole value, so a newline can't add lines to GITHUB_ENV.
       - name: Check inputs
+        shell: bash
         env:
           ABIS: ${{ inputs.abis }}
           VERSION: ${{ inputs.version }}
@@ -98,12 +100,13 @@ jobs:
             echo "::error::variant must be production or preview, not $APP_VARIANT."
             exit 1 ;;
           esac
-          if ! printf '%s' "$ABIS" | grep -qxE '(arm64-v8a|armeabi-v7a|x86_64|x86)(,(arm64-v8a|armeabi-v7a|x86_64|x86))*'; then
+          abi='(arm64-v8a|armeabi-v7a|x86_64|x86)'
+          if ! [[ "$ABIS" =~ ^$abi(,$abi)*$ ]]; then
             echo "::error::abis must be a comma-separated list of Android ABIs, not $ABIS."
             exit 1
           fi
           if [ -n "$VERSION" ]; then
-            if ! printf '%s' "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'; then
+            if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
               echo "::error::version must be a semver version such as 1.2.3, not $VERSION."
               exit 1
             fi
