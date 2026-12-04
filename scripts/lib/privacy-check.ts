@@ -45,6 +45,8 @@ const SHIPPED = [
   /^apps\/mobile\/eas\.json$/,
   // Reads the public config (relay URL, Clerk ids) the Vite configs write into the bundles.
   /^scripts\/lib\/public-config\.ts$/,
+  // Theme data the app imports, and the Clerk theme app.config.ts passes to Clerk.
+  /^apps\/mobile\/(generated-uniwind-default-theme-variables|clerk-theme)\.json$/,
   /^\.github\/triage\//,
 ];
 const NOT_SHIPPED = [
@@ -56,7 +58,7 @@ const NOT_SHIPPED = [
   /\.setup\.[cm]?[jt]s$/,
   /^packages\/[^/]+-testing\//,
   /(^|\/)test-fixtures\.[cm]?[jt]sx?$/,
-  /\.(test-support|testFixtures|fixtures?)\.[cm]?[jt]sx?$/,
+  /\.(test-support|testFixtures|fixtures?|testing)\.[cm]?[jt]sx?$/,
   /\/testFixtures\//,
   /TestHarness\.[cm]?[jt]sx?$/,
   /(^|\/)(test\.c|[^/]*_tests?\.rs)$/,
@@ -89,11 +91,30 @@ const REVERSE_DNS = /^(com|org|net|io)\./;
 // A whole quoted string that is an IPv4 address, such as `"8.8.8.8"` or `"9.9.9.9:53"`.
 const BARE_ADDRESS = /["'`](\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?=["'`/])/g;
 // An IPv6 address in a URL's brackets, or quoted on its own (with or without brackets and a port).
-const IPV6_IN_URL = /\b[a-z][a-z0-9+.-]*:\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
-const BARE_IPV6 = /["'`]\[?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})\]?(?::\d+)?(?=["'`/])/gi;
-// Leaves out times and other colon-separated strings: an address has `::` or all eight groups.
-const isIpv6 = (host: string) =>
-  /[0-9a-f]/.test(host) && (host.includes("::") || host.split(":").length === 8);
+const IPV6_IN_URL =
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=]))\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
+const BARE_IPV6 =
+  /["'`]\[?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:\.\d{1,3}){0,3})\]?(?::\d+)?(?=["'`/])/gi;
+
+/** An IPv6 address's eight groups, or undefined for a string that isn't one (a time such as `12:30:45`). */
+function ipv6Groups(host: string): Array<number> | undefined {
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  let text = host;
+  if (dotted !== null) {
+    const [a, b, c, d] = dotted.slice(2).map(Number) as [number, number, number, number];
+    if (Math.max(a, b, c, d) > 255) return undefined;
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return undefined;
+  const head = halves[0] === "" ? [] : halves[0]!.split(":");
+  const tail = halves.length === 1 || halves[1] === "" ? [] : halves[1]!.split(":");
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (halves.length === 2 && fill < 1) return undefined;
+  const parts = [...head, ...Array.from({ length: fill }, () => "0"), ...tail];
+  if (parts.length !== 8 || !parts.every((part) => /^[0-9a-f]{1,4}$/.test(part))) return undefined;
+  return parts.map((part) => parseInt(part, 16));
+}
 
 /** Each host named in `text`, lowercased, with where it starts: absolute URLs' hosts and quoted bare host names. */
 function hostMatches(text: string): Array<{ host: string; index: number }> {
@@ -111,7 +132,7 @@ function hostMatches(text: string): Array<{ host: string; index: number }> {
   }));
   const ipv6 = [...text.matchAll(IPV6_IN_URL), ...text.matchAll(BARE_IPV6)]
     .map((match) => ({ host: match[1]!.toLowerCase(), index: match.index }))
-    .filter(({ host }) => isIpv6(host) || host === "::");
+    .filter(({ host }) => ipv6Groups(host) !== undefined);
   return [...urls, ...bare, ...addresses, ...ipv6].sort((a, b) => a.index - b.index);
 }
 
@@ -127,21 +148,27 @@ export function hostsIn(text: string): Array<string> {
  */
 function isLocalAddress(host: string): boolean {
   if (host.includes(":")) {
-    const mapped = /^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))?$/.exec(host);
-    if (mapped !== null) {
-      const [, dotted, high, low] = mapped;
-      if (dotted !== undefined) return isLocalAddress(dotted);
-      if (high === undefined || low === undefined) return true;
-      const [h, l] = [parseInt(high, 16), parseInt(low, 16)];
-      return isLocalAddress(`${h >> 8}.${h & 255}.${l >> 8}.${l & 255}`);
-    }
+    const groups = ipv6Groups(host);
+    if (groups === undefined) return false;
+    const [a, b, , , , f, g, h] = groups as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    if (groups.slice(0, 5).every((group) => group === 0) && f === 0xffff)
+      return isLocalAddress(`${g >> 8}.${g & 255}.${h >> 8}.${h & 255}`);
     return (
       host.endsWith("::") ||
-      /^::1?$/.test(host) ||
-      /^f[cd][0-9a-f]{2}:/.test(host) ||
-      /^fe[89ab][0-9a-f]:/.test(host) ||
-      /^ff[0-9a-f]{2}:/.test(host) ||
-      /^2001:0?db8:/.test(host)
+      (groups.slice(0, 7).every((group) => group === 0) && h <= 1) ||
+      (a & 0xfe00) === 0xfc00 ||
+      (a & 0xffc0) === 0xfe80 ||
+      (a & 0xff00) === 0xff00 ||
+      (a === 0x2001 && b === 0xdb8)
     );
   }
   const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)?.slice(1).map(Number);
@@ -562,7 +589,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "I1",
     what: "a hint to run upstream's `t3` npm package",
     pattern:
-      /\b(npx|bunx|pnpm dlx|yarn dlx)( -{1,2}[\w-]+(=\S+)?)* t3\b|\b(npm (install|i|add)|pnpm (add|install|i)|bun (add|install|i)|yarn (global )?add)( -{1,2}[\w-]+)* t3\b/,
+      /\b(npx|bunx|(pnpm|yarn)( -{1,2}[\w-]+(=\S+)?)* dlx)( -{1,2}[\w-]+(=\S+)?)* t3\b|\b(npm|pnpm|bun|yarn)( -{1,2}[\w-]+(=\S+)?)* (install|i|add|global add)( -{1,2}[\w-]+([= ](\$\{[^}]*\}+\)?|[^\s$-]\S*))?)* t3\b|\b(npm exec|npm x|bun x)( -{1,2}[\w-]+)* t3\b|\bsuggestedPackageSpec\b|\$\{\w*[Rr]unner\w*\} t3@/,
     code: true,
   },
   {
@@ -593,6 +620,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O1",
     what: "pairing links through the hosted app",
     pattern: /\bbuildHostedPairingUrl\b|\bresolveHostedPairingUrl\b/,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "thread, prompt or outside-MCP links falling back to the hosted app",
+    except: "apps/web/src/hostedPairing.ts",
+    pattern:
+      /\?\?\s*DEFAULT_HOSTED_APP_URL\b|\borigin\??(?::\s*string)?\s*=\s*DEFAULT_HOSTED_APP_URL\b|Effect\.as\(DEFAULT_HOSTED_APP_URL\)|\bhostedThreadLink\([^,()]*\)|\bconfiguredHostedAppUrl\(\)/,
+    code: true,
   },
   {
     kind: "absent",

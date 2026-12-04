@@ -367,7 +367,17 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "a hint to run upstream's `t3` npm package",
     change: [add("apps/web/src/privacyProbe.ts", `const hint = "npx t3 serve";`)],
   },
-  ...["npx -y t3 serve", "npx --yes t3 serve", "npm install --global --silent t3"].map((hint) => ({
+  ...[
+    "npx -y t3 serve",
+    "npx --yes t3 serve",
+    "npm install --global --silent t3",
+    "npm -g install t3",
+    "npm -g i t3",
+    "npm install --silent=true -g t3",
+    "pnpm --silent dlx t3",
+    "npm exec t3 -- serve",
+    "bun x t3 serve",
+  ].map((hint) => ({
     what: "a hint to run upstream's `t3` npm package",
     change: [add("apps/web/src/privacyProbe.ts", `const hint = "${hint}";`)],
   })),
@@ -838,6 +848,36 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  ...[
+    "return `npm install --global --prefix ${quote(installation.prefix)} t3@${targetVersion}`;",
+    'const runner = pm === "pnpm" ? "pnpm dlx" : "npx";\nreturn `${runner} t3@${targetVersion}`;',
+    "return `${runner} ${suggestedPackageSpec(input.version)} ${input.subcommand}`;",
+  ].map((code) => ({
+    what: "a hint to run upstream's `t3` npm package",
+    change: [add("apps/web/src/privacyProbe.ts", `${code}\n`)],
+  })),
+  ...[
+    [
+      "apps/server/src/privacyProbe.ts",
+      "const url = yield* hostedAppUrlConfig.pipe(Effect.as(DEFAULT_HOSTED_APP_URL));",
+    ],
+    [
+      "apps/web/src/privacyProbe.ts",
+      "const link = buildPromptLink({ prompt, origin: configuredHostedAppUrl() });",
+    ],
+    [
+      "packages/shared/src/privacyProbe.ts",
+      "const origin = input.origin ?? DEFAULT_HOSTED_APP_URL;",
+    ],
+    [
+      "packages/shared/src/privacyProbe.ts",
+      "export const hostedThreadLink = (ref: ThreadRef, origin = DEFAULT_HOSTED_APP_URL) => ref;",
+    ],
+    ["apps/mobile/src/privacyProbe.ts", "const share = hostedThreadLink(thread);"],
+  ].map(([path, code]) => ({
+    what: "thread, prompt or outside-MCP links falling back to the hosted app",
+    change: [add(path!, `${code}\n`)],
+  })),
   {
     what: "upstream's analytics ingest",
     change: [
@@ -1062,6 +1102,10 @@ describe("hostsIn", () => {
       ),
       ["2606:4700:4700::1111", "2001:4860:4860::8888", "2620:fe::fe"],
     );
+    assert.deepStrictEqual(
+      hostsIn(`connect({ host: "::ffff:8.8.8.8" }); const doh = "//[2606:4700:4700::64]/dns";`),
+      ["::ffff:8.8.8.8", "2606:4700:4700::64"],
+    );
   });
 
   it("reads URLs of any scheme", () => {
@@ -1092,6 +1136,9 @@ describe("isReservedHost", () => {
       "64:ff9b::",
       "::ffff:127.0.0.1",
       "::ffff:7f00:1",
+      "0:0:0:0:0:0:0:1",
+      "0:0:0:0:0:ffff:7f00:1",
+      "::ffff:10.1.2.3",
     ])
       assert.isTrue(isReservedHost(host), host);
     for (const host of ["2606:4700:4700::1111", "::ffff:808:808", "::ffff:8.8.8.8"])
@@ -1114,6 +1161,10 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/eas.json"));
     assert.isFalse(isShippedSource("apps/marketing/vite.config.ts"));
     assert.isTrue(isShippedSource("scripts/lib/public-config.ts"));
+    assert.isTrue(isShippedSource("apps/mobile/generated-uniwind-default-theme-variables.json"));
+    assert.isTrue(isShippedSource("apps/mobile/clerk-theme.json"));
+    assert.isFalse(isShippedSource("apps/mobile/src/features/cloud/dpop.testing.ts"));
+    assert.isFalse(isShippedSource("apps/mobile/src/lib/highlights.testing.ts"));
     assert.isTrue(isShippedSource(".github/triage/PLAYBOOK.md"));
     assert.isFalse(isShippedSource("apps/mobile/modules/t3-terminal/README.md"));
     assert.isFalse(isShippedSource("apps/mobile/assets/fonts/THIRD_PARTY_NOTICES.md"));

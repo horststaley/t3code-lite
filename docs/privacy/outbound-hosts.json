@@ -302,7 +302,7 @@
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
     "objects.githubusercontent.com": {
-      "notContacted": "a source comment or generated doc string"
+      "audit": ["C7", "O2"]
     },
     "open-vsx.org": {
       "audit": ["C11"]
