@@ -2052,24 +2052,24 @@ describe("syncReport", () => {
       assert.include(report, "**collector.newvendor.io** (not listed yet)");
       assert.include(
         report,
-        '- [ ] `patches/kept@1.1.0.patch:6` +void fetch("https://patch.newvendor.io/v1");',
+        '- [ ] `patches/kept@1.1.0.patch:6` `+void fetch("https://patch.newvendor.io/v1");`',
       );
       assert.notInclude(report, "old-event");
       assert.include(
         report,
         "- [ ] `patches/new-pkg@1.0.0.patch` adds 2 more lines to its package",
       );
-      assert.include(report, "**new-pkg@1.0.0** patched with `patches/new-pkg@1.0.0.patch`");
-      assert.include(report, "**kept@1.1.0** patched with `patches/kept@1.1.0.patch`");
-      assert.include(report, "`apps/server/src/a.ts:2` void fetch(");
+      assert.include(report, "**`new-pkg@1.0.0`** patched with `patches/new-pkg@1.0.0.patch`");
+      assert.include(report, "**`kept@1.1.0`** patched with `patches/kept@1.1.0.patch`");
+      assert.include(report, "`apps/server/src/a.ts:2` `void fetch(");
       assert.include(report, "**T3CODE_NEW_COLLECTOR_URL** `apps/server/src/a.ts:3`");
       assert.include(report, "**T3CODE_RENAMED_TARGET** `apps/server/src/f.ts:2`");
-      assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
-      assert.include(report, "`apps/server/src/a.ts:24` const response = await Undici.request(");
-      assert.include(report, "`apps/server/src/a.ts:25` const reply = await undiciRequest(");
-      assert.include(report, "`apps/server/src/a.ts:28` httpGet(endpoint);");
-      assert.include(report, "`apps/server/src/a.ts:30` await undiciFetch(endpoint);");
-      assert.include(report, "`apps/server/src/a.ts:32` requiredFetch(url);");
+      assert.include(report, "`apps/server/src/a.ts:4` `const request = HttpClientRequest.get(");
+      assert.include(report, "`apps/server/src/a.ts:24` `const response = await Undici.request(");
+      assert.include(report, "`apps/server/src/a.ts:25` `const reply = await undiciRequest(");
+      assert.include(report, "`apps/server/src/a.ts:28` `httpGet(endpoint);");
+      assert.include(report, "`apps/server/src/a.ts:30` `await undiciFetch(endpoint);");
+      assert.include(report, "`apps/server/src/a.ts:32` `requiredFetch(url);");
       assert.include(report, "**T3CODE_MOVED_FROM_SCRIPT** `apps/server/src/a.ts:26`");
       assert.include(report, "**mirror.vendor.io** (not listed yet)");
       assert.notInclude(report, "kept.vendor.io");
@@ -2079,27 +2079,27 @@ describe("syncReport", () => {
       assert.notInclude(report, "edge.portvendor.io");
       assert.include(
         report,
-        "- [ ] `apps/mobile/modules/x/android/build.gradle:3` implementation 'io.sentry:sentry-android:8.0.0'",
+        "- [ ] `apps/mobile/modules/x/android/build.gradle:3` `implementation 'io.sentry:sentry-android:8.0.0'`",
       );
       assert.notInclude(report, "// a comment");
-      assert.include(report, "`apps/server/src/a.ts:7` const socket = NodeNet.connect(");
+      assert.include(report, "`apps/server/src/a.ts:7` `const socket = NodeNet.connect(");
       assert.include(report, "**T3CODE_USAGE_PING_URL** `apps/server/src/a.ts:8`");
       assert.include(report, "**T3CODE_OTHER_BASE** `apps/server/src/a.ts:9`");
       assert.include(report, "**T3CODE_THIRD** `apps/server/src/a.ts:9`");
-      assert.include(report, "`apps/server/src/a.ts:10` const response = yield* httpClient.get(");
-      assert.include(report, "`apps/server/src/a.ts:11` yield* client.httpClient.execute(");
+      assert.include(report, "`apps/server/src/a.ts:10` `const response = yield* httpClient.get(");
+      assert.include(report, "`apps/server/src/a.ts:11` `yield* client.httpClient.execute(");
       assert.include(report, "**T3CODE_NEW_ENDPOINT** `apps/server/src/a.ts:12`");
       assert.include(report, "**NEW_OUTBOUND_TOKEN** `apps/server/src/a.ts:13`");
       assert.include(report, "**NEW_SWITCH_URL** `apps/server/src/a.ts:14`");
       assert.include(report, "**OTHER_NAME** `apps/server/src/a.ts:14`");
       assert.include(report, "**THIRD_FLAG** `apps/server/src/a.ts:14`");
       assert.include(report, "**OPTIONAL_HOST** `apps/server/src/a.ts:15`");
-      assert.include(report, "`apps/server/src/a.ts:16` await File.downloadFileAsync(");
+      assert.include(report, "`apps/server/src/a.ts:16` `await File.downloadFileAsync(");
       assert.include(report, "**T3CODE_MULTILINE_URL** `apps/server/src/a.ts:17`");
       assert.include(report, "**T3CODE_CRASH_UPLOAD_TARGET** `apps/server/src/a.ts:22`");
       assert.include(report, "**DEFAULT_RELAY_URL** `apps/server/src/d.ts:1`");
       assert.include(report, "**T3CODE_MIRROR_URL** `scripts/install.sh:1`");
-      assert.include(report, "`scripts/install.sh:2` wget -q");
+      assert.include(report, "`scripts/install.sh:2` `wget -q");
       assert.include(report, "**NEW_SHELL_URL** `scripts/install.sh:3`");
       assert.include(report, "**NEW_BLOCK_URL** `apps/server/src/b.ts:3`");
       assert.notInclude(report, "OLD_BLOCK_URL");
@@ -2108,24 +2108,24 @@ describe("syncReport", () => {
       assert.include(report, "**2620:fe::fe** (not listed yet)");
       assert.include(
         report,
-        "- [ ] **@sentry/browser** added to apps/server/package.json dependencies",
+        "- [ ] **`@sentry/browser`** added to apps/server/package.json dependencies",
       );
       assert.notInclude(report, "apps/web/package.json dependencies");
-      assert.include(report, "`apps/server/src/d.ts:4` const ping = HttpClientRequest.post(");
+      assert.include(report, "`apps/server/src/d.ts:4` `const ping = HttpClientRequest.post(");
       assert.notInclude(report, "2606:4700");
       assert.include(report, "**T3CODE_PS_MIRROR** `scripts/install.ps1:1`");
       assert.include(
         report,
-        "`scripts/install.ps1:2` (New-Object System.Net.WebClient).DownloadFile(",
+        "`scripts/install.ps1:2` `(New-Object System.Net.WebClient).DownloadFile(",
       );
-      assert.include(report, '`apps/server/src/caf\u00e9 "q".ts:1` void fetch(');
+      assert.include(report, '`apps/server/src/caf\u00e9 "q".ts:1` `void fetch(');
       assert.include(
         report,
-        "**new-package@file:packages/new.tgz** may now run its install script",
+        "**`new-package@file:packages/new.tgz`** may now run its install script",
       );
-      assert.include(report, "**new-native-package** may now run its install script");
-      assert.include(report, "**deeper-package** may now run its install script");
-      assert.notInclude(report, "**esbuild** may now");
+      assert.include(report, "**`new-native-package`** may now run its install script");
+      assert.include(report, "**`deeper-package`** may now run its install script");
+      assert.notInclude(report, "**`esbuild`** may now");
       assert.include(report, "### Checks changed (2)");
       assert.include(
         report,

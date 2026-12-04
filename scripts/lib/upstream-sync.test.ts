@@ -1,0 +1,208 @@
+import { assert, describe, it } from "@effect/vitest";
+
+import {
+  branchProblems,
+  conflicts,
+  identityLines,
+  KEPT_OUT_MENTION,
+  keptOut,
+  startsByHandOnly,
+  syncSection,
+  unlinked,
+  workflowTriggers,
+} from "./upstream-sync.ts";
+
+describe("workflowTriggers", () => {
+  it("reads an inline trigger and drops its comment", () => {
+    assert.deepStrictEqual(
+      workflowTriggers("name: CI\n\non: workflow_dispatch # Fork: by hand\n"),
+      ["workflow_dispatch"],
+    );
+  });
+
+  it("reads a block's keys and stops at the next top-level key", () => {
+    const text = [
+      "on:",
+      "  # comment",
+      "  pull_request:",
+      "    branches: [main]",
+      "  workflow_dispatch:",
+      "jobs:",
+      "  push:",
+    ].join("\n");
+    assert.deepStrictEqual(workflowTriggers(text), ["pull_request", "workflow_dispatch"]);
+  });
+});
+
+describe("startsByHandOnly", () => {
+  it("allows workflow_dispatch and workflow_call", () => {
+    assert.isTrue(startsByHandOnly("on:\n  workflow_dispatch:\n  workflow_call:\njobs: {}\n"));
+  });
+
+  it("rejects a workflow that also starts on push, or has no on: block", () => {
+    assert.isFalse(startsByHandOnly("on:\n  push:\n  workflow_dispatch:\n"));
+    assert.isFalse(startsByHandOnly("on: [push]\n"));
+    assert.isFalse(startsByHandOnly("name: x\njobs: {}\n"));
+  });
+});
+
+describe("identityLines", () => {
+  const line = (path: string, text: string) => ({ path, line: 1, text });
+
+  it("finds upstream's app id, scheme, home folder and service name", () => {
+    const found = identityLines([
+      line("apps/desktop/src/app.ts", 'const id = "com.t3tools.t3code";'),
+      line("packages/shared/src/remote.ts", "const url = `t3code://pair`;"),
+      line("scripts/scenarios/x.e2e.ts", 'await device.openLink("t3code-dev://settings");'),
+      line("apps/server/src/config.ts", 'NodePath.join(home, ".t3")'),
+      line("docs/user/install.md", "Data lives in ~/.t3/userdata."),
+      line("scripts/install.sh", "systemctl --user stop t3code.service"),
+      line("apps/web/src/brand.ts", 'export const PRODUCT_NAME = "V3 Studio";'),
+    ]);
+    assert.deepStrictEqual(
+      found.map(({ path }) => path),
+      [
+        "apps/desktop/src/app.ts",
+        "packages/shared/src/remote.ts",
+        "scripts/scenarios/x.e2e.ts",
+        "apps/server/src/config.ts",
+        "docs/user/install.md",
+        "scripts/install.sh",
+      ],
+    );
+  });
+
+  it("leaves package scopes, other dot-t3 names and the lockfile alone", () => {
+    const found = identityLines([
+      line("apps/web/src/a.ts", 'import { x } from "@t3tools/shared";'),
+      line("apps/web/src/b.ts", 'const file = "notes.t3";'),
+      line("pnpm-lock.yaml", "  com.t3tools.t3code: 1.0.0"),
+    ]);
+    assert.deepStrictEqual(found, []);
+  });
+});
+
+describe("conflicts", () => {
+  it("names each conflicted file once, by which sides changed it", () => {
+    const output = [
+      "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+      "100644 aaaa 1\tboth.ts",
+      "100644 bbbb 2\tboth.ts",
+      "100644 cccc 3\tboth.ts",
+      "100644 aaaa 1\tgone-here.ts",
+      "100644 cccc 3\tgone-here.ts",
+      "100644 aaaa 1\tgone-upstream.ts",
+      "100644 bbbb 2\tgone-upstream.ts",
+      "100644 bbbb 2\tnew.ts",
+      "100644 cccc 3\tnew.ts",
+    ].join("\n");
+    assert.deepStrictEqual(conflicts(output), [
+      { path: "both.ts", kind: "changed on both sides" },
+      { path: "gone-here.ts", kind: "deleted by the fork, changed upstream" },
+      { path: "gone-upstream.ts", kind: "changed by the fork, deleted upstream" },
+      { path: "new.ts", kind: "added on both sides" },
+    ]);
+  });
+
+  it("finds none in a clean merge's output", () => {
+    assert.deepStrictEqual(conflicts("4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"), []);
+  });
+});
+
+describe("keptOut", () => {
+  it("finds the docs app and marketing's copy step, and not their namesakes", () => {
+    assert.deepStrictEqual(
+      keptOut([
+        "apps/docs/package.json",
+        "apps/docs",
+        "apps/docs-old/x.ts",
+        "apps/marketing/scripts/copy-docs.mjs",
+        "apps/marketing/scripts/copy-docs.mjs.bak",
+        "",
+      ]),
+      ["apps/docs/package.json", "apps/docs", "apps/marketing/scripts/copy-docs.mjs"],
+    );
+  });
+});
+
+describe("KEPT_OUT_MENTION", () => {
+  const mentions = new RegExp(KEPT_OUT_MENTION);
+
+  it("finds the docs app's build step, package and path", () => {
+    for (const text of [
+      '"build": "astro build && node scripts/copy-docs.mjs"',
+      'dependsOn: ["@t3tools/docs#build"],',
+      '    "apps/docs": {',
+      '  "apps/docs/package.json",',
+      "  apps/docs:",
+      "cd apps/docs && astro build",
+      "apps/docs",
+    ])
+      assert.isTrue(mentions.test(text), text);
+  });
+
+  it("passes a path that only starts the same", () => {
+    for (const text of [
+      '["/repo/apps/docs", Atom.make(null)]',
+      '"apps/docs-old/x.ts"',
+      "  apps/docs-site:",
+    ])
+      assert.isFalse(mentions.test(text), text);
+  });
+});
+
+describe("unlinked", () => {
+  it("keeps every number from linking, in or out of code", () => {
+    assert.strictEqual(
+      unlinked("see #12 and `x (#3)`, not # 4 or a#"),
+      "see # 12 and `x (# 3)`, not # 4 or a#",
+    );
+  });
+});
+
+describe("branchProblems", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((x) => x.repeat(40)) as [
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  it("finds upstream's commits, merges and messages with a number", () => {
+    const log = [
+      `${a}\0${b}\0Sync upstream t3code main at ${c}\n\x1e`,
+      `${b}\0${c} ${d}\0Merge branch 'main'\n\x1e`,
+      `${c}\0${d}\0feat: upstream's own (#123)\n\x1e`,
+      `${d}\0${a}\0fix: the issue from PR #4\n\x1e`,
+    ].join("\n");
+    assert.deepStrictEqual(branchProblems(log, new Set([c])), [
+      { commit: b, problem: "a merge" },
+      { commit: c, problem: "upstream's own commit" },
+      { commit: c, problem: "its message has a `#` number" },
+      { commit: d, problem: "its message has a `#` number" },
+    ]);
+  });
+
+  it("passes the fork's own commits", () => {
+    assert.deepStrictEqual(branchProblems(`${a}\0${b}\0fix: one thing\n\x1e\n`, new Set()), []);
+  });
+});
+
+describe("syncSection", () => {
+  it("keeps an added line's PR number from linking", () => {
+    const section = syncSection({
+      sync: "a".repeat(40),
+      parent: "d".repeat(40),
+      previous: "b".repeat(40),
+      upstream: "c".repeat(40),
+      commits: 3,
+      conflicts: [],
+      keptOut: [],
+      branch: [],
+      workflows: [],
+      identity: [{ path: "docs/x.md", line: 4, text: "See `~/.t3` (#123)." }],
+    });
+    assert.include(section, "- `docs/x.md:4`: `See '~/.t3' (# 123).`");
+    assert.notInclude(section, "#123");
+  });
+});

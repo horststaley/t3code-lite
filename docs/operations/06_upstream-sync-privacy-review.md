@@ -26,17 +26,23 @@ bundles for removed hosts that only a dependency would bring in. That scan runs 
 
 ## Syncing
 
-1. Merge upstream into a branch from `main` with a merge commit, and merge the sync PR with a merge commit too,
-   not a squash. Git then records which upstream commit the fork has, so the next sync brings in only what's new
-   since, and its conflicts are only with that. A squash drops that record: the next sync merges upstream's whole
-   history again and meets every conflict the last one resolved.
+[07_upstream-sync.md](07_upstream-sync.md) is the whole sync: `node scripts/upstream-sync.ts merge` does step 1 and
+`node scripts/upstream-sync.ts report` step 2.
+
+1. Bring upstream's changes in as one commit of the fork's own, on a branch from `main`, and squash-merge the
+   sync PR like any other. None of upstream's commits reach the fork, so `.github/upstream-commit` records which
+   upstream commit the fork has, and the next sync merges from it: it brings in only what's new since, and its
+   conflicts are only with that. Without the record, the next sync would merge upstream's whole history again and
+   meet every conflict the last one resolved.
 2. Run the checks, and the review report against the `main` commit the branch started from:
 
    ```sh
-   node scripts/privacy-check.ts --since "$(git merge-base HEAD origin/main)"
+   node scripts/upstream-sync.ts report > report.md
    ```
 
-   It prints the report as Markdown, ready for the PR description. The report lists what the sync adds: new hosts with where each is named, added lines in shipped source that
+   It prints the sync's own sections (conflicts, what the fork keeps out, the branch's commits, workflows, upstream's
+   identity) and then the privacy report, which `node scripts/privacy-check.ts --since "$(git merge-base HEAD
+   origin/main)"` prints alone, as Markdown, ready for the PR description. The report lists what the sync adds: new hosts with where each is named, added lines in shipped source that
    open a connection or mention telemetry, analytics, metrics, crash reports or identifiers, environment
    variables newly read, new and removed packages, packages newly allowed to run install scripts, and changes to
    the checks themselves.
