@@ -5458,10 +5458,10 @@
   "5ce2e1997e265e92": "Ce lien désigne une pull request que T3 Code ne peut pas lire.",
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
   "a1c2c8fb58478ef7": "Ce lien désigne un dépôt que T3 Code ne peut pas lire.",
-  "f6dd82054d2c8b75": [
+  "47e6ff5167921f47": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
-    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
+    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 Code demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
   ],
   "3dddfb8a85fbfab9": [
     "Une fois l’enregistrement arrêté, ",
@@ -10781,7 +10781,7 @@
   "75cdbffdefbbae3a": "Mode Ultrafast activé",
   "79c3a186139f8c86": "Mode Fast activé",
   "a772b49a38a3db40": "Qu’est-ce qui n’a pas marché ?",
-  "9fd729a1b2514b2a": "L’agent lit ici les journaux et le code source de T3 Code, demande avant d’appliquer un correctif et rédige un rapport que vous déposez vous-même.",
+  "332429e02a1f9182": "L’agent lit ici les journaux et le code source de T3 Code, demande avant d’appliquer un correctif et rédige un rapport que vous pouvez garder ou partager.",
   "b29e1856c4aab31f": "Cette machine",
   "275a97b4af3c6482": "Copier la commande, pour un terminal",
   "e7588632064e0364": "Copié",

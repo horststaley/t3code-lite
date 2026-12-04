@@ -5429,10 +5429,10 @@
   "5ce2e1997e265e92": "Este enlace apunta a una pull request que T3 Code no puede leer.",
   "7e2a2a42f64ae9aa": "Este enlace no tiene prompt.",
   "a1c2c8fb58478ef7": "Este enlace apunta a un repositorio que T3 Code no puede leer.",
-  "f6dd82054d2c8b75": [
+  "47e6ff5167921f47": [
     "Cuando te detengas, ",
     ["environment"],
-    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
+    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 Code solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
   ],
   "3dddfb8a85fbfab9": [
     "Cuando te detengas, ",
@@ -10704,7 +10704,7 @@
   "75cdbffdefbbae3a": "Modo Ultrafast activado",
   "79c3a186139f8c86": "Modo rápido activado",
   "a772b49a38a3db40": "¿Qué salió mal?",
-  "9fd729a1b2514b2a": "El agente lee aquí los registros y el código fuente de T3 Code, pregunta antes de aplicar una corrección y redacta un informe para que lo envíes tú.",
+  "332429e02a1f9182": "El agente lee aquí los registros y el código fuente de T3 Code, pregunta antes de aplicar una corrección y redacta un informe para que lo guardes o lo compartas.",
   "b29e1856c4aab31f": "Esta máquina",
   "275a97b4af3c6482": "Copiar comando, para una terminal",
   "e7588632064e0364": "Copiado",

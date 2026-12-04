@@ -5330,10 +5330,10 @@
   "5ce2e1997e265e92": "This link names a pull request T3 Code cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
   "a1c2c8fb58478ef7": "This link names a repository T3 Code cannot read.",
-  "f6dd82054d2c8b75": [
+  "47e6ff5167921f47": [
     "After you stop, ",
     ["environment"],
-    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
+    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 Code requests zero data retention; your OpenRouter account may allow safety retention."
   ],
   "3dddfb8a85fbfab9": [
     "After you stop, ",
@@ -10543,7 +10543,7 @@
   "75cdbffdefbbae3a": "Ultrafast mode on",
   "79c3a186139f8c86": "Fast mode on",
   "a772b49a38a3db40": "What went wrong?",
-  "9fd729a1b2514b2a": "The agent reads T3 Code's logs and source here, asks before it applies a fix, and writes a report for you to file.",
+  "332429e02a1f9182": "The agent reads T3 Code's logs and source here, asks before it applies a fix, and writes a report for you to keep or share.",
   "b29e1856c4aab31f": "This machine",
   "275a97b4af3c6482": "Copy command, for a terminal",
   "e7588632064e0364": "Copied",

@@ -5400,10 +5400,10 @@
   "5ce2e1997e265e92": "Den här länken pekar på en pull request som T3 Code inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
   "a1c2c8fb58478ef7": "Den här länken pekar på ett repo som T3 Code inte kan läsa.",
-  "f6dd82054d2c8b75": [
+  "47e6ff5167921f47": [
     "När du stoppar skickar ",
     ["environment"],
-    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. T3 begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
+    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. T3 Code begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
   ],
   "3dddfb8a85fbfab9": [
     "När du stoppar skickar ",
@@ -10669,7 +10669,7 @@
   "75cdbffdefbbae3a": "Ultrasnabbt läge på",
   "79c3a186139f8c86": "Snabbläge på",
   "a772b49a38a3db40": "Vad gick fel?",
-  "9fd729a1b2514b2a": "Agenten läser T3 Codes loggar och källkod här, frågar innan den tillämpar en korrigering och skriver en rapport som du själv skickar in.",
+  "332429e02a1f9182": "Agenten läser T3 Codes loggar och källkod här, frågar innan den tillämpar en korrigering och skriver en rapport som du kan spara eller dela.",
   "b29e1856c4aab31f": "Den här datorn",
   "275a97b4af3c6482": "Kopiera kommando, för en terminal",
   "e7588632064e0364": "Kopierat",

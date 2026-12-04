@@ -198,7 +198,7 @@ describe("DesktopShellEnvironment", () => {
         const cachePath = `${stateDir}/shell-environment-cache.json`;
         const inheritedPath =
           "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/t3.AppDir/usr/bin";
-        const cachedPath = "/cached/bin:/tmp/.mount_T3-Codcache1/usr/bin";
+        const cachedPath = "/cached/bin:/tmp/.mount_V3-Stucache1/usr/bin";
         const discoveredPath = "/fresh/bin:/tmp/.mount_T3-Codprobe1/usr/bin";
         const retainedPath = "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/t3.AppDir-backup/bin";
         const cleanInherited = scrub
