@@ -1,5 +1,5 @@
 {
-  "description": "Every host an absolute URL in t3-lite's shipped source names (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
+  "description": "Every host t3-lite's shipped source names in an absolute URL or as a quoted host name (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
   "hosts": {
     "1.1.1.1": {
       "audit": ["C1"]
@@ -13,11 +13,23 @@
     "accounts.google.com": {
       "audit": ["C4"]
     },
+    "acme.atlassian.net": {
+      "notContacted": "a source comment or generated doc string"
+    },
     "agent-plugins.org": {
       "notContacted": "a schema id prefix the server compares against, never fetched"
     },
     "agentclientprotocol.com": {
       "notContacted": "ids and doc links in the ACP schema, never fetched"
+    },
+    "agents-vade-review.vercel.sh": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "altssh.bitbucket.org": {
+      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
+    },
+    "altssh.gitlab.com": {
+      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
     },
     "antigravity-cli-auto-updater-974169037036.us-central1.run.app": {
       "audit": ["U3", "C14"]
@@ -49,20 +61,41 @@
     "api.openai.com": {
       "audit": ["C4", "C8"]
     },
+    "api.securityscorecards.dev": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "api.segment.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
     "api.x.ai": {
       "audit": ["C8"]
     },
     "api2.cursor.sh": {
       "audit": ["C4", "C5"]
     },
+    "app.codecov.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
     "app.instinct.com": {
       "audit": ["C16"]
+    },
+    "app.netlify.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "app.parameter.ai": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "app.roocode.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "app.t3.codes": {
       "audit": ["C1", "O1"]
     },
     "apps.apple.com": {
       "notContacted": "a page the user opens from a link or button"
+    },
+    "atlassian.net": {
+      "audit": ["C7"]
     },
     "aurora-gpu.t3.sh": {
       "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
@@ -85,26 +118,59 @@
     "chatgpt.com": {
       "audit": ["C5", "C14", "C16"]
     },
+    "cla-assistant.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
     "claude.ai": {
       "audit": ["C14", "C16"]
     },
     "claude.com": {
       "notContacted": "documentation the user opens from a link"
     },
+    "clerk.t3.codes": {
+      "audit": ["C1", "C2", "O1"]
+    },
     "cli-chat-proxy.grok.com": {
       "audit": ["C5"]
+    },
+    "cli.app": {
+      "notContacted": "a span name in code, not a host"
     },
     "cli.github.com": {
       "notContacted": "named in an install hint or command the user runs themselves"
     },
+    "cloudcode-pa.googleapis.com": {
+      "notContacted": "a type URL and error domain in a provider's error payload, matched, never fetched"
+    },
     "codeberg.org": {
       "audit": ["C7"]
+    },
+    "codescene.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "codspeed.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "cognition.ai": {
+      "notContacted": "a namespace in ACP capability metadata, never fetched"
+    },
+    "cubic.dev": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "cursor.com": {
       "audit": ["C7"]
     },
+    "dependabot-badges.githubapp.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "desktop.app": {
+      "notContacted": "a span name in code, not a host"
+    },
     "dev.azure.com": {
       "audit": ["C7"]
+    },
+    "developer.mend.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "developers.openai.com": {
       "notContacted": "documentation the user opens from a link"
@@ -130,6 +196,12 @@
     "gemini.google.com": {
       "audit": ["C16"]
     },
+    "ghe.com": {
+      "audit": ["C7", "O2"]
+    },
+    "gist.github.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
     "git-scm.com": {
       "notContacted": "named in an install hint or command the user runs themselves"
     },
@@ -138,6 +210,9 @@
     },
     "gitea.com": {
       "audit": ["U3"]
+    },
+    "github-app-statics.socket.dev": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "github.com": {
       "audit": ["U1", "U4", "U7", "C1", "C7", "C14", "O1", "O3", "I1"]
@@ -150,6 +225,12 @@
     },
     "googlechromelabs.github.io": {
       "notContacted": "a source comment or generated doc string"
+    },
+    "greptile-static-assets.s3.amazonaws.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "gstatic.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "hermes-agent.nousresearch.com": {
       "notContacted": "documentation the user opens from a link"
@@ -165,6 +246,9 @@
     },
     "id.atlassian.com": {
       "notContacted": "a page the user opens from a link or button"
+    },
+    "img.shields.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "incubator.callstack.com": {
       "notContacted": "a page the user opens from a link or button"
@@ -184,11 +268,20 @@
     "machine.tailnet.ts.net": {
       "notContacted": "a placeholder in an input field"
     },
+    "media.githubusercontent.com": {
+      "audit": ["C7", "O2"]
+    },
     "moonbase.tail9f3a.ts.net": {
       "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
     },
     "muse.ai": {
       "audit": ["C16"]
+    },
+    "my.1password.com": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "new-codeant-butcket.s3.us-west-1.amazonaws.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "nightly.app.t3.codes": {
       "audit": ["C1"]
@@ -198,6 +291,9 @@
     },
     "ns.adobe.com": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "objects.githubusercontent.com": {
+      "notContacted": "a source comment or generated doc string"
     },
     "open-vsx.org": {
       "audit": ["C11"]
@@ -229,14 +325,35 @@
     "poke.com": {
       "audit": ["C16"]
     },
+    "pr-comments-assets.blacksmith.sh": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "private-user-images.githubusercontent.com": {
+      "audit": ["C7", "O2"]
+    },
     "purl.oclc.org": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
     "purl.org": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
+    "qodo.ai": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "qr.expo.dev": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "raster.shields.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
     "raw.githubusercontent.com": {
       "audit": ["C5", "O2", "I1"]
+    },
+    "region1.v2.argotunnel.com": {
+      "audit": ["C1"]
+    },
+    "region2.v2.argotunnel.com": {
+      "audit": ["C1"]
     },
     "registry.npmjs.org": {
       "audit": ["U3"]
@@ -246,6 +363,12 @@
     },
     "releases.openai.com": {
       "audit": ["U3"]
+    },
+    "res.cloudinary.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "run-t3.sh": {
+      "notContacted": "a script file name, not a host"
     },
     "schemas.android.com": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
@@ -259,8 +382,35 @@
     "search.brave.com": {
       "audit": ["C9"]
     },
+    "sonarsource.github.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
     "source.tanstack.com": {
       "audit": ["C7"]
+    },
+    "ssh-askpass.sh": {
+      "notContacted": "a script file name, not a host"
+    },
+    "ssh.bitbucket.org": {
+      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
+    },
+    "ssh.dev.azure.com": {
+      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
+    },
+    "staging.git.cafe": {
+      "notContacted": "a host the code compares a URL or remote against, never fetched"
+    },
+    "static.deepsource.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "static.devin.ai": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "static.graphite.dev": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "static.trunk.io": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "storage.googleapis.com": {
       "audit": ["C9", "C14"]
@@ -280,8 +430,23 @@
     "tailwindcss.com": {
       "notContacted": "a source comment or generated doc string"
     },
+    "type.googleapis.com": {
+      "notContacted": "a type URL and error domain in a provider's error payload, matched, never fetched"
+    },
+    "user-images.githubusercontent.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "vercel.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "vs-ssh.visualstudio.com": {
+      "notContacted": "a git SSH remote host the code recognizes; only the user's own git connects to it"
+    },
     "webkit.org": {
       "notContacted": "a source comment or generated doc string"
+    },
+    "workers.cloudflare.com": {
+      "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "www.apple.com": {
       "notContacted": "plist DTD identifiers, and the source URLs of the bundled device models, recorded at build time"
@@ -289,11 +454,17 @@
     "www.bing.com": {
       "audit": ["C9"]
     },
+    "www.cursor.com": {
+      "notContacted": "a host the code compares a URL or remote against, never fetched"
+    },
     "www.daisy.org": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
     "www.ecosia.org": {
       "audit": ["C9"]
+    },
+    "www.github.com": {
+      "audit": ["C7", "O2"]
     },
     "www.google.com": {
       "audit": ["C9"]
@@ -315,6 +486,9 @@
     },
     "x.ai": {
       "audit": ["C16"]
+    },
+    "yourteam.atlassian.net": {
+      "notContacted": "a placeholder in an input field"
     }
   }
 }

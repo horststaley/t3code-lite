@@ -197,6 +197,22 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  {
+    what: "Codex's app server started with the analytics-off arguments",
+    change: [
+      drop(
+        "apps/server/src/provider/codexLaunchArgs.ts",
+        "...codexAnalyticsOffArgs(args, configSetsAnalytics),",
+      ),
+    ],
+  },
+  ...["apps/server/src/textGeneration/CodexTextGeneration.ts", "apps/server/src/cli/triage.ts"].map(
+    (file) => ({
+      what: "Codex's one-off runs started with the analytics-off arguments",
+      in: file,
+      change: [drop(file, "...analyticsOff,")],
+    }),
+  ),
   ...[
     "packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts",
     "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts",
@@ -226,6 +242,25 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       drop("packages/provider-core/src/server/instanceEnvironment.ts", `  ${name}: "${value}",\n`),
     ],
   })),
+  {
+    what: "the provider sessions' environment applying PROVIDER_UPDATE_CHECK_OPT_OUTS",
+    change: [
+      edit(
+        "packages/provider-core/src/server/instanceEnvironment.ts",
+        "Object.entries(PROVIDER_UPDATE_CHECK_OPT_OUTS)",
+        "Object.entries({})",
+      ),
+    ],
+  },
+  {
+    what: "the provider update-check switches turned off anywhere but the user's own terminal",
+    change: [
+      add(
+        "apps/server/src/provider/privacyProbe.ts",
+        "yield* mergeProviderInstanceEnvironment(environment, process.env, { updateCheckOptOuts: false });\n",
+      ),
+    ],
+  },
   {
     what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
     change: [drop("packages/provider-muse/src/server/sdk.ts", `MUSE_NO_AUTO_UPDATE: "1",`)],
@@ -304,6 +339,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "scripts/install.ps1",
         `$repo = "horststaley/t3code-lite"`,
         `$repo = "pingdotgg/t3code"`,
+      ),
+    ],
+  },
+  {
+    what: "the fork's releases in the npm launcher",
+    change: [
+      edit(
+        "scripts/npm-launcher/t3.mjs",
+        `"https://github.com/horststaley/t3code-lite/releases/download"`,
+        `"https://github.com/pingdotgg/t3code/releases/download"`,
+      ),
+    ],
+  },
+  {
+    what: "upstream's releases, install scripts or npm package",
+    change: [
+      edit(
+        "scripts/npm-launcher/t3.mjs",
+        `"https://github.com/horststaley/t3code-lite/releases/download"`,
+        `"https://github.com/pingdotgg/t3code/releases/download"`,
       ),
     ],
   },
@@ -403,6 +458,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "spellchecker languages set, which fetches their dictionaries off macOS",
+    change: [
+      edit(
+        "apps/desktop/src/window/DesktopWindow.ts",
+        "\n",
+        `\nwindow.webContents.session.setSpellCheckerLanguages(["en-US"]);\n`,
+      ),
+    ],
+  },
+  {
     what: "a third-party favicon service",
     change: [
       add(
@@ -465,6 +530,28 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "apps/server/src/provider/codexLaunchArgs.ts",
         "const CODEX_ANALYTICS_OFF",
         "// const CODEX_ANALYTICS_OFF",
+      ),
+    ],
+  },
+  {
+    what: "GH_TELEMETRY=0 in cliTelemetryOptOuts.ts's table",
+    change: [
+      edit(
+        "apps/server/src/cliTelemetryOptOuts.ts",
+        `  GH_TELEMETRY: "0",`,
+        `  /*\n  GH_TELEMETRY: "0",\n  */`,
+      ),
+    ],
+  },
+  {
+    what: "ClerkProvider with telemetry={false}",
+    in: "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
+    change: [
+      edit(
+        "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
+        "<ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey} telemetry={false}>",
+        "{/* <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey} telemetry={false}> */}\n" +
+          "<ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey}>",
       ),
     ],
   },
@@ -596,6 +683,14 @@ describe("host inventory", () => {
     assert.strictEqual(findings[0]!.line, 1);
   });
 
+  it("fails on a quoted host name it doesn't list", () => {
+    const findings = checkInventory(
+      treeWith(serverProbe(`const EDGE_HOSTS = ["edge.newvendor.io"];`)),
+    );
+    assert.lengthOf(findings, 1);
+    assert.include(findings[0]!.message, "edge.newvendor.io is a new host");
+  });
+
   it("fails on a listed host the source no longer names", () => {
     const findings = checkInventory(
       treeWith(withInventory({ "gone.tracker.io": { notContacted: "a link" } })),
@@ -639,6 +734,16 @@ describe("hostsIn", () => {
         "see https://Docs.Example.org/a, wss://relay.t3.codes:443/x and http://1.1.1.1/dns `https://${host}/x`",
       ),
       ["docs.example.org", "relay.t3.codes", "1.1.1.1"],
+    );
+  });
+
+  it("reads quoted host names, not names in code or reverse-DNS ids", () => {
+    assert.deepStrictEqual(
+      hostsIn(
+        `const HOSTS = ["region1.v2.argotunnel.com", 'cursor.com/assets/'], app = "com.t3tools.t3code.dev";\n` +
+          `Effect.fn("cli.update.run"); load("libtranscribe.so"); const x = "user.name";`,
+      ),
+      ["region1.v2.argotunnel.com", "cursor.com"],
     );
   });
 });
@@ -704,11 +809,19 @@ describe("addedLines", () => {
       "+++ /dev/null",
       "@@ -1 +0,0 @@",
       "-bye",
+      "+++ b/with space.ts\t",
+      "@@ -0,0 +1 @@",
+      "+spaced",
+      '+++ "b/caf\\303\\251 \\"q\\".ts"',
+      "@@ -0,0 +1 @@",
+      "+quoted",
     ].join("\n");
     assert.deepStrictEqual(addedLines(diff), [
       { path: "x.ts", line: 4, text: "one" },
       { path: "x.ts", line: 5, text: "two" },
       { path: "x.ts", line: 11, text: "new" },
+      { path: "with space.ts", line: 1, text: "spaced" },
+      { path: 'caf\u00e9 "q".ts', line: 1, text: "quoted" },
     ]);
   });
 });
@@ -726,7 +839,7 @@ describe("syncReport", () => {
         NodeFS.mkdirSync(NodePath.dirname(NodePath.join(dir, path)), { recursive: true });
         NodeFS.writeFileSync(NodePath.join(dir, path), text);
       };
-      write("apps/server/src/a.ts", "export const a = 1;\n");
+      write("apps/server/src/a.ts", 'export const a = 1;\nconst OLD = "edge.oldvendor.io";\n');
       write("scripts/lib/privacy-check.ts", "export const GUARDS = [];\n");
       write(INVENTORY_PATH, '{"hosts":{}}\n');
       write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
@@ -742,15 +855,23 @@ describe("syncReport", () => {
           'void fetch("https://collector.newvendor.io/v1/launch");',
           'const url = Config.schema(Schema.URL, "T3CODE_NEW_COLLECTOR_URL");',
           "const request = HttpClientRequest.get(repoEnv.NEW_OUTBOUND_URL);",
+          'const OLD = "edge.oldvendor.io";',
+          'const socket = NodeNet.connect({ host: "edge.newvendor.io", port: 7844 });',
           "",
         ].join("\n"),
       );
+      write('apps/server/src/caf\u00e9 "q".ts', 'void fetch("https://collector.newvendor.io/");\n');
       write(
         "pnpm-workspace.yaml",
         'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
-      const paths = ["apps/server/src/a.ts", INVENTORY_PATH, "pnpm-workspace.yaml"];
+      const paths = [
+        "apps/server/src/a.ts",
+        'apps/server/src/caf\u00e9 "q".ts',
+        INVENTORY_PATH,
+        "pnpm-workspace.yaml",
+      ];
       const tree: SourceTree = {
         paths,
         read: (path) =>
@@ -763,6 +884,10 @@ describe("syncReport", () => {
       assert.include(report, "**T3CODE_NEW_COLLECTOR_URL** `apps/server/src/a.ts:3`");
       assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
       assert.include(report, "**NEW_OUTBOUND_URL** `apps/server/src/a.ts:4`");
+      assert.include(report, "**edge.newvendor.io** (not listed yet)");
+      assert.notInclude(report, "edge.oldvendor.io");
+      assert.include(report, "`apps/server/src/a.ts:6` const socket = NodeNet.connect(");
+      assert.include(report, '`apps/server/src/caf\u00e9 "q".ts:1` void fetch(');
       assert.include(
         report,
         "**new-package@file:packages/new.tgz** may now run its install script",

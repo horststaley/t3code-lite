@@ -17,6 +17,27 @@ export interface AddedLine {
   readonly text: string;
 }
 
+/** A path git wrote in C-style quotes, such as `"b/caf\303\251 \"x\".ts"`. */
+function unquoteGitPath(quoted: string): string {
+  const bytes: Array<number> = [];
+  const escapes: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 };
+  const encoder = new TextEncoder();
+  for (let i = 1; i < quoted.length - 1; i++) {
+    const char = quoted[i]!;
+    if (char !== "\\") {
+      bytes.push(...encoder.encode(char));
+      continue;
+    }
+    const next = quoted[++i]!;
+    const octal = /^[0-7]{3}/.exec(quoted.slice(i, i + 3))?.[0];
+    if (octal !== undefined) {
+      bytes.push(Number.parseInt(octal, 8));
+      i += 2;
+    } else bytes.push(escapes[next] ?? next.charCodeAt(0));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
 /** The lines `git diff -U0` adds, with their line numbers in the new file. */
 export function addedLines(diff: string): Array<AddedLine> {
   const added: Array<AddedLine> = [];
@@ -24,7 +45,10 @@ export function addedLines(diff: string): Array<AddedLine> {
   let line = 0;
   for (const text of diff.split("\n")) {
     if (text.startsWith("+++ ")) {
-      path = text === "+++ /dev/null" ? undefined : text.slice(6);
+      // Git ends a name that has a space with a tab, and quotes one with special characters.
+      const name = text.slice(4).replace(/\t$/, "");
+      const unquoted = name.startsWith('"') ? unquoteGitPath(name) : name;
+      path = unquoted === "/dev/null" ? undefined : unquoted.replace(/^b\//, "");
     } else if (text.startsWith("@@")) {
       line = Number(/\+(\d+)/.exec(text)?.[1] ?? 0);
     } else if (text.startsWith("+") && path !== undefined) {
@@ -36,7 +60,7 @@ export function addedLines(diff: string): Array<AddedLine> {
 }
 
 const NETWORK_CALL =
-  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\bhttps?\.(request|get)\(|\bnet\.(request|fetch)\(|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
@@ -85,7 +109,9 @@ export interface ReportInput {
   readonly git: (args: ReadonlyArray<string>) => string;
 }
 
-export function syncReport({ since, tree, git }: ReportInput): string {
+export function syncReport({ since, tree, git: run }: ReportInput): string {
+  // Paths as written, not octal-quoted, in every command below.
+  const git = (args: ReadonlyArray<string>) => run(["-c", "core.quotePath=false", ...args]);
   const base = git(["rev-parse", "--verify", `${since}^{commit}`]).trim();
   const basePaths = git(["ls-tree", "-r", "-z", "--name-only", base]).split("\0").filter(Boolean);
   const baseFiles = new Set(basePaths);
@@ -107,7 +133,16 @@ export function syncReport({ since, tree, git }: ReportInput): string {
     base,
     "--",
   ]);
-  const added = addedLines(diff);
+  // `git diff` leaves out files git doesn't track yet: every line of those is new.
+  const untracked = git(["ls-files", "-z", "--others", "--exclude-standard"])
+    .split("\0")
+    .filter(Boolean);
+  const added = [
+    ...addedLines(diff),
+    ...untracked.flatMap((path) =>
+      (tree.read(path) ?? "").split("\n").map((text, index) => ({ path, line: index + 1, text })),
+    ),
+  ];
   const shippedAdded = added.filter((entry) => isShippedSource(entry.path));
   const out: Array<string> = [];
   const section = (title: string, intro: string, items: ReadonlyArray<string>) => {
@@ -123,7 +158,17 @@ export function syncReport({ since, tree, git }: ReportInput): string {
   const baseHosts = new Set<string>();
   let urlLines = "";
   try {
-    urlLines = git(["grep", "-I", "-i", "-o", "-E", "(https?|wss?)://[a-z0-9.-]+", base, "--"]);
+    urlLines = git([
+      "grep",
+      "--no-color",
+      "-I",
+      "-i",
+      "-o",
+      "-E",
+      "(https?|wss?)://[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+[\"'`/]",
+      base,
+      "--",
+    ]);
   } catch (error) {
     // git grep exits 1 when nothing matches.
     if ((error as { status?: number }).status !== 1) throw error;

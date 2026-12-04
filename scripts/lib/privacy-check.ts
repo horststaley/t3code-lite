@@ -34,6 +34,8 @@ const SHIPPED = [
   /^packages\/[^/]+\/src\//,
   /^native\//,
   /^scripts\/install\.(sh|ps1)$/,
+  // Copied into the published npm package by scripts/build-npm-launcher.ts.
+  /^scripts\/npm-launcher\//,
   /^\.github\/triage\//,
 ];
 const NOT_SHIPPED = [
@@ -54,9 +56,29 @@ export function isShippedSource(path: string): boolean {
 const HOST_IN_URL =
   /\b(?:https?|wss?):\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
-/** The hosts of the absolute URLs in `text`, lowercased, in order of appearance. */
+// A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only common
+// top-level domains count, so names in code such as `"cli.update.run"` or `"libtranscribe.so"` don't, and
+// reverse-DNS ids such as `"com.t3tools.t3code"` are skipped.
+const BARE_HOST =
+  /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse))(?::\d+)?(?=["'`/])/g;
+const REVERSE_DNS = /^(com|org|net|io)\./;
+
+/** Each host named in `text`, lowercased, with where it starts: absolute URLs' hosts and quoted bare host names. */
+function hostMatches(text: string): Array<{ host: string; index: number }> {
+  const urls = Array.from(text.matchAll(HOST_IN_URL), (match) => ({
+    host: match[1]!.toLowerCase(),
+    index: match.index,
+  }));
+  const bare = Array.from(text.matchAll(BARE_HOST), (match) => ({
+    host: match[1]!,
+    index: match.index,
+  })).filter(({ host }) => !REVERSE_DNS.test(host));
+  return [...urls, ...bare].sort((a, b) => a.index - b.index);
+}
+
+/** The hosts `text` names, lowercased, in order of appearance: absolute URLs' hosts and quoted bare host names. */
 export function hostsIn(text: string): Array<string> {
-  return Array.from(text.matchAll(HOST_IN_URL), (match) => match[1]!.toLowerCase());
+  return hostMatches(text).map((match) => match.host);
 }
 
 /** Names that can't reach a third party: loopback, and the reserved example and test names. */
@@ -248,6 +270,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: "apps/server/src/provider/codexLaunchArgs.ts",
     pattern: /"analytics\.enabled=false"/,
   },
+  {
+    kind: "present",
+    audit: "C4",
+    what: "Codex's app server started with the analytics-off arguments",
+    in: "apps/server/src/provider/codexLaunchArgs.ts",
+    pattern: /\.\.\.codexAnalyticsOffArgs\(/,
+  },
+  ...["apps/server/src/textGeneration/CodexTextGeneration.ts", "apps/server/src/cli/triage.ts"].map(
+    (file): Guard => ({
+      kind: "present",
+      audit: "C4",
+      what: "Codex's one-off runs started with the analytics-off arguments",
+      in: file,
+      pattern: /codexAnalyticsOffArgs\([\s\S]*\.\.\.analyticsOff,/,
+    }),
+  ),
   ...[
     "packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts",
     "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts",
@@ -272,6 +310,21 @@ export const GUARDS: ReadonlyArray<Guard> = [
     ["PI_SKIP_VERSION_CHECK", "1"],
     ["KIRO_NO_AUTO_UPDATE", "1"],
   ].map(([name, value]) => optOut("U3", PROVIDER_UPDATE_CHECKS, name!, value!)),
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the provider sessions' environment applying PROVIDER_UPDATE_CHECK_OPT_OUTS",
+    in: PROVIDER_UPDATE_CHECKS,
+    pattern: /Object\.entries\(PROVIDER_UPDATE_CHECK_OPT_OUTS\)/,
+  },
+  {
+    kind: "absent",
+    audit: "U3",
+    what: "the provider update-check switches turned off anywhere but the user's own terminal",
+    pattern: /\bupdateCheckOptOuts:\s*false\b/,
+    except: "apps/server/src/terminal/Manager.ts",
+    code: true,
+  },
   {
     kind: "present",
     audit: "U3",
@@ -342,6 +395,13 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the fork's releases in the PowerShell install script",
     in: "scripts/install.ps1",
     pattern: /^\$repo = "horststaley\/t3code-lite"$/m,
+  },
+  {
+    kind: "present",
+    audit: "I1",
+    what: "the fork's releases in the npm launcher",
+    in: "scripts/npm-launcher/t3.mjs",
+    pattern: /"https:\/\/github\.com\/horststaley\/t3code-lite\/releases\/download"/,
   },
   {
     kind: "absent",
@@ -424,6 +484,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   },
   {
     kind: "absent",
+    audit: "O4",
+    what: "spellchecker languages set, which fetches their dictionaries off macOS",
+    pattern: /\bsetSpellCheckerLanguages\(/,
+    in: /^apps\/desktop\/src\//,
+    code: true,
+  },
+  {
+    kind: "absent",
     audit: "O5",
     what: "a third-party favicon service",
     pattern:
@@ -486,8 +554,11 @@ const matchesPath = (match: PathMatch, path: string) =>
 // A patch's added lines start with `+`, so a commented-out line there is a comment too.
 const COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
 
+// Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks. A `/*` inside a string
+// can blank too much, which makes a required setting look missing: a loud failure, never a silent pass.
 const withoutComments = (text: string) =>
   text
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
     .split("\n")
     .filter((line) => !COMMENT_LINE.test(line))
     .join("\n");
@@ -635,7 +706,7 @@ export function checkGuards(
   return findings;
 }
 
-// The host inventory: every host an absolute URL in shipped source names, with the audit entries that cover
+// The host inventory: every host shipped source names, with the audit entries that cover
 // the connections to it, or why the app never connects to it.
 
 export type HostEntry =
@@ -659,12 +730,11 @@ export function hostUses(tree: SourceTree): Map<string, Array<{ path: string; li
     const text = tree.read(path);
     if (text === undefined) continue;
     const seen = new Set<string>();
-    for (const match of text.matchAll(HOST_IN_URL)) {
-      const host = match[1]!.toLowerCase();
+    for (const { host, index } of hostMatches(text)) {
       if (isReservedHost(host) || seen.has(host)) continue;
       seen.add(host);
       const list = uses.get(host) ?? [];
-      list.push({ path, line: lineOf(text, match.index) });
+      list.push({ path, line: lineOf(text, index) });
       uses.set(host, list);
     }
   }
