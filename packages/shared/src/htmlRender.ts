@@ -42,11 +42,11 @@ function commentEnd(head: string, at: number): number {
 }
 
 /**
- * Where leading whitespace, comments, `<?xml ...?>` and a doctype end; the policy follows them, so
- * the page keeps standards mode and its XML declaration at byte 0. Each may hold any byte but ESC:
- * no decoder takes "-" or ">" as a trail byte, and an ISO-2022-JP escape would garble the policy.
+ * Where leading whitespace, comments, `<?xml ...?>` and a doctype end, up to `limit`; the policy
+ * follows them, so the page keeps standards mode and its XML declaration at byte 0. Each may hold
+ * any byte but ESC: no decoder takes "-" or ">" as a trail byte, and ESC would garble the policy.
  */
-function prologEnd(head: string): number {
+function prologEnd(head: string, limit: number): number {
   let at = 0;
   for (;;) {
     while (isSpace(head[at])) at += 1;
@@ -55,11 +55,12 @@ function prologEnd(head: string): number {
       : head.startsWith("<?", at)
         ? head.indexOf(">", at) + 1
         : -1;
-    if (end <= 0 || head.slice(at, end).includes("\x1b")) break;
+    if (end <= 0 || end > limit || head.slice(at, end).includes("\x1b")) break;
     at = end;
   }
   const doctype = LEADING_DOCTYPE.exec(head.slice(at))?.[0] ?? "";
-  return doctype.includes("\x1b") ? at : at + doctype.length;
+  const end = at + doctype.length;
+  return Math.min(doctype.includes("\x1b") || end > limit ? at : end, limit);
 }
 
 /** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */
@@ -223,7 +224,6 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
   // One character per byte, so a match's length is its length in bytes.
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
-  const at = start + prologEnd(head);
   const policy = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
   // The browser looks for a declared encoding only in the first 1024 bytes. If the policy pushes
   // the page's declaration out of them, a copy goes ahead of it; otherwise the page is left as is.
@@ -234,6 +234,8 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
     declared !== null && start + declared.end + policy.length > 1024
       ? `<meta charset="${declared.charset}">`
       : "";
+  // A copy must end within those bytes too, so a long prolog may then follow it, doctype included.
+  const at = start + prologEnd(head, copy === "" ? head.length : 1024 - start - copy.length);
   const meta = new TextEncoder().encode(`${copy}${policy}`);
   const page = new Uint8Array(bytes.length + meta.length);
   page.set(bytes.subarray(0, at));

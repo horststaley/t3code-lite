@@ -432,6 +432,24 @@ describe("withHtmlLocalContentPolicy", () => {
     );
   });
 
+  it("puts a copied charset where it ends within the first 1024 bytes", () => {
+    const declaration = "<meta charset=koi8-r>";
+    for (const prolog of [
+      `<!--${"x".repeat(995)}-->`,
+      `<!--${"x".repeat(960)}-->${" ".repeat(40)}`,
+    ]) {
+      const result = text(withHtmlLocalContentPolicy(bytes(`${prolog}${declaration}`)));
+      const copy = '<meta charset="koi8-r">';
+      expect(result.indexOf(copy) + copy.length).toBeLessThanOrEqual(1024);
+      expect(result.replace(copy, "").replace(meta, "")).toBe(`${prolog}${declaration}`);
+    }
+    // A short prolog still goes ahead of the copy.
+    const page = `<!-- c --><!doctype html><p>${"x".repeat(900)}</p>${declaration}`;
+    expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(
+      `<!-- c --><!doctype html><meta charset="koi8-r">${meta}<p>${"x".repeat(900)}</p>${declaration}`,
+    );
+  });
+
   it("keeps a doctype with non-ASCII or control bytes ahead of the policy", () => {
     for (const doctype of ['<!doctype html system "caf\xe9">', '<!doctype html "a\x00b">']) {
       expect(text(withHtmlLocalContentPolicy(bytes(`${doctype}<p>Hi</p>`)))).toBe(
