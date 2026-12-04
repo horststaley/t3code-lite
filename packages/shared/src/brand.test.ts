@@ -52,6 +52,11 @@ describe("rebrandCatalog", () => {
     expect(Object.keys(renamed)).toHaveLength(5);
   });
 
+  it("renames the compound some translations write", () => {
+    const renamed = rebrandCatalog({ [textKey]: "Den T3-Code-Server öffnen" }, english);
+    expect(renamed[textKey]).toBe("Den V3-Studio-Server öffnen");
+  });
+
   it("skips messages a locale has not translated", () => {
     expect(rebrandCatalog({}, english)).toEqual({});
   });

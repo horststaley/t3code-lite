@@ -25,14 +25,19 @@ export function rebrandText(text: string): string {
   return text.replace(UPSTREAM_NAME, PRODUCT_NAME);
 }
 
-/** A JSON-like value with the product renamed in every string. */
-export function rebrandValue<T>(value: T): T {
-  if (typeof value === "string") return rebrandText(value) as T;
-  if (Array.isArray(value)) return value.map(rebrandValue) as T;
+/** A JSON-like value with `rename` applied to every string. */
+export function mapStrings<T>(value: T, rename: (text: string) => string): T {
+  if (typeof value === "string") return rename(value) as T;
+  if (Array.isArray(value)) return value.map((entry) => mapStrings(entry, rename)) as T;
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, rebrandValue(entry)]),
+      Object.entries(value).map(([key, entry]) => [key, mapStrings(entry, rename)]),
     ) as T;
   }
   return value;
+}
+
+/** A JSON-like value with the product renamed in every string. */
+export function rebrandValue<T>(value: T): T {
+  return mapStrings(value, rebrandText);
 }

@@ -60,9 +60,19 @@ An installed (packaged) desktop app bundles `t3` and sets it up on first launch 
 
 Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). T3 Code manages its own server runtime inside WSL automatically.
 
+## Running beside T3 Code
+
+This fork installs beside T3 Code and shares nothing with it: its data lives in `~/.v3studio` (T3 Code's is in `~/.t3`), its desktop app has its own profile, app id and `v3studio://` links, and its background service has its own name (`v3studio.service` on Linux, `io.github.horststaley.v3studio.service` on macOS, a `v3studio-…` scheduled task on Windows). The `t3` command keeps its name for now; its launcher is `~/.v3studio/bin/t3`, and it never replaces a `t3` that T3 Code installed.
+
+Nothing moves over by itself. To start with your T3 Code threads and settings, quit both apps, then copy once:
+
+- **Server data**: copy `~/.t3/userdata` to `~/.v3studio/userdata` (on Windows, `%USERPROFILE%\.t3\userdata` to `%USERPROFILE%\.v3studio\userdata`).
+- **Desktop window state** (optional): in your app data folder (`~/Library/Application Support` on macOS, `~/.config` on Linux, `%APPDATA%` on Windows), copy `t3code-v2` to `v3studio`. On Windows, leave out `Local State` and sign in again: its saved keys don't carry over.
+- **Background service**: run `t3 service install` from this fork. T3 Code's own service keeps running until you remove it from T3 Code.
+
 ## Mobile app
 
-This fork has no mobile app builds yet. The T3 Code apps in the App Store and Google Play, and the QR codes under **Settings → About → Mobile app**, are upstream T3 Code's, not this fork's. To build the mobile app from source, see the [mobile app's README](../../apps/mobile/README.md).
+This fork has no mobile app builds yet, and **Settings → About → Mobile app** says so. The T3 Code apps in the App Store and Google Play are upstream T3 Code's, not this fork's. To build the mobile app from source, see the [mobile app's README](../../apps/mobile/README.md).
 
 The mobile app connects to a server on another machine via [remote access](./remote-access.md).
 
