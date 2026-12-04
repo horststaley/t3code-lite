@@ -76,6 +76,10 @@ export const addedLines = (diff: string) => diffLines(diff, "+");
 
 const NETWORK_CALL =
   /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\b[Uu]ndici\.(request|stream|pipeline|connect|upgrade)\(|\bsession\.fetch\(|\bHttpClient\b|\bHttpClientRequest\.\w+\(|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)\w*Async\(|\bcreateDownloadResumable\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bwget\b|\bWebClient\b|\.Download(File|String|Data)\w*\(|\bStart-BitsTransfer\b|\bInvoke-(WebRequest|RestMethod)\b/;
+const UNDICI_IMPORT =
+  /\bimport\s*\{([^}]*)\}\s*from\s*["']undici["']|\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\(\s*["']undici["']/g;
+const UNDICI_CALL_NAME =
+  /^\s*(request|stream|pipeline|connect|upgrade)(?:\s*(?:as|:)\s*(\w+))?\s*$/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
@@ -220,7 +224,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       "-i",
       "-o",
       "-E",
-      "[a-z][a-z0-9+.-]*://([^/@[:space:]\"'`]*@)?([a-z0-9_.-]*\\$\\{[^}]*\\}[a-z0-9_-]*\\.)*[a-z0-9.-]+|[\"'`(=][ \t]*//([^/@[:space:]\"'`]*@)?([a-z0-9_.-]*\\$\\{[^}]*\\}[a-z0-9_-]*\\.)*[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]|([a-z][a-z0-9+.-]*:|[\"'`(=][ \t]*)//([^/@[:space:]\"'`]*@)?\\[[0-9a-f:.]+\\]|[\"'`]\\[?[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(\\.[0-9]{1,3}){0,3}\\]?(:[0-9]+)?[\"'`/]",
+      "[a-z][a-z0-9+.-]*://([^/@[:space:]\"'`]*@)?([a-z0-9_.-]*\\$(\\{[^}]*\\}|(env:)?[a-z0-9_]+)[a-z0-9_-]*\\.)*[a-z0-9.-]+|[\"'`(=][ \t]*//([^/@[:space:]\"'`]*@)?([a-z0-9_.-]*\\$(\\{[^}]*\\}|(env:)?[a-z0-9_]+)[a-z0-9_-]*\\.)*[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]|([a-z][a-z0-9+.-]*:|[\"'`(=][ \t]*)//([^/@[:space:]\"'`]*@)?\\[[0-9a-f:.]+\\]|[\"'`]\\[?[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(\\.[0-9]{1,3}){0,3}\\]?(:[0-9]+)?[\"'`/]",
       base,
       "--",
     ]);
@@ -255,10 +259,27 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     newHosts,
   );
 
+  // Calls through names a file takes from undici (`import { request } from "undici"`).
+  const undiciCalls = new Map<string, RegExp | undefined>();
+  const callsUndici = (entry: AddedLine) => {
+    if (!undiciCalls.has(entry.path)) {
+      const names = Array.from((tree.read(entry.path) ?? "").matchAll(UNDICI_IMPORT), (match) =>
+        (match[1] ?? match[2])!.split(",").flatMap((part) => {
+          const named = UNDICI_CALL_NAME.exec(part);
+          return named ? [named[2] ?? named[1]!] : [];
+        }),
+      ).flat();
+      undiciCalls.set(
+        entry.path,
+        names.length > 0 ? new RegExp(`(?<![\\w.])(${names.join("|")})\\(`) : undefined,
+      );
+    }
+    return undiciCalls.get(entry.path)?.test(entry.text) ?? false;
+  };
   section(
     "New network calls",
     "Added lines in shipped source that open a connection. A host the code builds at run time doesn't show above; say where each goes.",
-    shippedAdded.filter((entry) => NETWORK_CALL.test(entry.text)).map(item),
+    shippedAdded.filter((entry) => NETWORK_CALL.test(entry.text) || callsUndici(entry)).map(item),
   );
 
   section(
@@ -269,10 +290,11 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
 
   // A name on a removed line too was moved, not added.
   const removedLines = diffLines(diff, "-");
+  const shippedRemoved = removedLines.filter((entry) => isShippedSource(entry.path));
   const seenEnv = new Set([
-    ...removedLines.flatMap((entry) => envNames(entry.text, entry.path)),
+    ...shippedRemoved.flatMap((entry) => envNames(entry.text, entry.path)),
     // A destructuring that spans lines.
-    ...destructured(removedLines.map((entry) => entry.text).join("\n")).map(({ name }) => name),
+    ...destructured(shippedRemoved.map((entry) => entry.text).join("\n")).map(({ name }) => name),
   ]);
   const envItems: Array<string> = [];
   const addEnv = (name: string, entry: AddedLine) => {

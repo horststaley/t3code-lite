@@ -86,10 +86,10 @@ export function isShippedSource(path: string): boolean {
 
 // An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one, with or
 // without a user part (`https://<key>@o1.ingest.sentry.io/2`, `http://user:pass@proxy.example.org`); labels
-// built at run time (`https://${org}.visualstudio.com`, `https://logs.${region}.amazonaws.com`) leave the literal
-// domain after the last of them.
+// built at run time (`https://${org}.visualstudio.com`, `https://logs.${region}.amazonaws.com`, a shell's
+// `$REGION.` or PowerShell's `$env:REGION.`) leave the literal domain after the last of them.
 const HOST_IN_URL =
-  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=][ \t]*))\/\/(?:[^\s/?#@"'`]*@)?(?:[\w.-]*\$\{[^}]*\}[\w-]*\.)*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|xn--[a-z0-9-]+|[0-9]{1,3}))(?![a-z0-9-])/gi;
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=][ \t]*))\/\/(?:[^\s/?#@"'`]*@)?(?:[\w.-]*\$(?:\{[^}]*\}|(?:env:)?\w+)[\w-]*\.)*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|xn--[a-z0-9-]+|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
 // A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
 // listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
@@ -678,6 +678,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O1",
+    what: "upstream's hosted app named in hostedPairing.ts only as configuredHostedAppUrl's fallback",
+    in: "apps/web/src/hostedPairing.ts",
+    pattern: /\bDEFAULT_HOSTED_APP_URL\b/g,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "O1",
     what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
     in: "apps/server/src/mcp/McpInvocationContext.ts",
     pattern: /!copyableThreadLink\(ref, null\)/,
@@ -760,6 +768,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     // partition to the renderer; a diagnostics field; and tests.
     except:
       /^apps\/desktop\/src\/(preview\/BrowserSession|ipc\/methods\/preview|electron\/ElectronWindow)\.ts$|\.test\.ts$/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O4",
+    what: "one Electron session in the preview browser, the one whose spellchecker it turns off",
+    in: "apps/desktop/src/preview/BrowserSession.ts",
+    pattern: /\b(fromPartition|fromPath)\(/g,
+    max: 1,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "a new Electron session where the preview browser's partition is handed on",
+    in: /^apps\/desktop\/src\/(ipc\/methods\/preview|electron\/ElectronWindow)\.ts$/,
+    pattern: /\b(fromPartition|fromPath)\(/,
     code: true,
   },
   {

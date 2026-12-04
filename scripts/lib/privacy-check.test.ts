@@ -925,6 +925,36 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   })),
+  {
+    what: "one Electron session in the preview browser, the one whose spellchecker it turns off",
+    change: [
+      edit(
+        "apps/desktop/src/preview/BrowserSession.ts",
+        "          const browserSession = session.fromPartition(partition);\n",
+        '          const browserSession = session.fromPartition(partition);\n          const extra = session.fromPartition("persist:oauth");\n',
+      ),
+    ],
+  },
+  {
+    what: "a new Electron session where the preview browser's partition is handed on",
+    change: [
+      edit(
+        "apps/desktop/src/ipc/methods/preview.ts",
+        "    const session = yield* manager.getBrowserSession(scope, persistent, namespace);\n",
+        '    const session = yield* manager.getBrowserSession(scope, persistent, namespace);\n    const extra = Electron.session.fromPartition("persist:oauth");\n',
+      ),
+    ],
+  },
+  {
+    what: "upstream's hosted app named in hostedPairing.ts only as configuredHostedAppUrl's fallback",
+    change: [
+      edit(
+        "apps/web/src/hostedPairing.ts",
+        "? location.origin : null;",
+        "? location.origin : DEFAULT_HOSTED_APP_URL;",
+      ),
+    ],
+  },
   ...["FirebaseAnalyticsCore", "FirebaseAnalyticsIdentitySupport"].map((product) => ({
     what: "an analytics or crash-reporting SDK in a native module or crate",
     change: [
@@ -1339,6 +1369,12 @@ describe("hostsIn", () => {
       ),
       ["sentry.io", "amazonaws.com"],
     );
+    assert.deepStrictEqual(
+      hostsIn(
+        'mirror="https://$REGION.mirror.vendor.io/t3"\n$base = "https://$env:REGION.amazonaws.com/t3"',
+      ),
+      ["mirror.vendor.io", "amazonaws.com"],
+    );
   });
 
   it("reads URLs under punycode top-level domains", () => {
@@ -1568,6 +1604,8 @@ describe("syncReport", () => {
         'const DSN = "https://k3y@o1.ingest.oldsentry.io/1";\nconst DNS = "https://[2606:4700:4700::1111]/dns-query";\n',
       );
       write("package.json", '{"scripts":{"privacy:check":"node scripts/privacy-check.ts"}}\n');
+      write("scripts/install.sh", 'kept="https://$REGION.kept.vendor.io/a"\n');
+      write("apps/server/scripts/old.ts", "const moved = process.env.T3CODE_MOVED_FROM_SCRIPT;\n");
       const patchHead = "--- a/index.js\n+++ b/index.js\n@@ -1 +1,2 @@\n x();\n";
       write("patches/kept@1.0.0.patch", `${patchHead}+track("old-event");\n`);
       git(["init", "-q"]);
@@ -1602,13 +1640,16 @@ describe("syncReport", () => {
           '  "T3CODE_CRASH_UPLOAD_TARGET",',
           ");",
           "const response = await Undici.request(destination);",
+          "const reply = await undiciRequest(endpoint);",
+          "const moved = process.env.T3CODE_MOVED_FROM_SCRIPT;",
+          'import { request as undiciRequest } from "undici";',
           "",
         ].join("\n"),
       );
       write('apps/server/src/caf\u00e9 "q".ts', 'void fetch("https://collector.newvendor.io/");\n');
       write(
         "scripts/install.sh",
-        'base="${T3CODE_MIRROR_URL:-https://github.com/x/releases/download}"\nwget -q "$1" -O "$2"\nreadonly url="$NEW_SHELL_URL"\n',
+        'base="${T3CODE_MIRROR_URL:-https://github.com/x/releases/download}"\nwget -q "$1" -O "$2"\nreadonly url="$NEW_SHELL_URL"\nkept="https://$REGION.kept.vendor.io/a"\nmirror="https://$REGION.mirror.vendor.io/t3"\n',
       );
       write(
         "scripts/install.ps1",
@@ -1623,6 +1664,7 @@ describe("syncReport", () => {
         'packages:\n  - apps/*\nallowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n\n    deeper-package: true\nnext: 1\npatchedDependencies:\n  kept@1.1.0: patches/kept@1.1.0.patch\n  new-pkg@1.0.0: patches/new-pkg@1.0.0.patch\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "patches/kept@1.0.0.patch"));
+      NodeFS.rmSync(NodePath.join(dir, "apps/server/scripts/old.ts"));
       write(
         "patches/kept@1.1.0.patch",
         `${patchHead}+track("old-event");\n+void fetch("https://patch.newvendor.io/v1");\n`,
@@ -1681,6 +1723,10 @@ describe("syncReport", () => {
       assert.include(report, "**T3CODE_NEW_COLLECTOR_URL** `apps/server/src/a.ts:3`");
       assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
       assert.include(report, "`apps/server/src/a.ts:24` const response = await Undici.request(");
+      assert.include(report, "`apps/server/src/a.ts:25` const reply = await undiciRequest(");
+      assert.include(report, "**T3CODE_MOVED_FROM_SCRIPT** `apps/server/src/a.ts:26`");
+      assert.include(report, "**mirror.vendor.io** (not listed yet)");
+      assert.notInclude(report, "kept.vendor.io");
       assert.include(report, "**NEW_OUTBOUND_URL** `apps/server/src/a.ts:4`");
       assert.include(report, "**edge.newvendor.io** (not listed yet)");
       assert.notInclude(report, "edge.oldvendor.io");
