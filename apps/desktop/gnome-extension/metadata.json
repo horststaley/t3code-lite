@@ -1,8 +1,8 @@
 {
-  "uuid": "snap-shot@t3.codes",
-  "name": "T3 Code SnapShots",
-  "description": "Allows T3 Code to capture the focused window, identify it for optional accessibility text, and animate it into T3 Code. Disable this extension to revoke access.",
+  "uuid": "snap-shot@v3studio.horststaley.github.io",
+  "name": "V3 Studio SnapShots",
+  "description": "Allows V3 Studio, an unofficial fork of T3 Code, to capture the focused window, identify it for optional accessibility text, and animate it into V3 Studio. Disable this extension to revoke access.",
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "version": 3,
-  "url": "https://github.com/pingdotgg/t3code"
+  "url": "https://github.com/horststaley/t3code-lite"
 }

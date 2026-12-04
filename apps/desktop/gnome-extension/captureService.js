@@ -1,9 +1,6 @@
-// The installed extension is shared with T3 Code, so it accepts both apps' desktop ids.
 export const CLIENT_NAMES = [
   "io.github.horststaley.v3studio.SnapShot",
   "io.github.horststaley.v3studio.dev.SnapShot",
-  "com.t3tools.T3Code.SnapShot",
-  "com.t3tools.T3Code.Development.SnapShot",
 ];
 
 export function isWaylandSession(meta) {
@@ -45,7 +42,7 @@ export class CaptureService {
           break;
         }
       }
-      if (!allowed) throw new Error("Only T3 Code may request a snapshot.");
+      if (!allowed) throw new Error("Only V3 Studio may request a snapshot.");
       const pid = options ? await this._getProcessId(sender) : undefined;
       this._checkSession();
       const snapshot = await this._takeSnapshot(options?.animate ?? false);

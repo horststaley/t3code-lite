@@ -8,6 +8,8 @@ export const PRODUCT_NAME = "V3 Studio";
 export const APP_ID = "io.github.horststaley.v3studio";
 export const APP_SCHEME = "v3studio";
 export const HOME_DIRECTORY_NAME = ".v3studio";
+/** The command in place of upstream's `t3`: its launcher, executable, npm package and archives. */
+export const CLI_NAME = "v3studio";
 
 /**
  * Upstream's name as builds replace it: with a plain space. Where it must stay, as in the
@@ -21,12 +23,30 @@ export const UPSTREAM_DISPLAY_NAME = "T3\u00a0Code";
 /** Shown wherever the fork introduces itself, so nobody takes it for T3 Code. */
 export const UNOFFICIAL_NOTICE = `${PRODUCT_NAME} is an unofficial fork based on the ${UPSTREAM_DISPLAY_NAME} source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.`;
 
+/**
+ * Upstream's command as text names it: `t3 up`, `` `t3` ``, `t3.exe`, `npx t3@latest`, `~/.local/bin/t3`.
+ * Only between spaces, quotes, slashes and sentence ends, so never inside a word, id or path
+ * (`t3code`, `t3.json`, `t3-thread`, `refs/t3/`, `t3:`) or code a string holds (`f(t3)`).
+ */
+export const UPSTREAM_COMMAND = /(?<=^|[\s`'"/\\])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|\.(?!\w)))/g;
+
+// Encoded data, where `/t3` can occur by chance.
+export const ENCODED = /^(?:data:[^,]*,)?[\w+/=-]{64,}$/;
+
+/**
+ * Text with upstream's command renamed, unless the text is only `t3`, which names ids (git branch
+ * prefixes, credential owners), or is encoded data.
+ */
+function rebrandCommand(text: string): string {
+  return text === "t3" || ENCODED.test(text) ? text : text.replace(UPSTREAM_COMMAND, CLI_NAME);
+}
+
 export function rebrandText(text: string): string {
-  return text.replace(UPSTREAM_NAME, PRODUCT_NAME);
+  return rebrandCommand(text.replace(UPSTREAM_NAME, PRODUCT_NAME));
 }
 
 /** A JSON-like value with `rename` applied to every string. */
-export function mapStrings<T>(value: T, rename: (text: string) => string): T {
+function mapStrings<T>(value: T, rename: (text: string) => string): T {
   if (typeof value === "string") return rename(value) as T;
   if (Array.isArray(value)) return value.map((entry) => mapStrings(entry, rename)) as T;
   if (value !== null && typeof value === "object") {

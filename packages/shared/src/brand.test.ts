@@ -21,6 +21,37 @@ describe("rebrandText", () => {
     expect(rebrandText(UNOFFICIAL_NOTICE)).toBe(UNOFFICIAL_NOTICE);
   });
 
+  it("renames upstream's command where text names it", () => {
+    expect(rebrandText("Run `t3 up`, or `t3`. Another t3 at ~/.local/bin/t3 runs first.")).toBe(
+      "Run `v3studio up`, or `v3studio`. Another v3studio at ~/.local/bin/v3studio runs first.",
+    );
+    expect(rebrandText("npx t3@latest, t3.exe and t3.cmd")).toBe(
+      "npx v3studio@latest, v3studio.exe and v3studio.cmd",
+    );
+  });
+
+  it("keeps ids, paths and words that only contain t3", () => {
+    for (const text of [
+      "t3",
+      "t3.json",
+      "t3.codes",
+      "t3code",
+      "t3-thread://x",
+      "refs/t3/a",
+      "~/.t3",
+      "@t3tools/shared",
+      "{t3:1}",
+      "t3=1",
+      "fusermount3",
+      "T3CODE_HOME",
+      "f(t3)",
+      "Another t3,",
+      `data:font/woff2;base64,${"AAAA/t3+".repeat(10)}`,
+    ]) {
+      expect(rebrandText(text)).toBe(text);
+    }
+  });
+
   it("renames every string in a nested value", () => {
     expect(rebrandValue({ name: "T3 Code", list: ["T3 Code Dev", 3, null], flag: true })).toEqual({
       name: "V3 Studio",
@@ -56,6 +87,34 @@ describe("rebrandCatalog", () => {
     expect(renamed[renamedTextKey]).toBe("V3 Studio öffnen");
     expect(renamed[plainKey]).toBe("Fertig");
     expect(Object.keys(renamed)).toHaveLength(5);
+  });
+
+  it("files a message that names the command under its renamed English's hash", () => {
+    const command = "Run `t3 up` on the host.";
+    const key = hashContent(command as never, { $format: "MESSAGE_TREE" });
+    const renamed = rebrandCatalog({ [key]: "Führe `t3 up` aus." }, { [key]: command });
+    const renamedKey = hashContent("Run `v3studio up` on the host." as never, {
+      $format: "MESSAGE_TREE",
+    });
+    expect(renamed[key]).toBe("Führe `v3studio up` aus.");
+    expect(renamed[renamedKey]).toBe("Führe `v3studio up` aus.");
+  });
+
+  it("renames a bare t3 that is an element's child, under its renamed hash too", () => {
+    const tree = ["Use ", { t: "code", i: 1, c: "t3" }, " from any terminal."];
+    const key = hashContent(tree as never, { $format: "JSX" });
+    const german = ["Verwende ", { t: "code", i: 1, c: "t3" }, " in jedem Terminal."];
+    const renamed = rebrandCatalog({ [key]: german }, { [key]: tree });
+    const renamedKey = hashContent(
+      ["Use ", { t: "code", i: 1, c: "v3studio" }, " from any terminal."] as never,
+      { $format: "JSX" },
+    );
+    expect(renamed[key]).toEqual([
+      "Verwende ",
+      { t: "code", i: 1, c: "v3studio" },
+      " in jedem Terminal.",
+    ]);
+    expect(renamed[renamedKey]).toEqual(renamed[key]);
   });
 
   it("renames the compound some translations write", () => {

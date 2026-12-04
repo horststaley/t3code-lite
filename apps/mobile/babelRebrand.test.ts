@@ -2,6 +2,14 @@
 import * as NodeModule from "node:module";
 import { expect, it } from "vite-plus/test";
 
+import {
+  CLI_NAME,
+  ENCODED,
+  PRODUCT_NAME,
+  UPSTREAM_COMMAND,
+  UPSTREAM_NAME,
+} from "../../packages/shared/src/brand.ts";
+
 const requireHere = NodeModule.createRequire(__filename);
 const babel: {
   transformSync: (code: string, options: Record<string, unknown>) => { code?: string } | null;
@@ -29,4 +37,19 @@ it("renames the product in strings, templates and JSX text", () => {
 
 it("keeps upstream's name where it is written with a no-break space", () => {
   expect(transform('const a = "T3\\u00a0Code";')).toContain("T3\\u00a0Code");
+});
+
+it("renames upstream's command in text but keeps ids", () => {
+  const out = transform(
+    'const a = "Run `t3 up`"; const b = "t3"; const c = <T>Run t3 pair, or <code>t3</code></T>; const d = `tab\\t3 ${a}`;',
+  );
+  expect(out).toContain('"Run `v3studio up`"');
+  expect(out).toContain('"t3"');
+  expect(out).toContain("Run v3studio pair, or <code>v3studio</code>");
+  expect(out).toContain("`tab\\t3 ${a}`");
+});
+
+it("makes the same swaps as the shared brand module", () => {
+  const { swaps } = rebrand as { swaps: Record<string, unknown> };
+  expect(swaps).toEqual({ UPSTREAM_NAME, PRODUCT_NAME, UPSTREAM_COMMAND, ENCODED, CLI_NAME });
 });
