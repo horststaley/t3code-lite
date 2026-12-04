@@ -1,121 +1,94 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+# V3
 
-<h1 align="center">T3 Code</h1>
+**An unofficial fork based on the T3 Code source code.** It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. [T3 Code](https://github.com/pingdotgg/t3code) is T3 Tools' project; this repository changes its code so that the app sends no telemetry and contacts no one's services unless you ask it to.
 
-<p align="center">The open-source control plane for coding agents.</p>
+The new name isn't in the app yet: built from this repository, it still calls itself T3 Code and still shows T3 Code's icons, and some docs call it t3-lite. It keeps T3 Code's `t3` command and its `~/.t3` data folder. A rebrand is under way.
 
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
+## What it is
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+It runs the coding agents on your machine and gives them one interface. Start a thread at your desk, then follow it from another computer or your phone.
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, the app can control it.
 
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
-
-## What you get
-
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
+- **Your subscriptions.** It drives the agents you are already signed in to, and resells nothing.
 - **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+- **Desktop, web, and phone.** One server, and every client shows the same threads.
+- **Remote ready.** Run agents on any machine, and connect over your local network or Tailscale ([remote access](./docs/user/remote-access.md)).
+- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request.
 
-## Install
+All of this comes from T3 Code. What this fork changes is below.
 
-### Desktop app
+## What this fork changes
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+- **No telemetry.** The server, desktop app, web app and mobile app send no usage events, install or device IDs, crash reports, connection traces or agent feedback reports, and no setting turns them back on ([telemetry](./docs/user/telemetry.md)).
+- **The tools the app starts are asked not to report.** For the agent and forge CLIs it runs (Claude Code, Codex, `gh`, `glab`, `az` and others), the server sets their telemetry and update-check opt-outs where the tool has a switch, unless you set them yourself. Some tools have no switch; [telemetry](./docs/user/telemetry.md#tools-t3-lite-runs) lists them and what you can do.
+- **No calls to third parties nobody asked for.** Link favicons no longer come from Google's favicon service, the check whether you starred T3 Code on GitHub is gone, and the desktop app's spellchecker no longer downloads dictionaries from Google.
+- **Nothing fetched from upstream at run time.** The app uses the model manifest and triage playbook it ships with, and files no issues on T3 Code's repository.
+- **Pairing and links stay on your own environment.** Pairing links open your environment's own pairing page, and prompt and thread links use your web app's own address, not T3 Code's hosted app.
+- **Updates and installs come from this fork.** `t3 update`, `t3 service install`, the release lookups in Settings and the install scripts use this repository's releases, not T3 Code's.
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+These changes reach the desktop and mobile apps' code too: the mobile app has no crash reports, performance metrics, connection traces or over-the-air updates, and the desktop and mobile apps load T3 Connect's sign-in only once you start a T3 Connect sign-in. **This fork has no desktop or mobile builds yet.** The desktop and phone apps on T3 Code's website and in the app stores are T3 Tools' own, which still send what this fork removed.
 
-### Command line
+## What still connects
 
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+The app still makes the connections its features need: to the agents and model providers you set up, to your Git remotes and forges (it runs `git fetch` for open projects and looks up their pull requests with the credentials you have), to npm and the agents' vendors to check for newer agent versions, to the sites that serve the favicons and images in what you read, and to anything an HTML page an agent renders loads. The desktop app checks for updates against the releases of the repository it was built from.
+
+T3 Connect, the remote tunnel, is T3 Tools' hosted service. It's there only when a build or the server is given its settings, as `.env.example` does once copied to `.env`, and then it signs in and connects through T3 Tools' servers.
+
+The [outbound connections audit](./docs/privacy/outbound-connections.md) lists every connection found, with what it sends and when. It was made by reading the code: no traffic was captured, so a connection built in a way its searches missed could remain, and it doesn't cover what the agent CLIs, SDKs and package managers the app starts send by themselves. [Telemetry](./docs/user/telemetry.md) says what was removed and what the tools the app runs still send.
+
+## Get it
+
+There are no releases yet, so build it from source. You need [Vite+](https://viteplus.dev/guide/) (`vp`), which provides the pinned Node version:
+
+```bash
+git clone https://github.com/horststaley/t3code-lite.git
+cd t3code-lite
+vp i
+vp run dev
+```
+
+Open the pairing URL it prints. `vp run dev:desktop` runs the desktop app. The [development runbook](./docs/operations/00_development.md#first-checkout) has the details. Without a `.env` file, or the T3 Connect settings in your environment, it has no T3 Connect (see above).
+
+Once this repository publishes releases, these scripts will install the `t3` command from them:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh
 ```
 
-On Windows, in PowerShell:
-
 ```powershell
 irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex
 ```
 
-The scripts download `t3` from this repository's [releases](https://github.com/horststaley/t3code-lite/releases). (`npx t3` runs upstream T3 Code's npm package, not this fork.)
-
-### Phone
-
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+`npx t3` runs T3 Code's own npm package, not this fork.
 
 ### Sign in to an agent
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
-
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
-
-## "Wait, what are you selling me?"
-
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
-
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
+You need one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. The [provider guides](./docs/README.md#providers) have the steps for each agent.
 
 ## Documentation
 
-- [Install and first run](./docs/user/install.md)
+The docs come from T3 Code. Pages about what this fork changed have been updated, but others still describe T3 Code's own builds, apps and services.
+
 - [Remote access from a phone or another machine](./docs/user/remote-access.md)
 - [Permission modes](./docs/user/permission-modes.md)
 - [Source control](./docs/user/source-control.md)
 - [Connect outside agents over MCP](./docs/user/outside-agents.md)
-- [FAQ](./docs/user/faq.md)
+- [Telemetry](./docs/user/telemetry.md) and the [outbound connections audit](./docs/privacy/outbound-connections.md)
+- [Architecture overview](./docs/internals/01_architecture.md)
 
 [All docs](./docs/README.md) has the full list.
 
 ## Contributing
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
-
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
+Issues are turned off on this repository. Please don't take problems with this fork to T3 Code's maintainers: they don't make or support it.
 
 ## License
 
-The source code in this repository is licensed under the [MIT License](./LICENSE).
+The source code is licensed under the [MIT License](./LICENSE), which keeps T3 Tools, Inc.'s copyright notice.
 
-## Trademarks and forks
+## Trademarks
 
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
+The MIT license covers **only the source code**. It grants no rights to T3 Tools, Inc.'s trademarks, branding or trade dress, including the **T3 Code**, **T3 Connect** and **T3 Tools** names, the T3 wordmark, logos and application icons.
 
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+This project is an unofficial fork and is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Until the rebrand lands, the app built from this repository still shows T3 Code's name and icons, and a build you publish should replace them. If you fork or redistribute this code, use your own branding and say plainly that your project is unofficial. See T3 Tools' [trademark and branding policy](./TRADEMARK.md).
