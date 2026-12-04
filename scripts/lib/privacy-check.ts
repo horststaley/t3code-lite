@@ -831,7 +831,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the spellchecker turned on, or set from a value, in a desktop session",
     in: /^apps\/desktop\/src\//,
     except: /\.test\.ts$/,
-    pattern: /\bsetSpellCheckerEnabled\((?!\s*false\s*\))/,
+    pattern: /\bsetSpellCheckerEnabled\s*\((?!\s*false\s*\))/,
     code: true,
   },
   {
@@ -931,7 +931,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O9",
     what: "Office previews' font CDN configured once, by the switch above",
     in: "apps/web/src/components/files/office/fonts.ts",
-    pattern: /\bconfigureFontCdn\(/g,
+    pattern: /\bconfigureFontCdn\s*\(/g,
     count: 1,
     max: 1,
   },

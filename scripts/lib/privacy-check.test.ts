@@ -504,6 +504,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the spellchecker turned on, or set from a value, in a desktop session",
+    change: [
+      add("apps/desktop/src/window/privacyProbe.ts", "session.setSpellCheckerEnabled (true);\n"),
+    ],
+  },
+  {
     what: "the spellchecker off in the preview browser off macOS",
     change: [
       drop(
@@ -574,6 +580,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "apps/web/src/components/files/office/fonts.ts",
         "configureFontCdn({ baseUrl: false });",
         "configureFontCdn({ baseUrl: false });\nconfigureFontCdn({ baseUrl: import.meta.env.VITE_FONT_CDN });",
+      ),
+    ],
+  },
+  {
+    what: "Office previews' font CDN configured once, by the switch above",
+    change: [
+      edit(
+        "apps/web/src/components/files/office/fonts.ts",
+        "configureFontCdn({ baseUrl: false });",
+        "configureFontCdn({ baseUrl: false });\nconfigureFontCdn ({ baseUrl: import.meta.env.VITE_FONT_CDN });",
       ),
     ],
   },
