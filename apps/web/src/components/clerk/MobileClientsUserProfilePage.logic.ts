@@ -1,5 +1,6 @@
 import type { RelayClientDeviceRecord } from "@t3tools/contracts/relay";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { UPSTREAM_DISPLAY_NAME } from "@t3tools/shared/brand";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -20,7 +21,8 @@ export function mobileClientPlatformLabel(device: RelayClientDeviceRecord): stri
       : device.iosMajorVersion === null
         ? "iOS"
         : `iOS ${device.iosMajorVersion}`;
-  return `${platform}${device.appVersion ? ` · T3 Code ${device.appVersion}` : ""}`;
+  // These phones run T3 Code's app (this fork has none), so the build's rename must not touch it.
+  return `${platform}${device.appVersion ? ` · ${UPSTREAM_DISPLAY_NAME} ${device.appVersion}` : ""}`;
 }
 
 /** Components pass `useMessages()` so the detail follows a language switch. */
