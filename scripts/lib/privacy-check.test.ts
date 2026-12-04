@@ -1445,6 +1445,21 @@ describe("host inventory", () => {
     );
   });
 
+  it("fails on a host the rebrand newly writes into the bundles", () => {
+    for (const path of ["scripts/lib/brand.ts", "apps/mobile/babelRebrand.js"]) {
+      const findings = checkInventory(
+        treeWith(
+          add(path, `${readRepo(path)}\nconst about = "https://about.newvendor.io/fork";\n`),
+        ),
+      );
+      assert.include(
+        findings.map((finding) => finding.message).join("\n"),
+        "about.newvendor.io is a new host",
+        path,
+      );
+    }
+  });
+
   it("fails on a host a bundled third-party notice newly names", () => {
     const findings = checkInventory(
       treeWith(
@@ -1710,6 +1725,9 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/eas.json"));
     assert.isFalse(isShippedSource("apps/marketing/vite.config.ts"));
     assert.isTrue(isShippedSource("scripts/lib/public-config.ts"));
+    assert.isTrue(isShippedSource("scripts/lib/brand.ts"));
+    assert.isTrue(isShippedSource("apps/mobile/babelRebrand.js"));
+    assert.isFalse(isShippedSource("scripts/lib/brand.test.ts"));
     assert.isTrue(isShippedSource("apps/mobile/generated-uniwind-default-theme-variables.json"));
     assert.isTrue(isShippedSource("apps/mobile/clerk-theme.json"));
     assert.isFalse(isShippedSource("apps/mobile/src/features/cloud/dpop.testing.ts"));

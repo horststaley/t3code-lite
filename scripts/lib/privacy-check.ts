@@ -45,6 +45,8 @@ const SHIPPED = [
   /^apps\/mobile\/eas\.json$/,
   // Reads the public config (relay URL, Clerk ids) the Vite configs write into the bundles.
   /^scripts\/lib\/public-config\.ts$/,
+  // The rebrand the Vite configs and the mobile Babel config apply to the shipped bundles.
+  /^(scripts\/lib\/brand\.ts|apps\/mobile\/babelRebrand\.js)$/,
   // Theme data the app imports, and the Clerk theme app.config.ts passes to Clerk.
   /^apps\/mobile\/(generated-uniwind-default-theme-variables|clerk-theme)\.json$/,
   /^\.github\/triage\//,
