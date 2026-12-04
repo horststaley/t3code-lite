@@ -2,6 +2,8 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
   <application>
+    <!-- No FCM token or Firebase Installations call at startup; signing in to T3 Connect asks for one. -->
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     <service android:name="expo.modules.notifications.service.ExpoFirebaseMessagingService" tools:node="remove" />
     <service android:name=".AgentMessagingService" android:exported="false">
       <intent-filter>

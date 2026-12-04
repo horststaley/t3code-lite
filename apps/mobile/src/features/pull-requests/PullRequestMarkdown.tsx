@@ -30,7 +30,9 @@ import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { markdownImageSources } from "../../lib/markdownImageSources";
 import { markdownReferenceDefinitions } from "../../lib/markdownDocument";
 import { FilePreviewGallery, useFilePreviewGallery } from "../../components/ui/FilePreviewGallery";
-import { pullRequestImageSource } from "./pullRequestMediaSource";
+import { pullRequestImageSource, pullRequestMediaSource } from "./pullRequestMediaSource";
+import { RemoteImagesBar, useRemoteImageMayLoad } from "../../native/remoteImageGate";
+import { galleryImageMayLoad } from "../../lib/filePreviewGallery";
 import {
   FilePreviewModal,
   type FilePreviewSource,
@@ -90,6 +92,9 @@ function MarkdownImage(props: {
   const media = usePullRequestMediaUrl(props.href);
   const context = useContext(PullRequestMediaContext);
   const withGallery = useFilePreviewGallery();
+  if (media.heldBack) {
+    return <RemoteImagesBar kind="images" hrefs={[props.href]} />;
+  }
   return (
     <ThreadMarkdownImageView
       uri={media.uri}
@@ -130,16 +135,17 @@ export function PullRequestMarkdown(props: {
     [props.markdown],
   );
   const [undoneTicks, setUndoneTicks] = useState(0);
+  const mayLoad = useRemoteImageMayLoad();
+  // Images loaded straight from their site join the gallery only once the gate lets them load.
   const gallery: FilePreviewItem[] = markdownImageSources(
     props.imageGroupMarkdown ?? props.markdown,
-  )
-    .map((href) => (changeRequestUrl ? resolveChangeRequestMediaUrl(href, changeRequestUrl) : href))
-    .filter(
-      (uri) =>
-        /^https?:\/\//i.test(uri) &&
-        videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) === null,
-    )
-    .map((uri) => pullRequestImageSource(uri, mediaContext));
+  ).flatMap((href) => {
+    const uri = changeRequestUrl ? resolveChangeRequestMediaUrl(href, changeRequestUrl) : href;
+    if (!/^https?:\/\//i.test(uri)) return [];
+    if (videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) !== null) return [];
+    const item = pullRequestImageSource(uri, mediaContext);
+    return !("uri" in item) || galleryImageMayLoad(mayLoad, href, item.uri) ? [item] : [];
+  });
   const segmentProps = {
     gallery,
     lineBreaks: props.lineBreaks,
@@ -256,6 +262,9 @@ function PullRequestMarkdownContent(props: {
         textStyle={styles.nativeTextStyle}
         onLinkPress={openLink}
         renderImage={renderImage}
+        serverFetchesImage={(href) =>
+          "resource" in pullRequestMediaSource(resolveMediaUrl(href), mediaContext)
+        }
         onImagePress={(href) =>
           setPreview(pullRequestImageSource(resolveMediaUrl(href), mediaContext))
         }

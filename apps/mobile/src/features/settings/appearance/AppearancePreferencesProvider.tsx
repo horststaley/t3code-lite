@@ -88,7 +88,14 @@ interface AppearancePreferencesContextValue {
   readonly setCodeWordBreak: (value: boolean) => void;
   readonly mathRenderingEnabled: boolean;
   readonly setMathRenderingEnabled: (value: boolean) => void;
+  readonly remoteImagesAutoLoad: boolean;
+  readonly setRemoteImagesAutoLoad: (value: boolean) => void;
+  readonly remoteImageAllowedHosts: ReadonlyArray<string>;
+  readonly allowRemoteImageHosts: (hosts: ReadonlyArray<string>) => void;
+  readonly forgetRemoteImageHosts: () => void;
 }
+
+const NO_HOSTS: ReadonlyArray<string> = [];
 
 const AppearancePreferencesContext = createContext<AppearancePreferencesContextValue | null>(null);
 
@@ -327,6 +334,17 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const setMathRenderingEnabled = (value: boolean) =>
     updatePreferences({ mathRenderingEnabled: value });
 
+  const remoteImagesAutoLoad = storedPreferences?.remoteImagesAutoLoad === true;
+  const setRemoteImagesAutoLoad = (value: boolean) =>
+    updatePreferences({ remoteImagesAutoLoad: value });
+  const remoteImageAllowedHosts = storedPreferences?.remoteImageAllowedHosts ?? NO_HOSTS;
+  const allowRemoteImageHosts = (hosts: ReadonlyArray<string>) => {
+    const added = hosts.filter((host) => !remoteImageAllowedHosts.includes(host));
+    if (added.length === 0) return;
+    updatePreferences({ remoteImageAllowedHosts: [...remoteImageAllowedHosts, ...added] });
+  };
+  const forgetRemoteImageHosts = () => updatePreferences({ remoteImageAllowedHosts: [] });
+
   const value = useMemo(
     (): AppearancePreferencesContextValue => ({
       appearance,
@@ -357,6 +375,11 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setCodeWordBreak,
       mathRenderingEnabled,
       setMathRenderingEnabled,
+      remoteImagesAutoLoad,
+      setRemoteImagesAutoLoad,
+      remoteImageAllowedHosts,
+      allowRemoteImageHosts,
+      forgetRemoteImageHosts,
     }),
     [
       appearance,
@@ -384,6 +407,11 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setCodeWordBreak,
       mathRenderingEnabled,
       setMathRenderingEnabled,
+      remoteImagesAutoLoad,
+      setRemoteImagesAutoLoad,
+      remoteImageAllowedHosts,
+      allowRemoteImageHosts,
+      forgetRemoteImageHosts,
     ],
   );
 

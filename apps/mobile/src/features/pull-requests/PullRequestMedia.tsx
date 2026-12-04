@@ -22,6 +22,7 @@ import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { VideoAttachmentTile } from "../../components/VideoAttachmentTile";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
 import { ThreadMarkdownImageView } from "../threads/ThreadMarkdownImage";
+import { RemoteImagesBar, useRemoteImageMayLoad } from "../../native/remoteImageGate";
 import {
   FilePreviewModal,
   type FilePreviewSource,
@@ -41,6 +42,7 @@ export function usePullRequestMediaUrl(url: string) {
   const asset = useAssetUrlState(context?.environmentId ?? null, resource);
   const refresh = useRefreshAssetUrl(context?.environmentId ?? null, resource);
   const { uri, proxied, unavailable } = pullRequestMediaUri(url, resource !== null, asset);
+  const mayLoad = useRemoteImageMayLoad();
   return {
     uri,
     cacheKey:
@@ -48,6 +50,8 @@ export function usePullRequestMediaUrl(url: string) {
         ? assetImageCacheKey(context.environmentId, resource)
         : undefined,
     unavailable,
+    /** The server could not fetch it, and the gate holds back loading it from its site. */
+    heldBack: !proxied && !mayLoad(url),
     // Media the server will not proxy plays and previews from its own URL, as it shows inline.
     source: proxied ? source : { uri: url },
     resolvePlaybackUri: resource && proxied ? async () => (await refresh()) ?? null : undefined,
@@ -69,9 +73,14 @@ export function PullRequestMedia(props: {
   const [video, setVideo] = useState<VideoPreviewSource | null>(null);
   const [knownKind, setKnownKind] = useState<"image" | "video" | null>(null);
   const kind = props.kind === "unknown" ? knownKind : props.kind;
-  const detected = useAtomValue(pullRequestMediaKind(kind === null ? media.uri : null));
+  const detected = useAtomValue(
+    pullRequestMediaKind(kind === null && !media.heldBack ? media.uri : null),
+  );
   const detectedKind = detected._tag === "Success" ? detected.value : null;
   if (kind === null && detectedKind !== null) setKnownKind(detectedKind);
+  if (media.heldBack) {
+    return <RemoteImagesBar kind={kind === "video" ? "video" : "images"} hrefs={[props.url]} />;
+  }
   const name =
     props.caption || mediaReferenceFileName({ kind: "url", url: props.url }) || gt`Attachment`;
   if (kind === null) {
@@ -163,6 +172,9 @@ export function PullRequestImageAttachment(props: {
   const media = usePullRequestMediaUrl(props.url);
   const gt = useGT();
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
+  if (media.heldBack) {
+    return <RemoteImagesBar kind="images" hrefs={[props.url]} />;
+  }
   return (
     <>
       <Pressable

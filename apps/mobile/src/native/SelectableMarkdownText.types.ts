@@ -1,3 +1,5 @@
+import type { MarkdownImagePlacement } from "react-native-enriched-markdown";
+
 export interface NativeMarkdownTextStyle {
   readonly selectionColor?: string;
   readonly selectionHandleColor?: string;
@@ -40,6 +42,8 @@ export interface MarkdownImageRequest {
   readonly href: string;
   readonly alt: string | null;
   readonly title: string | null;
+  /** Where the image sits; "root", "blockquote" and "admonition" images are blocks. */
+  readonly placement?: MarkdownImagePlacement;
 }
 
 /** Host apps resolve workspace-relative images. Return null to retain Enriched's native media rendering. */
@@ -84,6 +88,11 @@ export interface SelectableMarkdownTextProps {
   readonly linkCustomization?: (href: string) => MarkdownLinkCustomization | undefined;
   readonly contextClipboardFragment?: string;
   readonly renderImage?: MarkdownImageRenderer;
+  /**
+   * Image blocks `renderImage` fetches through the user's server, which no other site sees, so
+   * they skip the remote image gate. `renderImage` must hold back its own direct fallback.
+   */
+  readonly serverFetchesImage?: (href: string) => boolean;
   readonly fileEmbedLabel?: (href: string, standalone: boolean) => string | null;
   readonly resolveImageSource?: MarkdownImageSourceResolver;
   readonly onImagePress?: (href: string) => void;

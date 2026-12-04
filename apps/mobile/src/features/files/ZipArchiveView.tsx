@@ -885,7 +885,10 @@ function ZipEntryView(props: {
             needsText: isText,
             retry: () => setRevision((value) => value + 1),
             revision,
+            // Entries are local files, which no server signs.
+            refresh: async () => null,
           }}
+          documentKey={entry.path}
           name={entry.name}
           environmentId={props.environmentId}
           htmlRender={false}

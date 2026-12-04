@@ -22,6 +22,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { useHtmlRemoteContent } from "../files/useHtmlRemoteContent";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 
@@ -80,8 +81,9 @@ function parseMessage(data: string): unknown {
   }
 }
 
-function imagePreviewSource(message: unknown): FilePreviewSource | null {
-  const request = readHtmlRenderImageRequest(message);
+// Given the page's URL, the request keeps only images the page's own policy lets it load.
+function imagePreviewSource(message: unknown, pageSrc: string): FilePreviewSource | null {
+  const request = readHtmlRenderImageRequest(message, pageSrc);
   if (request === undefined) return null;
   const gallery = request.images.map((image) => ({
     kind: "image" as const,
@@ -182,7 +184,7 @@ export function HtmlRenderWebView(props: {
         }
         onMessage={(event: WebViewMessageEvent) => {
           const message = parseMessage(event.nativeEvent.data);
-          const image = imagePreviewSource(message);
+          const image = imagePreviewSource(message, props.uri);
           if (image !== null) {
             setPreview(image);
             return;
@@ -227,6 +229,12 @@ export function ThreadHtmlRender(props: {
   if (uri === null && asset._tag === "Success") setUri(asset.url);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const remote = useHtmlRemoteContent({
+    environmentId: props.environmentId,
+    document: attachmentId,
+    uri,
+    renew: refresh,
+  });
   const retried = useRef(false);
   const handleLoadError = () => {
     if (retried.current) {
@@ -243,7 +251,23 @@ export function ThreadHtmlRender(props: {
 
   return (
     <View style={{ marginBottom: ROW_BOTTOM_MARGIN }}>
-      <View style={{ height: ACTION_ROW_HEIGHT }} className="flex-row items-start justify-end">
+      <View
+        style={{ height: ACTION_ROW_HEIGHT }}
+        className="flex-row items-start justify-end gap-2"
+      >
+        {remote.available && !failed ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Load remote content. The sites that serve it will see your IP address.`}
+            accessibilityState={{ busy: remote.loading }}
+            disabled={remote.loading}
+            hitSlop={8}
+            className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
+            onPress={remote.load}
+          >
+            <SymbolView name="globe" size={12} tintColor={props.iconColor} type="monochrome" />
+          </Pressable>
+        ) : null}
         {uri !== null && !failed ? (
           <Pressable
             accessibilityRole="button"
@@ -274,8 +298,8 @@ export function ThreadHtmlRender(props: {
       <View style={{ height }}>
         {uri !== null && !failed ? (
           <HtmlRenderWebView
-            key={`${uri}:${attempt}`}
-            uri={uri}
+            key={`${remote.uri}:${attempt}`}
+            uri={remote.uri ?? uri}
             title={title}
             nested
             onLoadError={handleLoadError}

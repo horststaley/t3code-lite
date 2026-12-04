@@ -40,6 +40,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`terminal`,
     msg({ context: "settings search keyword" })`word break`,
     msg({ context: "settings search keyword" })`math`,
+    msg({ context: "settings search keyword" })`remote images`,
+    msg({ context: "settings search keyword" })`privacy`,
     msg({ context: "settings search keyword" })`tool calls in chat`,
     msg({ context: "settings search keyword" })`hide tool calls`,
     msg({ context: "settings search keyword" })`commands edits searches`,

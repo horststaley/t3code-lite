@@ -10,6 +10,8 @@ interface FilePreviewMetadata {
   readonly sourceIdentifier?: string;
   readonly srcFragment?: string;
   readonly actionsSource?: MediaActionsSource;
+  /** The URL as written, when the resource fetches another; the remote image gate checks it. */
+  readonly directUrl?: string;
 }
 
 export type FilePreviewItem = FilePreviewMetadata &

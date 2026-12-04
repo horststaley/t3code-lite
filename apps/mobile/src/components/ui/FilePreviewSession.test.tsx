@@ -27,6 +27,8 @@ const harness = vi.hoisted(() => ({
   previews: [] as unknown[],
   mounts: 0,
   presentationFinished: false,
+  remoteImagesMayLoad: true,
+  loadedRemoteImages: new Set<string>(),
 }));
 
 vi.mock("../../state/assets", () => ({
@@ -43,6 +45,12 @@ vi.mock("../../lib/attachmentDownload", () => ({
 }));
 vi.mock("../../lib/previewPresentation", () => ({ usePreviewPresentation: () => {} }));
 vi.mock("./Dialog", () => ({ alert: harness.alert }));
+vi.mock("../../native/remoteImageGate", () => ({
+  useRemoteImageMayLoad: () => (href: string) =>
+    harness.remoteImagesMayLoad ||
+    harness.loadedRemoteImages.has(href) ||
+    !href.startsWith("https://"),
+}));
 vi.mock("./Button", () => ({ Button: () => null }));
 vi.mock("./SheetHeader", () => ({ SheetHeader: () => null }));
 vi.mock("./AppText", () => ({ AppText: () => null }));
@@ -341,6 +349,61 @@ it("loads host media directly when the server cannot fetch that host", async () 
 
   expect(preview.onRequestClose).not.toHaveBeenCalled();
   expect(harness.previews.at(-1)).toMatchObject({ kind: "image", images: [{ uri: url }] });
+});
+
+it("holds back host media the server cannot fetch while remote images wait", async () => {
+  harness.remoteImagesMayLoad = false;
+  using _restore = { [Symbol.dispose]: () => (harness.remoteImagesMayLoad = true) };
+  const url = "https://source.tanstack.com/acme/app/assets/shot.png";
+  harness.refreshAssetUrl.mockRejectedValue(new AssetSourceControlMediaUrlValidationError({}));
+  const selected = image(url);
+  await using preview = await openGallery(selected, [selected], false);
+
+  expect(preview.onRequestClose).toHaveBeenCalledOnce();
+  expect(harness.alert).toHaveBeenCalledWith(
+    "Could not open preview",
+    expect.stringContaining("Load remote images automatically"),
+  );
+  expect(harness.previews).not.toContainEqual(
+    expect.objectContaining({ images: [expect.objectContaining({ uri: url })] }),
+  );
+});
+
+it("opens host media the server cannot fetch once the user loaded it as written", async () => {
+  harness.remoteImagesMayLoad = false;
+  const written = "https://github.com/acme/app/blob/main/shot.png";
+  harness.loadedRemoteImages.add(written);
+  using _restore = {
+    [Symbol.dispose]: () => {
+      harness.remoteImagesMayLoad = true;
+      harness.loadedRemoteImages.clear();
+    },
+  };
+  const url = "https://raw.githubusercontent.com/acme/app/main/shot.png";
+  harness.refreshAssetUrl.mockRejectedValue(new AssetSourceControlMediaUrlValidationError({}));
+  const selected: FilePreviewItem = { ...image(url), directUrl: written };
+  await using preview = await openGallery(selected, [selected], false);
+
+  expect(preview.onRequestClose).not.toHaveBeenCalled();
+  expect(harness.previews).toContainEqual(
+    expect.objectContaining({ images: [expect.objectContaining({ uri: url })] }),
+  );
+});
+
+it("keeps the whole gallery it is given while remote images wait", async () => {
+  // The builders leave held-back images out; an absolute URL to the user's own server stays.
+  harness.remoteImagesMayLoad = false;
+  using _restore = { [Symbol.dispose]: () => (harness.remoteImagesMayLoad = true) };
+  harness.refreshAssetUrl.mockReset().mockResolvedValue("https://signed.test/a.png");
+  const opened: FilePreviewItem = { kind: "image", uri: "https://example.com/opened.png" };
+  const server: FilePreviewItem = { kind: "image", uri: "https://192.168.1.20:3773/page/a.png" };
+  const local: FilePreviewItem = { kind: "image", uri: "file:///cache/local.png" };
+  await using _preview = await openGallery(opened, [server, opened, local], false);
+
+  const shown = JSON.stringify(harness.previews.at(-1));
+  expect(shown).toContain("opened.png");
+  expect(shown).toContain("local.png");
+  expect(shown).toContain("192.168.1.20");
 });
 
 it("names the checked path when the server cannot find the file", async () => {

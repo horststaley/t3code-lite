@@ -259,6 +259,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
       <AppBar title={params.name} subtitle={subtitle} onBack={handleBack} menus={[fileMenu]} />
       <AttachmentDocumentBody
         document={document}
+        documentKey={params.attachmentId}
         name={params.name}
         environmentId={environmentId}
         htmlRender={params.htmlRender === "1"}

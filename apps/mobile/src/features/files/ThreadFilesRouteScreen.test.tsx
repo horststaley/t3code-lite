@@ -86,6 +86,9 @@ vi.mock("./useFullFileText", () => ({
   useFullFileText: () => null,
 }));
 vi.mock("./useFileTreeEntries", () => ({ useFileTreeEntries: () => ({ refresh: () => {} }) }));
+vi.mock("./useHtmlRemoteContent", () => ({
+  useHtmlRemoteContent: () => ({ uri: null, available: false, loading: false, load: () => {} }),
+}));
 vi.mock("../../components/ui/AppBar", () => ({
   AppBar: (props: (typeof harness.appBars)[number]) => {
     harness.appBars.push(props);

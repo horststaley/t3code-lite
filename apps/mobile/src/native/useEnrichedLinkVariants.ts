@@ -1,4 +1,5 @@
 import { modelChipIcon } from "../lib/contextChipIconSource";
+import { useRemoteImageMayLoad } from "./remoteImageGate";
 import { useMemo } from "react";
 import {
   assistantCitationLabel,
@@ -68,6 +69,7 @@ export function withChipIcon(
 function presentation(
   url: string,
   props: Pick<SelectableMarkdownTextProps, "linkCustomization" | "skills" | "models" | "textStyle">,
+  mayLoad: (href: string) => boolean,
 ): MarkdownLinkCustomization | undefined {
   const custom = props.linkCustomization?.(url);
   if (custom) return custom;
@@ -89,7 +91,7 @@ function presentation(
     };
   const model = enrichedModelReference(url, props.models);
   if (model) {
-    const icon = modelChipIcon(model);
+    const icon = modelChipIcon(model, mayLoad);
     return {
       label: model.label,
       icon: icon.source,
@@ -124,6 +126,7 @@ export function useEnrichedLinkVariants(
   const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
   const { fontFamilies } = useAppearancePreferences();
+  const mayLoad = useRemoteImageMayLoad();
   const links = useMemo(() => {
     const byUrl = new Map<string, MarkdownLinkCustomization>();
     for (const url of urls) {
@@ -135,11 +138,11 @@ export function useEnrichedLinkVariants(
             color: textStyle.fileTextColor,
             icon: markdownFileIconSource(resolveMarkdownFileIcon(label)),
           }
-        : presentation(url, { linkCustomization, skills, models, textStyle });
+        : presentation(url, { linkCustomization, skills, models, textStyle }, mayLoad);
       if (value) byUrl.set(url, value);
     }
     return byUrl;
-  }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel]);
+  }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel, mayLoad]);
   const chipForegrounds = useMemo(
     () =>
       new Map(

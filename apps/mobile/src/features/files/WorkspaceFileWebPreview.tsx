@@ -14,16 +14,25 @@ import { useHardwareBack } from "../../lib/backHandler";
 import { isPdfPreviewUri } from "../../lib/pdfPreview";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useContentTopInset } from "../../components/ui/useBarInset";
+import { LoadRemoteContentButton } from "./LoadRemoteContentButton";
+import type { useHtmlRemoteContent } from "./useHtmlRemoteContent";
 
-export function WorkspaceFileWebPreview(props: { readonly uri: string | null }) {
+/** `remote`, for an HTML page its server serves, offers to let the page load remote content. */
+export function WorkspaceFileWebPreview(props: {
+  readonly uri: string | null;
+  readonly remote?: ReturnType<typeof useHtmlRemoteContent>;
+}) {
   const gt = useGT();
   if (props.uri === null) {
     return <FilePreviewLoading message={gt`Preparing preview...`} background="card" />;
   }
-  return <DocumentWebPreview key={props.uri} uri={props.uri} />;
+  return <DocumentWebPreview key={props.uri} uri={props.uri} remote={props.remote} />;
 }
 
-function DocumentWebPreview(props: { readonly uri: string }) {
+function DocumentWebPreview(props: {
+  readonly uri: string;
+  readonly remote: ReturnType<typeof useHtmlRemoteContent> | undefined;
+}) {
   const headerInset = useContentTopInset();
   const gt = useGT();
   const [loadProgress, setLoadProgress] = useState(0);
@@ -108,6 +117,7 @@ function DocumentWebPreview(props: { readonly uri: string }) {
             </View>
           ) : null}
         </View>
+        {props.remote ? <LoadRemoteContentButton remote={props.remote} /> : null}
       </View>
     </View>
   );

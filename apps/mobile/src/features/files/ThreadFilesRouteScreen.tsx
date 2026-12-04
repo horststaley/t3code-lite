@@ -73,6 +73,7 @@ import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
+import { useHtmlRemoteContent } from "./useHtmlRemoteContent";
 import {
   basename,
   fileHeaderSubtitle,
@@ -263,6 +264,7 @@ function FileContent(props: {
   readonly videoSource: MediaVideoPreviewSource | null;
   readonly mediaSource?: MediaActionsSource;
   readonly resolveVideoUri: () => Promise<string | null>;
+  readonly htmlRemote: ReturnType<typeof useHtmlRemoteContent>;
   readonly fileContents: string | null;
   readonly fileError: string | null;
   readonly relativePath: string;
@@ -338,7 +340,11 @@ function FileContent(props: {
   }
 
   if (props.activeMode === "preview" && isBrowserFile) {
-    return <WorkspaceFileWebPreview uri={props.previewUri} />;
+    return filePreviewKind({ name: props.relativePath }) === "html" ? (
+      <WorkspaceFileWebPreview uri={props.htmlRemote.uri} remote={props.htmlRemote} />
+    ) : (
+      <WorkspaceFileWebPreview uri={props.previewUri} />
+    );
   }
 
   if (props.fileError && props.fileContents === null) {
@@ -855,6 +861,16 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const handleRetryPreview = () => {
     void assetPreview.refresh().finally(() => setPreviewRevision((current) => current + 1));
   };
+  // Held above the preview, which Refresh remounts, so a reload keeps the user's ask.
+  const htmlRemote = useHtmlRemoteContent({
+    environmentId,
+    document: JSON.stringify([environmentId, cwd, relativePath]),
+    uri:
+      relativePath !== null && filePreviewKind({ name: relativePath }) === "html"
+        ? previewUri
+        : null,
+    renew: assetPreview.refresh,
+  });
   // iOS only: Android lays out a whole-file selectable TextView on the UI thread, which stalls.
   const canSelectText =
     Platform.OS === "ios" &&
@@ -1166,6 +1182,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           videoSource={videoSource}
           mediaSource={mediaSource}
           resolveVideoUri={assetPreview.refresh}
+          htmlRemote={htmlRemote}
           fileContents={fileContents}
           fileError={decodedTextPending ? null : fileQuery.error}
           initialLine={targetLine}

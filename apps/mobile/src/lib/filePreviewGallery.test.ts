@@ -5,7 +5,12 @@ import type { DraftComposerAttachment } from "./composerImages";
 import { composerImageGallery } from "./composerImageGallery";
 import { contextImageGallery } from "./contextImageGallery";
 import { messageImageGallery } from "../features/threads/messageImageGallery";
-import { filePreviewGallery, filePreviewKey, filePreviewName } from "./filePreviewGallery";
+import {
+  filePreviewGallery,
+  filePreviewKey,
+  filePreviewName,
+  galleryImageMayLoad,
+} from "./filePreviewGallery";
 
 vi.mock("./uuid", () => ({}));
 
@@ -39,6 +44,7 @@ describe("image preview groups", () => {
             ],
           },
           context,
+          () => true,
         )[0]!;
       const local = composerImageGallery(attachments, environmentId);
       const uploading = composerImageGallery(
@@ -84,6 +90,7 @@ describe("image preview groups", () => {
           })),
         },
         { environmentId, threadId: ThreadId.make("thread"), workspaceRoot: null },
+        () => true,
       ),
       composerImageGallery(
         ids.map((id) => ({
@@ -169,5 +176,47 @@ describe("filePreviewName", () => {
   it("still replaces the dots of a caption", () => {
     const caption = { kind: "image", name: "Figure 1. Overview", uri: "https://x.test/a" } as const;
     expect(filePreviewName(caption)).toBe("Figure 1_ Overview");
+  });
+
+  it("leaves Markdown images the remote image gate holds back out of a message's gallery", () => {
+    const gallery = messageImageGallery(
+      {
+        text: "![a](https://tracker.test/a.png) ![b](https://example.com/b.png) ![c](data:image/png;base64,AA)",
+      },
+      {
+        environmentId: EnvironmentId.make("test"),
+        threadId: ThreadId.make("thread"),
+        workspaceRoot: null,
+      },
+      (href) => !href.startsWith("https://tracker.test/"),
+    );
+    const shown = JSON.stringify(gallery);
+    expect(shown).not.toContain("tracker.test");
+    expect(shown).toContain("example.com/b.png");
+    expect(shown).toContain("data:image/png");
+  });
+
+  it("trusts the href as written only when it is itself remote", () => {
+    // The gate counts relative paths as local; only the image the user loaded is remote here.
+    const mayLoad = (href: string) => !/^https?:/.test(href) || href === "//cdn.example/a.png";
+    expect(
+      galleryImageMayLoad(mayLoad, "/images/shot.png", "https://github.com/images/shot.png"),
+    ).toBe(false);
+    expect(galleryImageMayLoad(mayLoad, "//cdn.example/a.png", "https://cdn.example/a.png")).toBe(
+      true,
+    );
+  });
+
+  it("keeps a protocol-relative image the user loaded by its href as written", () => {
+    const gallery = messageImageGallery(
+      { text: "![a](//cdn.example/a.png)" },
+      {
+        environmentId: EnvironmentId.make("test"),
+        threadId: ThreadId.make("thread"),
+        workspaceRoot: null,
+      },
+      (href) => href === "//cdn.example/a.png",
+    );
+    expect(JSON.stringify(gallery)).toContain("cdn.example/a.png");
   });
 });

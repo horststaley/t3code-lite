@@ -60,14 +60,14 @@ With no setting changed and no account signed in:
   ([O5](#o5-google-favicon-service); #5 removed it), and the clients load favicons and Markdown
   images straight from the sites that serve them
   ([O2](#o2-favicons-and-remote-images)). #10 holds them back in the web and desktop
-  clients until the user loads them.
+  clients, and #12 in the mobile app, until the user loads them.
 - **HTML pages an agent renders** load the remote scripts, styles, fonts and images they name, from
   the server and from each client that shows them ([O7](#o7-agent-rendered-html-pages)); the first
   `html_preview` or server preview downloads Chrome for Testing from `storage.googleapis.com` with no
   prompt ([C9](#c9-preview-browser)); and MCP apps load from the origins their MCP server declares
   ([O8](#o8-mcp-app-frames)). #10 blocks a page's remote content in the server's render and in
-  the web and desktop clients until the user allows it, and downloads Chrome for Testing only when
-  the user asks.
+  every client until the user allows it (the mobile app's button came with #12), and
+  downloads Chrome for Testing only when the user asks.
 - **In builds that carry T3 Connect's relay URL and Clerk key** (upstream's release builds, and
   source builds made with `.env.example` copied to `.env`): the desktop app, the mobile app and
   the hosted web app load Clerk from `clerk.t3.codes` at startup, before anyone signs in
@@ -81,7 +81,11 @@ With no setting changed and no account signed in:
   ([T5](#t5-mobile-connection-traces)). #2 removed both.
 - **In Android builds with a Google services file**, Firebase's auto-init may register an FCM token
   with Google at app start, before any sign-in or link (Firebase SDK behaviour, not observed here;
-  [C3](#c3-agent-activity-publishing-and-push-notifications)).
+  [C3](#c3-agent-activity-publishing-and-push-notifications)). #12 turns auto-init off, so
+  the app asks for a token only once it registers for notifications after a T3 Connect sign-in.
+- **Android's WebView checks the pages it opens with Google Safe Browsing**, sending short hash
+  prefixes of a URL when one matches the device's local list
+  ([O11](#o11-android-webview-safe-browsing)). Kept: it warns of phishing and malware pages.
 - **On Windows and Linux, the desktop app's spellchecker** fetches dictionaries from Google
   ([O4](#o4-spellchecker-dictionaries-on-windows-and-linux)). #5 turned that spellchecker off.
 
@@ -176,7 +180,7 @@ linking from the web or desktop app), project and thread titles and agent status
 in rendered Markdown (chat, file previews, PR and issue bodies) ([O5](#o5-google-favicon-service);
 removed by #5); the clients load favicons and Markdown images straight from third-party sites
 ([O2](#o2-favicons-and-remote-images); held back until the user loads them in the web and desktop
-clients since #10); whenever the server holds GitHub credentials (a sign-in,
+clients since #10, and in the mobile app since #12); whenever the server holds GitHub credentials (a sign-in,
 `GH_TOKEN`, `GITHUB_TOKEN` or the `gh` login), the app asks GitHub whether the user starred
 upstream's repository ([O6](#o6-github-star-check); removed by #5), and the server looks up each
 open project's and each thread's pull request in the background and probes each forge's sign-in when
@@ -760,9 +764,13 @@ its destination; entries don't repeat that.
   the mobile app; from the web or desktop app the user turns it on), and from then on the server
   posts each active thread's state to the relay whether or not a
   phone has registered. Notification permission on a phone governs only whether the relay
-  delivers on to Apple or Google. In builds with a Google services file, Firebase's
-  auto-init may register an FCM token with Google at app start (Firebase SDK behaviour, not
-  observed here).
+  delivers on to Apple or Google. Since #12, Firebase's auto-init is off
+  (`firebase_messaging_auto_init_enabled`,
+  `apps/mobile/modules/t3-agent-notifications/android/src/main/AndroidManifest.xml`), so the
+  app asks Firebase for a token only when it registers with the relay after a T3 Connect sign-in
+  (`remoteRegistration.ts:324`, reached from `setAgentAwarenessRelayTokenProvider`). Before, in
+  builds with a Google services file, auto-init could register an FCM token with Google at app
+  start (Firebase SDK behaviour, not observed here).
 - **Data sent:** device ID, label, platform and OS version, app version, push tokens and
   preferences; for each active thread, project and thread titles, phase, headline and detail,
   model name and a deep link.
@@ -772,7 +780,8 @@ its destination; entries don't repeat that.
 - **Risk:** low: titles and status go to the relay once linked with publishing on, and on through
   Apple or Google for registered phones; it stays behind a Connect sign-in.
 - **Recommendation:** keep. #10 starts the onboarding toggle off in the web and desktop apps;
-  the Settings toggle and the mobile app's linking are unchanged.
+  the Settings toggle and the mobile app's linking are unchanged. #12 turns Firebase's
+  auto-init off on Android.
 
 #### C4. Model providers
 
@@ -1494,7 +1503,9 @@ its destination; entries don't repeat that.
   (`apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts:4986`,
   `packages/provider-core/src/server/mcpToolPresentation.ts:52`) and Codex app logos and page
   favicons (`apps/server/src/provider/CodexToolPresentation.ts:114`, `:159`); mobile tool icons
-  `apps/mobile/src/features/threads/thread-work-log.tsx:1700`, `:1713`; PR and issue author
+  `apps/mobile/src/features/threads/thread-work-log.tsx:1700`, `:1713`; the mobile gate
+  `apps/mobile/src/native/remoteImageGate.tsx`, applied to every Markdown view in
+  `apps/mobile/src/native/EnrichedMarkdownText.tsx`; PR and issue author
   avatars `apps/web/src/components/pullRequest/pullRequestPresentation.tsx:487`,
   `apps/mobile/src/features/pull-requests/PullRequestPresentation.tsx:59`, with URLs from the
   forge and tracker APIs (for example
@@ -1511,15 +1522,24 @@ its destination; entries don't repeat that.
   generic icon in place of tool favicons and provider logos, unless "Load remote images
   automatically" is on (`remoteImagesAutoLoad`, default off,
   `apps/web/src/components/chat/RemoteImageGate.tsx`). Workspace files, `data:` images, loopback
-  hosts and forge attachments the server fetches keep loading, and so do forge avatars. The
-  mobile app still loads them (GEN-13's mobile PR).
+  hosts and forge attachments the server fetches keep loading, and so do forge avatars. Since
+  #12 the mobile app does the same: a message's held-back images keep their placeholder,
+  with a bar naming the sites and offering "Load images" and "Always load from" the site (a tap
+  on a placeholder loads that image), Markdown `<video>` tags don't play (the app
+  already dropped well-formed ones; a malformed one the native parser would still play stays
+  text unless its site may load), and tool
+  favicons and provider logos show the generic icon, as do model chips whose provider has its
+  own icon image. Swiping through a message's or a pull
+  request's images in the viewer skips held-back ones, and a forge image the server can't fetch
+  waits there too.
 - **Data sent:** GETs from the client, with its IP address and referrer policy.
 - **User's control:** "Load remote images automatically" (default off), each image's Load and
-  "Always load from this site" (`remoteImageAllowedHosts`), in Settings → Chat → Remote images.
-  Forge avatars have no setting.
+  "Always load from this site" (`remoteImageAllowedHosts`), in Settings → Chat → Remote images;
+  on mobile, the same switch and a way to forget the sites in Settings → Appearance → Remote
+  images, kept on the phone. Forge avatars have no setting.
 - **Category:** other.
 - **Risk:** low: third-party sites learn when a client renders their content.
-- **Recommendation:** keep, with remote images held back by default (#10).
+- **Recommendation:** keep, with remote images held back by default (#10, #12).
 
 #### O3. Triage playbook and issue filing
 
@@ -1643,19 +1663,22 @@ its destination; entries don't repeat that.
 - **Destination:** any host the page references (CDNs and the like).
 - **Trigger:** an agent calls `html_preview` or `html_render`, or the user opens an HTML file;
   since #10 the server loads remote content only with "Agent HTML may load remote content"
-  on, and the web and desktop clients only for a page whose "Load remote content" button the user
-  presses (a draft HTML attachment carries the same policy in a `<meta>` tag, since no server
-  serves it). The policy can't stop everything: a page can still navigate its own frame to another
+  on, and the clients only for a page whose "Load remote content" button the user
+  presses (on web and desktop, a draft HTML attachment carries the same policy in a `<meta>`
+  tag, since no server serves it; on mobile, a draft not yet sent opens from a local `file://`
+  URI with no policy, a known limit of #12). The policy can't stop everything: a page can still navigate its own frame to another
   site (a link, a script or a meta refresh), and the client's browser may still resolve or connect
   to hosts named in `dns-prefetch` or `preconnect` hints, or reach a STUN server through WebRTC,
-  which no CSP directive covers. The server's render refuses all of these at its proxy. The mobile
-  app still loads remote content (GEN-13's mobile PR).
+  which no CSP directive covers. The server's render refuses all of these at its proxy. The
+  mobile app shows pages the server serves under the same policy; #12 adds its "Load remote content" button
+  to inline renders, full-screen renders and HTML file previews
+  (`apps/mobile/src/features/files/useHtmlRemoteContent.ts`).
 - **Data sent:** GETs from the server's IP and from each viewing client's IP.
 - **User's control:** the "Agent HTML may load remote content" setting (default off) and each
   page's "Load remote content" button.
 - **Category:** other.
 - **Risk:** low: the page's hosts learn when it is rendered and viewed.
-- **Recommendation:** keep, with remote content blocked by default (#10).
+- **Recommendation:** keep, with remote content blocked by default (#10, #12).
 
 #### O8. MCP app frames
 
@@ -1705,6 +1728,30 @@ its destination; entries don't repeat that.
 - **Risk:** none while only the primitives are imported; the privacy check keeps it so, in the
   source and in the built desktop bundle.
 - **Recommendation:** keep.
+
+#### O11. Android WebView Safe Browsing
+
+- **Component:** mobile (Android).
+- **Code:** none in the app: Android System WebView turns Safe Browsing on by default (Android 8
+  and later) for every `WebView` the app opens, among them
+  `apps/mobile/src/features/threads/HtmlRenderWebView.tsx`,
+  `apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx` and the preview browser; the app
+  sets no `android.webkit.WebView.EnableSafeBrowsing` meta-data and never calls
+  `setSafeBrowsingEnabled`. From the platform's documentation; not observed here.
+- **Destination:** Google Safe Browsing, through Google Play services.
+- **Trigger:** a page or subresource loads in a WebView; on by default.
+- **Data sent:** nothing for most loads: the device checks each URL against a local list of hash
+  prefixes that Play services keeps up to date for every app on the phone. When a URL's hash
+  matches a prefix, the device sends that short prefix (not the URL) to Google to get the full
+  hashes, with its IP address.
+- **User's control:** none in the app; Android's own Safe Browsing setting where the device has
+  one.
+- **Category:** other.
+- **Risk:** low: Google learns, at most, that the device loaded a page whose hash shares a prefix
+  with a listed one, and when.
+- **Recommendation:** keep (the owner's choice under GEN-13). It warns before phishing and malware
+  pages, which agent-made and previewed pages can link to, and the shared list means turning it
+  off in this app would hide little from Google.
 
 ### Install-time
 

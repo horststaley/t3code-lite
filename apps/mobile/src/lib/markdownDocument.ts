@@ -50,6 +50,24 @@ function decodeCodePoint(codePoint: number, entity: string): string {
   return String.fromCodePoint(codePoint);
 }
 
+/**
+ * The hrefs still in `markdown`, as written or as Markdown decodes an image destination
+ * (entities and backslash escapes), which is how the native parser hands them over.
+ */
+export function hrefsStillInMarkdown(
+  markdown: string,
+  hrefs: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  if (hrefs.every((href) => markdown.includes(href))) return hrefs;
+  const destinations = new Set<string>();
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "image" || node.type === "definition") destinations.add(node.url);
+    if ("children" in node) for (const child of node.children) visit(child);
+  };
+  visit(parser.parse(markdown));
+  return hrefs.filter((href) => markdown.includes(href) || destinations.has(href));
+}
+
 export function decodeHtmlEntities(value: string): string {
   return value.replace(
     /&(?:#(\d+)|#x([0-9a-f]+)|amp|apos|gt|lt|nbsp|quot);/gi,
@@ -191,6 +209,50 @@ export function markdownHtmlTags(content: string): RegExpExecArray[] {
   return tags.filter(
     (tag) => !codeRanges.some((range) => tag.index >= range.start && tag.index < range.end),
   );
+}
+
+const VIDEO_SRC = /\ssrc\s*=\s*["']?([^\s"'>]+)/giu;
+
+/**
+ * markdownWithHtml drops well-formed `<video>` tags, but a malformed one (an unclosed quote, say)
+ * stays text for remark while the native parser starts a video block that its player fetches.
+ * Every `<video` outside code is escaped, unless every source up to the blank line that ends the
+ * native HTML block may load (attributes can continue onto later lines, and the last src wins).
+ */
+export function markdownWithHeldBackVideoText(
+  markdown: string,
+  mayLoad: (href: string) => boolean,
+): string {
+  if (!/<video\b/iu.test(markdown)) return markdown;
+  const [, source] = splitLeadingBom(markdown);
+  // Text fragments around an autolink can lack positions; code nodes always have them.
+  const code: Array<{ start: number; end: number }> = [];
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "code" || node.type === "inlineCode") {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start !== undefined && end !== undefined) code.push({ start, end });
+      return;
+    }
+    if ("children" in node) for (const child of node.children) visit(child);
+  };
+  visit(parser.parse(markdown));
+  const edits: MarkdownEdit[] = [];
+  for (const match of source.matchAll(/<video\b/giu)) {
+    const at = match.index;
+    if (code.some((range) => at >= range.start && at < range.end)) continue;
+    const blockEnd = /\n[ \t>]*\n/u.exec(source.slice(at));
+    const block = source.slice(at, blockEnd === null ? undefined : at + blockEnd.index);
+    const sources = [...block.matchAll(VIDEO_SRC)].map((src) => src[1]!);
+    // Native reads the src as written; a reference this decoder leaves may decode elsewhere.
+    const allowed = sources.every((src) => {
+      const decoded = decodeHtmlEntities(src);
+      return !/&[a-z#][a-z0-9]*;/iu.test(decoded) && mayLoad(src) && mayLoad(decoded);
+    });
+    if (sources.length > 0 && allowed) continue;
+    edits.push({ start: at, end: at, content: "\\" });
+  }
+  return applyMarkdownEdits(markdown, edits);
 }
 
 /**
