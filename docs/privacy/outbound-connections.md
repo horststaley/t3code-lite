@@ -509,13 +509,14 @@ its destination; entries don't repeat that.
   (`downloads.claude.ai`), `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google
   Cloud Run manifest service and `storage.googleapis.com`),
   `packages/provider-fx/src/server/maintenance.ts:19` (`releases.fx.sh`),
-  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`; until #17, the Muse driver
+  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`, from the status refresh's
+  advisory for an enabled, installed Muse that mise doesn't own, `:143`; until #17, the Muse driver
   also asked it on every fresh maintenance lookup, a provider refresh at startup included, Muse
-  enabled and installed or not, as GEN-11's Connections job saw; since #17 only an enabled Muse
-  whose launcher was found asks there, since only the launcher's update needs Meta's channel (a
-  mise-owned Muse looks its latest version up through mise),
-  `packages/provider-muse/src/server/driver.ts:156`). The other drivers' latest-version lookups
-  run only through the gated advisory, the update runner or the install-state subscriptions below.
+  enabled and installed or not, as GEN-11's Connections job saw; since #17 that fresh lookup asks
+  only for an enabled Muse whose launcher was found, since only the launcher's update needs Meta's
+  channel (a mise-owned Muse looks its latest version up through mise),
+  `packages/provider-muse/src/server/driver.ts:156`). The other drivers' latest-version lookups run
+  only through the gated advisory, the update runner or the install-state subscriptions below.
   Install-state
   subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
   `apps/server/src/ws.ts:2739`) runs `checkForUpdate`: for a T3-managed Codex install,

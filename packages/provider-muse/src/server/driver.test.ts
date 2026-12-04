@@ -290,4 +290,28 @@ it.layer(
       expect(requests).toEqual(["https://api.meta.ai/muse-code/channels/muse-stable"]);
     }),
   );
+
+  it.effect("asks nothing for a disabled Muse, its launcher installed or not", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "muse-disabled-" });
+      const binaryPath = `${directory}/muse`;
+      yield* fs.writeFileString(
+        binaryPath,
+        "#!/bin/sh\n# muse-code/launcher-2\n# MUSE_SYNC_UPDATE\n",
+      );
+      yield* fs.chmod(binaryPath, 0o755);
+      // The layer's HTTP client fails the test on any request.
+      const instance = yield* MuseDriver.create({
+        instanceId: ProviderInstanceId.make("muse-disabled"),
+        displayName: "Muse disabled",
+        enabled: false,
+        environment: [{ name: "PATH", value: directory, sensitive: false }],
+        config: { ...MuseDriver.defaultConfig(), binaryPath },
+      });
+      const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
+      expect(maintenance.update?.executable).toBe(binaryPath);
+      expect(maintenance.latestVersion).toBeUndefined();
+    }),
+  );
 });
