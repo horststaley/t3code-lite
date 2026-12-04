@@ -80,7 +80,7 @@ const NETWORK_CALL =
 const NETWORK_IMPORT =
   /\bimport\s*\{([^}]*)\}\s*from\s*["'](?:undici|(?:node:)?(?:https?|http2|net|tls|dgram|dns(?:\/promises)?))["']|\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\(\s*["'](?:undici|(?:node:)?(?:https?|http2|net|tls|dgram|dns(?:\/promises)?))["']/g;
 const NETWORK_CALL_NAME =
-  /^\s*(request|get|stream|pipeline|connect|upgrade|createConnection|createSocket|lookup|resolve\w*)(?:\s*(?:as|:)\s*(\w+))?\s*$/;
+  /^\s*(request|get|fetch|stream|pipeline|connect|upgrade|createConnection|createSocket|lookup|resolve\w*)(?:\s*(?:as|:)\s*(\w+))?\s*$/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =

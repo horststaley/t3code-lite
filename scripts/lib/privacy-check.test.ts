@@ -8,6 +8,8 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   AUDIT_PATH,
   GUARDS,
+  HOSTED_APP_URL_USES,
+  PREVIEW_WEB_PREFERENCES_USES,
   auditIds,
   INVENTORY_PATH,
   checkGuards,
@@ -742,6 +744,24 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
   },
   {
     what: "a new Electron session, whose spellchecker is on by default",
+    change: [
+      add(
+        "apps/desktop/src/privacyProbe.ts",
+        "new BrowserWindow({\n  webPreferences: {\n    partition:\n      `persist:oauth-${accountId}`,\n  },\n});\n",
+      ),
+    ],
+  },
+  {
+    what: "a new Electron session through a partition option where the preview browser's session is made or handed on",
+    change: [
+      add(
+        "apps/desktop/src/preview/BrowserSession.ts",
+        "new BrowserWindow({\n  webPreferences: {\n    partition:\n      `persist:oauth-${accountId}`,\n  },\n});\n",
+      ),
+    ],
+  },
+  {
+    what: "a new Electron session, whose spellchecker is on by default",
     change: [add("apps/desktop/src/privacyProbe.ts", "const extra = session.fromPath(dir);\n")],
   },
   {
@@ -945,16 +965,37 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  ...[
+    "const url = new URL(threadPath(ref), DEFAULT_HOSTED_APP_URL);\n",
+    "const share = `${DEFAULT_HOSTED_APP_URL}/threads/${a}/${b}`;\n",
+  ].map((text) => ({
+    what: "a link built on upstream's hosted app",
+    change: [add("packages/shared/src/promptLinks.ts", text)],
+  })),
   {
-    what: "upstream's hosted app named in hostedPairing.ts only as configuredHostedAppUrl's fallback",
+    what: "upstream's hosted app named outside the files that recognize its links or configure it",
     change: [
-      edit(
-        "apps/web/src/hostedPairing.ts",
-        "? location.origin : null;",
-        "? location.origin : DEFAULT_HOSTED_APP_URL;",
+      add(
+        "apps/web/src/privacyProbe.ts",
+        "const share = buildShareUrl(ref, DEFAULT_HOSTED_APP_URL);\n",
       ),
     ],
   },
+  ...Object.keys(HOSTED_APP_URL_USES).map((path) => ({
+    what: `upstream's hosted app named in ${path} only where it already was`,
+    change: [
+      add(path, `${readRepo(path)}\nhostedThreadLink(\n  ref,\n  DEFAULT_HOSTED_APP_URL,\n);\n`),
+    ],
+  })),
+  ...Object.keys(PREVIEW_WEB_PREFERENCES_USES).map((path) => ({
+    what: `webPreferences named in ${path} only where it already was`,
+    change: [
+      add(
+        path,
+        `${readRepo(path)}\nnew BrowserWindow({\n  webPreferences: {\n    partition,\n  },\n});\n`,
+      ),
+    ],
+  })),
   {
     what: "a link built on upstream's hosted app",
     change: [
@@ -967,16 +1008,6 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       add(
         "apps/web/src/privacyProbe.ts",
         "copy(buildNewThreadLink({ prompt, origin: DEFAULT_HOSTED_APP_URL }));\n",
-      ),
-    ],
-  },
-  {
-    what: "upstream's hosted app named in threadLinks.ts only to recognize its links and for ids an in-app link can't hold",
-    change: [
-      edit(
-        "packages/shared/src/threadLinks.ts",
-        "const HOSTED_PREFIX = ",
-        "export const SHARE_ORIGIN = DEFAULT_HOSTED_APP_URL;\nconst HOSTED_PREFIX = ",
       ),
     ],
   },
@@ -1704,6 +1735,10 @@ describe("syncReport", () => {
           'import { request as undiciRequest } from "undici";',
           "httpGet(endpoint);",
           'import { get as httpGet } from "node:https";',
+          "await undiciFetch(endpoint);",
+          'const { fetch: requiredFetch } = require("undici");',
+          "requiredFetch(url);",
+          'import { fetch as undiciFetch } from "undici";',
           "",
         ].join("\n"),
       );
@@ -1786,6 +1821,8 @@ describe("syncReport", () => {
       assert.include(report, "`apps/server/src/a.ts:24` const response = await Undici.request(");
       assert.include(report, "`apps/server/src/a.ts:25` const reply = await undiciRequest(");
       assert.include(report, "`apps/server/src/a.ts:28` httpGet(endpoint);");
+      assert.include(report, "`apps/server/src/a.ts:30` await undiciFetch(endpoint);");
+      assert.include(report, "`apps/server/src/a.ts:32` requiredFetch(url);");
       assert.include(report, "**T3CODE_MOVED_FROM_SCRIPT** `apps/server/src/a.ts:26`");
       assert.include(report, "**mirror.vendor.io** (not listed yet)");
       assert.notInclude(report, "kept.vendor.io");

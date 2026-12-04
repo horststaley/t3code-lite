@@ -43,7 +43,10 @@ bundles for removed hosts that only a dependency would bring in. That scan runs 
 
 3. **For each failure,** take out again what came back, as the fork's earlier change did. If upstream moved or
    renamed what a check looks for and the removed behavior is still gone, update the check and its case in
-   `scripts/lib/privacy-check.test.ts` in the sync PR, and say why in its description.
+   `scripts/lib/privacy-check.test.ts` in the sync PR, and say why in its description. Some checks count: the
+   files that may name upstream's hosted app (`HOSTED_APP_URL_USES`), and `webPreferences` in the preview
+   browser's files, fail on one more mention. Raise a count only once the new mention sends nothing to upstream,
+   or makes no session with its spellchecker on, and say which in the description.
 4. **For each item in the report,** say in the sync PR's description, on its line, one of:
    - **removed:** it sent data nobody asked for; the sync takes it out, with a check (below);
    - **kept, `<audit id>`:** the user asks for it, or it's needed; the audit entry describes it (add an entry, or

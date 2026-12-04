@@ -286,6 +286,31 @@ const CLERK_MOUNTS = [
   "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
 ];
 
+const exactPaths = (paths: ReadonlyArray<string>) =>
+  new RegExp(`^(${paths.map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
+
+// The files that name upstream's hosted app, and how often: its definition, link recognition (thread, prompt,
+// pairing, desktop and mobile link handling), the MCP OAuth fallback and the cloud public config. One more
+// mention, a link built across lines included, is a new use to review.
+export const HOSTED_APP_URL_USES: Readonly<Record<string, number>> = {
+  "packages/shared/src/connectAuth.ts": 1,
+  "packages/shared/src/threadLinks.ts": 3,
+  "packages/shared/src/promptLinks.ts": 2,
+  "apps/web/src/hostedPairing.ts": 2,
+  "apps/web/src/components/desktop/DesktopWebLinkCoordinator.tsx": 2,
+  "apps/server/src/auth/mcpOAuthHttp.ts": 2,
+  "apps/server/src/cloud/publicConfig.ts": 3,
+  "apps/mobile/src/App.tsx": 2,
+};
+
+// The preview browser's files, which the session guard leaves out, and how often they name webPreferences: one
+// more set of them, whose partition the line-by-line checks can miss, may make a session with its spellchecker on.
+export const PREVIEW_WEB_PREFERENCES_USES: Readonly<Record<string, number>> = {
+  "apps/desktop/src/preview/BrowserSession.ts": 0,
+  "apps/desktop/src/ipc/methods/preview.ts": 1,
+  "apps/desktop/src/electron/ElectronWindow.ts": 11,
+};
+
 export const GUARDS: ReadonlyArray<Guard> = [
   // Telemetry, removed by #2.
   {
@@ -678,14 +703,6 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O1",
-    what: "upstream's hosted app named in hostedPairing.ts only as configuredHostedAppUrl's fallback",
-    in: "apps/web/src/hostedPairing.ts",
-    pattern: /\bDEFAULT_HOSTED_APP_URL\b/g,
-    max: 2,
-  },
-  {
-    kind: "present",
-    audit: "O1",
     what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
     in: "apps/server/src/mcp/McpInvocationContext.ts",
     pattern: /!copyableThreadLink\(ref, null\)/,
@@ -719,17 +736,26 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O1",
     what: "a link built on upstream's hosted app",
     except: "packages/shared/src/threadLinks.ts",
-    pattern: /\b\w*[Ll]ink\w*\([^)]*\bDEFAULT_HOSTED_APP_URL\b/,
+    pattern:
+      /\b\w*[Ll]ink\w*\([^)]*\bDEFAULT_HOSTED_APP_URL\b|\bnew URL\(.*,\s*DEFAULT_HOSTED_APP_URL\b|\$\{DEFAULT_HOSTED_APP_URL\}/,
     code: true,
   },
   {
+    kind: "absent",
+    audit: "O1",
+    what: "upstream's hosted app named outside the files that recognize its links or configure it",
+    except: exactPaths(Object.keys(HOSTED_APP_URL_USES)),
+    pattern: /\bDEFAULT_HOSTED_APP_URL\b/,
+    code: true,
+  },
+  ...Object.entries(HOSTED_APP_URL_USES).map(([path, max]): Guard => ({
     kind: "present",
     audit: "O1",
-    what: "upstream's hosted app named in threadLinks.ts only to recognize its links and for ids an in-app link can't hold",
-    in: "packages/shared/src/threadLinks.ts",
+    what: `upstream's hosted app named in ${path} only where it already was`,
+    in: path,
     pattern: /\bDEFAULT_HOSTED_APP_URL\b/g,
-    max: 3,
-  },
+    max,
+  })),
   {
     kind: "absent",
     audit: "O3",
@@ -778,7 +804,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O4",
     what: "a new Electron session, whose spellchecker is on by default",
     pattern:
-      /\b(fromPartition|fromPath)\(|\bpartition:\s*(?!null\b|string\b|Schema\.)\S|(?:^|[{,])\s*partition\s*(?:[,}]|$)/,
+      /\b(fromPartition|fromPath)\(|\bpartition:\s*(?!null\b|string\b|Schema\.)\S|\bpartition:\s*$|(?:^|[{,])\s*partition\s*(?:[,}]|$)/,
     in: /^apps\/desktop\/src\//,
     // The preview browser's session, which turns its spellchecker off, and the IPC method that hands its
     // partition to the renderer; a diagnostics field; and tests.
@@ -793,9 +819,18 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^apps\/desktop\/src\/(preview\/BrowserSession|ipc\/methods\/preview|electron\/ElectronWindow)\.ts$/,
     // Allowed: schema fields, the preview partition handed to the renderer, and the diagnostics copy.
     pattern:
-      /\bpartition:\s*(?!null\b|string\b|Schema\.|yield\* manager\.getBrowserPartition\(|webPreferences\?\.partition \?\? null\b)\S|\bwebPreferences:\s*\{[^}]*\bpartition\b/,
+      /\bpartition:\s*(?!null\b|string\b|Schema\.|yield\* manager\.getBrowserPartition\(|webPreferences\?\.partition \?\? null\b)\S|\bpartition:\s*$|\bwebPreferences:\s*\{[^}]*\bpartition\b/,
     code: true,
   },
+  ...Object.entries(PREVIEW_WEB_PREFERENCES_USES).map(([path, max]): Guard => ({
+    kind: "present",
+    audit: "O4",
+    what: `webPreferences named in ${path} only where it already was`,
+    in: path,
+    pattern: /\bwebPreferences\b/g,
+    count: 0,
+    max,
+  })),
   {
     kind: "present",
     audit: "O4",
