@@ -2,7 +2,7 @@ import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
 
 const FALLBACK_TRIAGE_COMMAND = "t3 triage";
 // CLI_RELEASE_REPOSITORY in @t3tools/shared/cliRelease, written out: this page loads before any package.
-const DOWNLOAD_URL = "https://github.com/horststaley/t3code-lite/releases";
+const DOWNLOAD_URL = "https://github.com/horststaley/v3studio/releases";
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";
 const REPEAT_FAILURE_MS = 5 * 60_000;
 const MAX_CAUSES = 3;

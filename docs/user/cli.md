@@ -2,7 +2,7 @@
 
 The `v3studio` command runs and manages T3 Code servers, background services, remote access, threads, workflows, and diagnostics. Run `v3studio --help` or `v3studio <command> --help` for full flags.
 
-See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh` or `irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex`).
+See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.sh | sh` or `irm https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.ps1 | iex`).
 
 ## Running and connecting
 

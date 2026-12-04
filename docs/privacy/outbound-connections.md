@@ -1,9 +1,9 @@
 # Outbound connections audit
 
-What t3code-lite sends to third parties, when, and where to. This audit describes `main` at
+What v3studio sends to third parties, when, and where to. This audit describes `main` at
 commit `71f2b6a06f036abc794cb0bc51529a3f382a80c1`; every `path:line` below refers to that commit.
 It changes no code. Telemetry is removed under GEN-4
-([#2](https://github.com/horststaley/t3code-lite/pull/2) removed T1 to T7; each T entry ends with
+([#2](https://github.com/horststaley/v3studio/pull/2) removed T1 to T7; each T entry ends with
 what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out:
 `vp run privacy:check` (`scripts/privacy-check.ts`), with every host shipped source names (other than local-network addresses) listed in
 `docs/privacy/outbound-hosts.json`, and the review for upstream syncs in
@@ -91,7 +91,7 @@ With no setting changed and no account signed in:
 
 ### Telemetry (removed under GEN-4)
 
-[#2](https://github.com/horststaley/t3code-lite/pull/2) removed all seven; the end of each entry
+[#2](https://github.com/horststaley/v3studio/pull/2) removed all seven; the end of each entry
 says what it removed.
 
 - [T1](#t1-server-product-analytics) server product analytics, with the events in its table.
@@ -619,7 +619,7 @@ its destination; entries don't repeat that.
   fork's.
 - **Recommendation:** remove under GEN-1, or point them at the fork's own releases. Done by #7,
   pointed at the fork: the one release-repository constant (`CLI_RELEASE_REPOSITORY`,
-  `packages/shared/src/cliRelease.ts`) is `horststaley/t3code-lite`, so `t3 update`, the pinned
+  `packages/shared/src/cliRelease.ts`) is `horststaley/v3studio`, so `t3 update`, the pinned
   runtime, server self-update and `t3 service install` resolve the fork's GitHub releases. The
   update track dialog's lookup (`apps/server/src/cloud/npmRelease.ts`, its RPC name kept for older
   clients) reads the fork's release list instead of npm; a GitHub release carries no database
@@ -1610,7 +1610,7 @@ its destination; entries don't repeat that.
   follows on the user's machine, and fork bugs go to upstream's tracker.
 - **Recommendation:** remove under GEN-1, or point it at the fork's playbook and tracker. Done by
   #7: the playbook (`.github/triage/PLAYBOOK.md`, bundled byte for byte) no longer fetches a
-  newer copy, clones and searches the fork (`horststaley/t3code-lite`), and files nothing: the agent
+  newer copy, clones and searches the fork (`horststaley/v3studio`), and files nothing: the agent
   writes the report in the session and the user files it on the fork's form. In-app triage clones
   the fork's source (`apps/server/src/triage/TriageService.ts`).
 
@@ -1849,7 +1849,7 @@ its destination; entries don't repeat that.
 
 ## Method
 
-- **Scope:** the list covers connections made by t3code-lite's own code and the dependencies it
+- **Scope:** the list covers connections made by v3studio's own code and the dependencies it
   ships, and is not exhaustive (see Limits). For third-party CLIs the server starts (provider CLIs,
   forge CLIs, package managers), it records which ones and when; their own traffic is outside its
   scope, except the forge CLIs' telemetry, which was checked

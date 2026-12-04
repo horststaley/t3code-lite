@@ -377,7 +377,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
   {
     what: "the fork as the CLI's release repository",
     change: [
-      edit("packages/shared/src/cliRelease.ts", `"horststaley/t3code-lite"`, `"pingdotgg/t3code"`),
+      edit("packages/shared/src/cliRelease.ts", `"horststaley/v3studio"`, `"pingdotgg/t3code"`),
     ],
   },
   {
@@ -390,18 +390,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
   },
   {
     what: "the fork's releases in the shell install script",
-    change: [
-      edit("scripts/install.sh", `repo="horststaley/t3code-lite"`, `repo="pingdotgg/t3code"`),
-    ],
+    change: [edit("scripts/install.sh", `repo="horststaley/v3studio"`, `repo="pingdotgg/t3code"`)],
   },
   {
     what: "the fork's releases in the PowerShell install script",
     change: [
-      edit(
-        "scripts/install.ps1",
-        `$repo = "horststaley/t3code-lite"`,
-        `$repo = "pingdotgg/t3code"`,
-      ),
+      edit("scripts/install.ps1", `$repo = "horststaley/v3studio"`, `$repo = "pingdotgg/t3code"`),
     ],
   },
   {
@@ -409,7 +403,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     change: [
       edit(
         "scripts/npm-launcher/t3.mjs",
-        `"https://github.com/horststaley/t3code-lite/releases/download"`,
+        `"https://github.com/horststaley/v3studio/releases/download"`,
         `"https://github.com/pingdotgg/t3code/releases/download"`,
       ),
     ],
@@ -419,7 +413,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     change: [
       edit(
         "scripts/npm-launcher/t3.mjs",
-        `"https://github.com/horststaley/t3code-lite/releases/download"`,
+        `"https://github.com/horststaley/v3studio/releases/download"`,
         `"https://github.com/pingdotgg/t3code/releases/download"`,
       ),
     ],

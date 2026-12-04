@@ -12,15 +12,15 @@ Install the `v3studio` command to `~/.local/bin`:
 
 ```bash
 # macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.ps1 | iex
 ```
 
-The scripts download `v3studio` from [this repository's releases](https://github.com/horststaley/t3code-lite/releases). This fork hasn't published any releases yet, so until it does, build from source with the [development runbook](../operations/00_development.md#first-checkout). Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. This fork hasn't published its `v3studio` npm package either; `npx t3` runs upstream T3 Code's, not this fork.
+The scripts download `v3studio` from [this repository's releases](https://github.com/horststaley/v3studio/releases). This fork hasn't published any releases yet, so until it does, build from source with the [development runbook](../operations/00_development.md#first-checkout). Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. This fork hasn't published its `v3studio` npm package either; `npx t3` runs upstream T3 Code's, not this fork.
 
 | Task                          | Command                                                                       |
 | ----------------------------- | ----------------------------------------------------------------------------- |
@@ -39,8 +39,8 @@ If `v3studio` reports a server is already running, connect with `v3studio pair` 
 There is no standalone `v3studio` binary for Intel Macs. Build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
 
 ```bash
-git clone https://github.com/horststaley/t3code-lite
-cd t3code-lite && vp i && vp run build:desktop
+git clone https://github.com/horststaley/v3studio
+cd v3studio && vp i && vp run build:desktop
 node apps/server/dist/bin.mjs
 ```
 
