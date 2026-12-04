@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -34,7 +35,8 @@ import { PdfPreview } from "../../components/PdfPreview";
 import { m } from "../../i18n/messages";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
-import { usePreviewStreamAccess } from "../../state/preview";
+import { previewEnvironment, usePreviewStreamAccess } from "../../state/preview";
+import { megabytes, useInstallHeadlessBrowser } from "./useInstallHeadlessBrowser";
 import { previewPromptText } from "./previewPromptText";
 
 import {
@@ -118,6 +120,45 @@ function offerDownload(download: PreviewStreamDownload) {
   ]);
 }
 
+/** Downloads the server's headless browser, which the server fetches only when someone asks. */
+function HeadlessBrowserDownloadButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly onInstalled: () => void;
+}) {
+  const gt = useGT();
+  const canInstall = useAtomValue(
+    previewEnvironment.installBrowser.permissionAtom(props.environmentId),
+  );
+  const { install, download } = useInstallHeadlessBrowser(props.environmentId);
+  if (!canInstall) {
+    return (
+      <AppText className="text-center text-sm text-foreground-muted">
+        {gt`Ask this server's owner to download it from Settings → Browser, then try again.`}
+      </AppText>
+    );
+  }
+  return (
+    <Button
+      label={
+        download === null
+          ? gt`Download`
+          : download.totalBytes > 0
+            ? gt`Downloading ${{ downloaded: megabytes(download.downloadedBytes) }} of ${{ total: megabytes(download.totalBytes) }} MB`
+            : gt`Downloading`
+      }
+      disabled={download !== null}
+      onPress={() => {
+        void install().then(props.onInstalled, (cause: unknown) =>
+          Dialog.alert(
+            m(msg("Could not download the browser")),
+            cause instanceof Error ? (errorDisplayMessage(cause, m) ?? cause.message) : undefined,
+          ),
+        );
+      }}
+    />
+  );
+}
+
 const MAX_REFUSALS = 3;
 
 export function PreviewStreamWebView(
@@ -172,7 +213,8 @@ export function PreviewStreamWebView(
 function AuthorizedPreviewStream({
   ref,
   ...props
-}: Omit<PreviewStreamConfiguration, "labels"> & NativeStreamBridge) {
+}: Omit<PreviewStreamConfiguration, "labels"> &
+  NativeStreamBridge & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const [attempt, setAttempt] = useState(0);
   const [previousAccess, setPreviousAccess] = useState(props.access);
@@ -229,6 +271,7 @@ function AuthorizedPreviewStream({
 
 function PreviewStreamDocumentView({
   ref,
+  environmentId,
   configuration,
   background,
   compact,
@@ -244,6 +287,7 @@ function PreviewStreamDocumentView({
   onStreaming,
   onRecoverProcess,
 }: Omit<NativeStreamBridge, "onUnauthorized" | "onRefused"> & {
+  readonly environmentId: EnvironmentId;
   readonly configuration: string;
   readonly background: string;
   readonly onUnauthorized: () => boolean;
@@ -609,10 +653,7 @@ function PreviewStreamDocumentView({
             </AppText>
           )}
           {status === "error" && hostSetup?.need === "download" && !compact ? (
-            // The app can't start the download yet; the web and desktop apps can.
-            <AppText className="text-center text-sm text-foreground-muted">
-              {gt`Start the download from Settings → Browser in the web or desktop app, then try again.`}
-            </AppText>
+            <HeadlessBrowserDownloadButton environmentId={environmentId} onInstalled={onRetry} />
           ) : null}
           {status === "error" && hostSetup && hostSetup.command !== "" && !compact ? (
             <Pressable

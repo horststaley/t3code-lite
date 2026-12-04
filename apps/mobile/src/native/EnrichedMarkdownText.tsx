@@ -15,6 +15,7 @@ import {
   type AccessibilityLabels,
   type MarkdownCodeBlock,
   type MarkdownImageBlock,
+  type MarkdownVideoBlock,
   type MarkdownLinkOccurrence,
   type MarkdownStyle,
   type SelectionCopyEvent,
@@ -23,12 +24,16 @@ import {
 import { codeFenceRenderer } from "./codeBlockMarkdown";
 import { HighlightedCodeBlock } from "./HighlightedCodeBlock";
 import { MermaidCodeBlock } from "./MermaidCodeBlock";
-import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types";
+import type {
+  MarkdownImageSourceResolver,
+  SelectableMarkdownTextProps,
+} from "./SelectableMarkdownText.types";
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { Menu } from "../components/ui/Menu";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
+import { loadRemoteImages, RemoteImagesBar, useRemoteImageMayLoad } from "./remoteImageGate";
 import * as Dialog from "../components/ui/Dialog";
 import { attachComposerContextClipboard } from "../lib/composerContextClipboard";
 import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerContext";
@@ -178,6 +183,10 @@ function enrichedStyle(
   };
 }
 
+function heldBackVideo(href: string) {
+  return <RemoteImagesBar kind="video" hrefs={[href]} />;
+}
+
 /**
  * Diagram and math fences, as web draws them, and code enriched-markdown cannot colour.
  * Diagrams and math stay native until the library reports them complete; fallback code keeps one block throughout.
@@ -231,7 +240,7 @@ function codeBlockElement(
 }
 
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
-  const { renderImage, resolveImageSource, fileEmbedLabel } = props;
+  const { renderImage, resolveImageSource, serverFetchesImage, fileEmbedLabel } = props;
   const gt = useGT();
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
   // The library fills in {n}, {content} and {speech} itself when VoiceOver or TalkBack speaks.
@@ -397,17 +406,23 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     () => ({ ...baseMarkdownStyle, linkVariants }),
     [baseMarkdownStyle, linkVariants],
   );
+  const mayLoad = useRemoteImageMayLoad();
+  const [heldBackImages, setHeldBackImages] = useState<ReadonlyArray<string>>([]);
   const renderers = {
-    image: renderImage
-      ? (block: MarkdownImageBlock) => {
-          const element = renderImage({
-            href: block.url,
-            alt: block.altText || null,
-            title: block.title || null,
-          });
-          return isValidElement(element) ? element : undefined;
-        }
-      : undefined,
+    // A held-back image keeps the native placeholder, which asks the resolver below.
+    image: (block: MarkdownImageBlock) => {
+      if (!renderImage || !(serverFetchesImage?.(block.url) || mayLoad(block.url))) {
+        return undefined;
+      }
+      const element = renderImage({
+        href: block.url,
+        alt: block.altText || null,
+        title: block.title || null,
+      });
+      return isValidElement(element) ? element : undefined;
+    },
+    video: (block: MarkdownVideoBlock) =>
+      mayLoad(block.url) ? undefined : heldBackVideo(block.url),
     code: (block: MarkdownCodeBlock) =>
       codeBlockElement(
         block,
@@ -419,7 +434,20 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         selectionMenuConfig,
       ),
   };
-  const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
+  // Refusing keeps an image's placeholder; the next resolver asks again once it may load.
+  // A server-fetched block shows through renderImage, so the bar does not list it.
+  const resolveAllowedImageSource = useMemo<MarkdownImageSourceResolver>(
+    () => (image) => {
+      if (mayLoad(image.href)) return resolveImageSource?.(image) ?? null;
+      if (!serverFetchesImage?.(image.href)) {
+        setHeldBackImages((held) => (held.includes(image.href) ? held : [...held, image.href]));
+      }
+      return Promise.reject(new Error("Image held back until the user loads it"));
+    },
+    [mayLoad, resolveImageSource, serverFetchesImage],
+  );
+  const resolveNativeImageSource = useRetryingImageSource(resolveAllowedImageSource);
+  const pressImage = props.onImagePress ?? props.onLinkPress;
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
       Platform.OS === "android" && props.fileContextMenu
@@ -454,8 +482,11 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           renderers={renderers}
           resolveImageSource={resolveNativeImageSource}
           onImagePress={
-            props.onImagePress || props.onLinkPress
-              ? ({ url }) => (props.onImagePress ?? props.onLinkPress)?.(url)
+            pressImage || heldBackImages.length > 0
+              ? ({ url }) => {
+                  if (!mayLoad(url)) loadRemoteImages([url]);
+                  else pressImage?.(url);
+                }
               : undefined
           }
           linkRecognition={linkRecognition}
@@ -496,6 +527,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           linkPillContent={linkPillContent}
           accessibilityLabels={accessibilityLabels}
         />
+        <RemoteImagesBar kind="images" hrefs={heldBackImages.filter((href) => !mayLoad(href))} />
       </View>
     );
   };

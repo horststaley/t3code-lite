@@ -22,6 +22,7 @@ import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { VideoAttachmentTile } from "../../components/VideoAttachmentTile";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
 import { ThreadMarkdownImageView } from "../threads/ThreadMarkdownImage";
+import { RemoteImagesBar, useRemoteImageMayLoad } from "../../native/remoteImageGate";
 import {
   FilePreviewModal,
   type FilePreviewSource,
@@ -48,6 +49,8 @@ export function usePullRequestMediaUrl(url: string) {
         ? assetImageCacheKey(context.environmentId, resource)
         : undefined,
     unavailable,
+    /** False when the URL loads straight from its site, which the remote image gate holds back. */
+    proxied,
     // Media the server will not proxy plays and previews from its own URL, as it shows inline.
     source: proxied ? source : { uri: url },
     resolvePlaybackUri: resource && proxied ? async () => (await refresh()) ?? null : undefined,
@@ -69,9 +72,16 @@ export function PullRequestMedia(props: {
   const [video, setVideo] = useState<VideoPreviewSource | null>(null);
   const [knownKind, setKnownKind] = useState<"image" | "video" | null>(null);
   const kind = props.kind === "unknown" ? knownKind : props.kind;
-  const detected = useAtomValue(pullRequestMediaKind(kind === null ? media.uri : null));
+  const mayLoad = useRemoteImageMayLoad();
+  const heldBack = !media.proxied && !mayLoad(props.url);
+  const detected = useAtomValue(
+    pullRequestMediaKind(kind === null && !heldBack ? media.uri : null),
+  );
   const detectedKind = detected._tag === "Success" ? detected.value : null;
   if (kind === null && detectedKind !== null) setKnownKind(detectedKind);
+  if (heldBack) {
+    return <RemoteImagesBar kind={kind === "video" ? "video" : "images"} hrefs={[props.url]} />;
+  }
   const name =
     props.caption || mediaReferenceFileName({ kind: "url", url: props.url }) || gt`Attachment`;
   if (kind === null) {

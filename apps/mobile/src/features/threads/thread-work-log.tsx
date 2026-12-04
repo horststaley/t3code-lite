@@ -62,7 +62,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
+import { remoteImageHost, toolActivityFaviconUrl } from "@t3tools/shared/favicon";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useMarkdownCodeHighlight } from "./markdownCodeHighlightState";
 import { highlightCommand, type HighlightedLines, withTokenStarts } from "../../lib/highlights";
 import {
@@ -1693,12 +1694,16 @@ function ToolActivityIconView(props: {
   readonly fallbackColor: ColorValue;
   readonly themeAppearance: "light" | "dark";
 }) {
+  const { remoteImagesAutoLoad } = useAppearancePreferences();
+  // Another site's icon would tell it when the user reads the thread, so it waits for the setting.
+  const loads = (source: string | null | undefined): source is string =>
+    !!source && (remoteImagesAutoLoad || remoteImageHost(source) === null);
   if (!props.icon) {
     return <WorkLogIcon icon={props.fallback} color={props.fallbackColor} />;
   }
   if (props.icon._tag === "website") {
     const source = toolActivityFaviconUrl(props.icon, props.themeAppearance, 32);
-    return source ? (
+    return loads(source) ? (
       <ToolActivityImage
         key={source}
         source={source}
@@ -1715,7 +1720,7 @@ function ToolActivityIconView(props: {
       props.themeAppearance === "dark"
         ? (props.icon.logoUrlDark ?? props.icon.logoUrl)
         : props.icon.logoUrl;
-    return (
+    return loads(source) ? (
       <ToolActivityImage
         key={source}
         source={source}
@@ -1723,6 +1728,8 @@ function ToolActivityIconView(props: {
         color={props.fallbackColor}
         themeAppearance={props.themeAppearance}
       />
+    ) : (
+      <WorkLogIcon icon={props.fallback} color={props.fallbackColor} />
     );
   }
   return (

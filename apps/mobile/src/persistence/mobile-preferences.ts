@@ -163,6 +163,10 @@ export interface Preferences {
   readonly codeFontSize?: number | null;
   readonly codeWordBreak?: boolean;
   readonly mathRenderingEnabled?: boolean;
+  /** Off: remote Markdown images and tool icons wait for the user, so their sites can't see them. */
+  readonly remoteImagesAutoLoad?: boolean;
+  /** Hosts whose Markdown images load without asking, added by "Always load from this site". */
+  readonly remoteImageAllowedHosts?: ReadonlyArray<string>;
   readonly connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
   readonly collapsedProjectGroups?: readonly string[];
   readonly dismissedDatabaseStorageNotices?: readonly string[];
@@ -264,6 +268,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     codeFontSize?: number | null;
     codeWordBreak?: boolean;
     mathRenderingEnabled?: boolean;
+    remoteImagesAutoLoad?: boolean;
+    remoteImageAllowedHosts?: ReadonlyArray<string>;
     connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
     collapsedProjectGroups?: readonly string[];
     dismissedDatabaseStorageNotices?: readonly string[];
@@ -372,6 +378,13 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.codeWordBreak === "boolean") preferences.codeWordBreak = parsed.codeWordBreak;
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
+  if (typeof parsed.remoteImagesAutoLoad === "boolean")
+    preferences.remoteImagesAutoLoad = parsed.remoteImagesAutoLoad;
+  if (Array.isArray(parsed.remoteImageAllowedHosts)) {
+    preferences.remoteImageAllowedHosts = parsed.remoteImageAllowedHosts.filter(
+      (host): host is string => typeof host === "string",
+    );
+  }
   if (Array.isArray(parsed.connectOnboardingOptOutAccounts)) {
     preferences.connectOnboardingOptOutAccounts = parsed.connectOnboardingOptOutAccounts.filter(
       (account): account is string => typeof account === "string",

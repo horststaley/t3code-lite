@@ -84,6 +84,11 @@ export interface SelectableMarkdownTextProps {
   readonly linkCustomization?: (href: string) => MarkdownLinkCustomization | undefined;
   readonly contextClipboardFragment?: string;
   readonly renderImage?: MarkdownImageRenderer;
+  /**
+   * Image blocks `renderImage` fetches through the user's server, which no other site sees, so
+   * they skip the remote image gate. `renderImage` must hold back its own direct fallback.
+   */
+  readonly serverFetchesImage?: (href: string) => boolean;
   readonly fileEmbedLabel?: (href: string, standalone: boolean) => string | null;
   readonly resolveImageSource?: MarkdownImageSourceResolver;
   readonly onImagePress?: (href: string) => void;

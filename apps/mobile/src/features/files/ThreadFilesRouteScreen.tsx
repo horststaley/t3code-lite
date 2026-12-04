@@ -73,6 +73,7 @@ import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
+import { useHtmlRemoteContent } from "./useHtmlRemoteContent";
 import {
   basename,
   fileHeaderSubtitle,
@@ -253,6 +254,14 @@ function FileSourceSurface(props: ComponentProps<typeof SourceFileSurface>) {
   );
 }
 
+function WorkspaceHtmlPreview(props: {
+  readonly environmentId: EnvironmentId;
+  readonly uri: string | null;
+}) {
+  const remote = useHtmlRemoteContent(props);
+  return <WorkspaceFileWebPreview uri={remote.uri} remote={remote} />;
+}
+
 function FileContent(props: {
   readonly activeMode: FileViewMode;
   readonly cwd: string;
@@ -338,7 +347,11 @@ function FileContent(props: {
   }
 
   if (props.activeMode === "preview" && isBrowserFile) {
-    return <WorkspaceFileWebPreview uri={props.previewUri} />;
+    return filePreviewKind({ name: props.relativePath }) === "html" ? (
+      <WorkspaceHtmlPreview environmentId={props.environmentId} uri={props.previewUri} />
+    ) : (
+      <WorkspaceFileWebPreview uri={props.previewUri} />
+    );
   }
 
   if (props.fileError && props.fileContents === null) {

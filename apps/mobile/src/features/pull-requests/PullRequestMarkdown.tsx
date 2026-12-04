@@ -30,7 +30,8 @@ import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { markdownImageSources } from "../../lib/markdownImageSources";
 import { markdownReferenceDefinitions } from "../../lib/markdownDocument";
 import { FilePreviewGallery, useFilePreviewGallery } from "../../components/ui/FilePreviewGallery";
-import { pullRequestImageSource } from "./pullRequestMediaSource";
+import { pullRequestImageSource, pullRequestMediaSource } from "./pullRequestMediaSource";
+import { RemoteImagesBar, useRemoteImageMayLoad } from "../../native/remoteImageGate";
 import {
   FilePreviewModal,
   type FilePreviewSource,
@@ -90,6 +91,11 @@ function MarkdownImage(props: {
   const media = usePullRequestMediaUrl(props.href);
   const context = useContext(PullRequestMediaContext);
   const withGallery = useFilePreviewGallery();
+  const mayLoad = useRemoteImageMayLoad();
+  // The server's fetch failed, so the image would load straight from the forge's site.
+  if (!media.proxied && !mayLoad(props.href)) {
+    return <RemoteImagesBar kind="images" hrefs={[props.href]} />;
+  }
   return (
     <ThreadMarkdownImageView
       uri={media.uri}
@@ -256,6 +262,9 @@ function PullRequestMarkdownContent(props: {
         textStyle={styles.nativeTextStyle}
         onLinkPress={openLink}
         renderImage={renderImage}
+        serverFetchesImage={(href) =>
+          "resource" in pullRequestMediaSource(resolveMediaUrl(href), mediaContext)
+        }
         onImagePress={(href) =>
           setPreview(pullRequestImageSource(resolveMediaUrl(href), mediaContext))
         }

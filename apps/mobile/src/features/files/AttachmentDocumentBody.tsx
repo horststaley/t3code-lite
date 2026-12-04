@@ -6,6 +6,8 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import type { useAttachmentDocument } from "../../lib/attachmentDocument";
 import { HtmlRenderWebView } from "../threads/HtmlRenderWebView";
+import { LoadRemoteContentButton } from "./LoadRemoteContentButton";
+import { useHtmlRemoteContent } from "./useHtmlRemoteContent";
 import { AudioFilePreview } from "./AudioFilePreview";
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
 import { EpubFilePreview } from "./EpubFilePreview";
@@ -96,10 +98,13 @@ export function AttachmentDocumentBody(props: {
     return <AudioFilePreview key={document.revision} uri={document.uri} onRetry={document.retry} />;
   }
   if (document.kind === "html") {
-    return props.htmlRender ? (
-      <HtmlRenderWebView key={document.uri} uri={document.uri} title={props.name} nested={false} />
-    ) : (
-      <WorkspaceFileWebPreview uri={document.uri} />
+    return (
+      <RemoteContentHtml
+        uri={document.uri}
+        name={props.name}
+        environmentId={props.environmentId}
+        htmlRender={props.htmlRender}
+      />
     );
   }
   return (
@@ -113,6 +118,29 @@ export function AttachmentDocumentBody(props: {
         actionLabel={gt`Try again`}
         onAction={props.onOpenNative}
       />
+    </View>
+  );
+}
+
+function RemoteContentHtml(props: {
+  readonly uri: string;
+  readonly name: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly htmlRender: boolean;
+}) {
+  const remote = useHtmlRemoteContent({ environmentId: props.environmentId, uri: props.uri });
+  if (!props.htmlRender) {
+    return <WorkspaceFileWebPreview uri={remote.uri} remote={remote} />;
+  }
+  return (
+    <View className="flex-1">
+      <HtmlRenderWebView
+        key={remote.uri}
+        uri={remote.uri ?? props.uri}
+        title={props.name}
+        nested={false}
+      />
+      <LoadRemoteContentButton remote={remote} />
     </View>
   );
 }
