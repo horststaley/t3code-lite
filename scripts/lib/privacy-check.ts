@@ -703,7 +703,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "U4",
     what: "the fork as the CLI's release repository",
     in: "packages/shared/src/cliRelease.ts",
-    pattern: /^export const CLI_RELEASE_REPOSITORY = "horststaley\/t3code-lite";$/m,
+    pattern: /^export const CLI_RELEASE_REPOSITORY = "horststaley\/v3studio";$/m,
   },
   {
     kind: "absent",
@@ -717,21 +717,21 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "I1",
     what: "the fork's releases in the shell install script",
     in: "scripts/install.sh",
-    pattern: /^repo="horststaley\/t3code-lite"$/m,
+    pattern: /^repo="horststaley\/v3studio"$/m,
   },
   {
     kind: "present",
     audit: "I1",
     what: "the fork's releases in the PowerShell install script",
     in: "scripts/install.ps1",
-    pattern: /^\$repo = "horststaley\/t3code-lite"$/m,
+    pattern: /^\$repo = "horststaley\/v3studio"$/m,
   },
   {
     kind: "present",
     audit: "I1",
     what: "the fork's releases in the npm launcher",
     in: "scripts/npm-launcher/t3.mjs",
-    pattern: /"https:\/\/github\.com\/horststaley\/t3code-lite\/releases\/download"/,
+    pattern: /"https:\/\/github\.com\/horststaley\/v3studio\/releases\/download"/,
   },
   {
     kind: "absent",

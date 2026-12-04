@@ -2,7 +2,7 @@
 # Installs the V3 Studio CLI (the `v3studio` command) from a GitHub Release archive. Needs only sh, tar,
 # sha256sum or shasum, and curl or wget; no Node, npm, or compiler.
 #
-#   curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.sh | sh
 #
 # Environment:
 #   T3CODE_CHANNEL           release train to follow: stable, nightly, or preview
@@ -17,7 +17,7 @@
 # instead of fetching the release again.
 set -eu
 
-repo="horststaley/t3code-lite"
+repo="horststaley/v3studio"
 base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 t3_home="${T3CODE_HOME:-$HOME/.v3studio}"
 case "$t3_home" in

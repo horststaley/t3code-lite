@@ -1,7 +1,7 @@
 import { CLI_NAME } from "./brand.ts";
 import { compareSemverVersions } from "./semver.ts";
 
-export const CLI_RELEASE_REPOSITORY = "horststaley/t3code-lite";
+export const CLI_RELEASE_REPOSITORY = "horststaley/v3studio";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
 /** The install scripts, from this repository's default branch; they download its releases. */
 export const CLI_INSTALL_SCRIPT_URL = `https://raw.githubusercontent.com/${CLI_RELEASE_REPOSITORY}/main/scripts/install.sh`;

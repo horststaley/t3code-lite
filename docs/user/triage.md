@@ -1,6 +1,6 @@
 # Triage an issue
 
-Let your own coding agent investigate a T3 Code problem—reading local logs/state, inspecting the source for your installed version (cloned from [horststaley/t3code-lite](https://github.com/horststaley/t3code-lite)), checking the known fixes in it, and writing a report. The agent follows the playbook bundled with your build, always asks before applying fixes, and never posts issues or comments: it gives you the full report to keep or share. Issues are turned off on this repository, so there is nowhere to file it.
+Let your own coding agent investigate a T3 Code problem—reading local logs/state, inspecting the source for your installed version (cloned from [horststaley/v3studio](https://github.com/horststaley/v3studio)), checking the known fixes in it, and writing a report. The agent follows the playbook bundled with your build, always asks before applying fixes, and never posts issues or comments: it gives you the full report to keep or share. Issues are turned off on this repository, so there is nowhere to file it.
 
 ## In the app
 

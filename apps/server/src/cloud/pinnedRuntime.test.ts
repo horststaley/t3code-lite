@@ -624,7 +624,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         });
         if (
           request.url ===
-          "https://api.github.com/repos/horststaley/t3code-lite/releases?per_page=100&page=1"
+          "https://api.github.com/repos/horststaley/v3studio/releases?per_page=100&page=1"
         ) {
           return Effect.succeed(
             HttpClientResponse.fromWeb(
@@ -636,11 +636,11 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
                   assets: [
                     {
                       name: "SHA256SUMS",
-                      url: "https://api.github.com/repos/horststaley/t3code-lite/releases/assets/101",
+                      url: "https://api.github.com/repos/horststaley/v3studio/releases/assets/101",
                     },
                     {
                       name: previewArchive,
-                      url: "https://api.github.com/repos/horststaley/t3code-lite/releases/assets/102",
+                      url: "https://api.github.com/repos/horststaley/v3studio/releases/assets/102",
                     },
                   ],
                 },
@@ -649,12 +649,12 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
           );
         }
         if (
-          request.url === "https://api.github.com/repos/horststaley/t3code-lite/releases/assets/101"
+          request.url === "https://api.github.com/repos/horststaley/v3studio/releases/assets/101"
         ) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(checksums)));
         }
         if (
-          request.url === "https://api.github.com/repos/horststaley/t3code-lite/releases/assets/102"
+          request.url === "https://api.github.com/repos/horststaley/v3studio/releases/assets/102"
         ) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(archiveBytes)));
         }
@@ -677,17 +677,17 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       assert.equal(paths.entryPath, path.join(paths.versionDir, "v3studio"));
       assert.deepEqual(requests, [
         {
-          url: "https://api.github.com/repos/horststaley/t3code-lite/releases?per_page=100&page=1",
+          url: "https://api.github.com/repos/horststaley/v3studio/releases?per_page=100&page=1",
           accept: "application/vnd.github+json",
           authorization: "Bearer gh-secret",
         },
         {
-          url: "https://api.github.com/repos/horststaley/t3code-lite/releases/assets/101",
+          url: "https://api.github.com/repos/horststaley/v3studio/releases/assets/101",
           accept: "application/octet-stream",
           authorization: "Bearer gh-secret",
         },
         {
-          url: "https://api.github.com/repos/horststaley/t3code-lite/releases/assets/102",
+          url: "https://api.github.com/repos/horststaley/v3studio/releases/assets/102",
           accept: "application/octet-stream",
           authorization: "Bearer gh-secret",
         },

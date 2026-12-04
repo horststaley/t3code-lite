@@ -345,7 +345,7 @@ describe("ssh tunnel scripts", () => {
           assert.include(result.stderr, ARCHIVE.archiveVersion);
           assert.include(
             result.stderr,
-            "https://github.com/horststaley/t3code-lite/releases/download",
+            "https://github.com/horststaley/v3studio/releases/download",
           );
         } else {
           assert.notInclude(result.stderr, "download attempt");

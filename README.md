@@ -42,8 +42,8 @@ The [outbound connections audit](./docs/privacy/outbound-connections.md) lists e
 There are no releases yet, so build it from source. You need [Vite+](https://viteplus.dev/guide/) (`vp`), which provides the pinned Node version:
 
 ```bash
-git clone https://github.com/horststaley/t3code-lite.git
-cd t3code-lite
+git clone https://github.com/horststaley/v3studio.git
+cd v3studio
 vp i
 vp run dev
 ```
@@ -53,11 +53,11 @@ Open the pairing URL it prints. `vp run dev:desktop` runs the desktop app. The [
 Once this repository publishes releases, these scripts will install the `v3studio` command from them:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.sh | sh
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.ps1 | iex
 ```
 
 `npx t3` runs T3 Code's own npm package, not this fork.
