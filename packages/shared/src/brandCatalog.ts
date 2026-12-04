@@ -31,26 +31,19 @@ const someString = (value: unknown, test: (text: string) => boolean): boolean =>
       typeof value === "object" &&
       Object.values(value).some((entry) => someString(entry, test));
 
-const namesShorthand = (text: string) => text.search(SHORTHAND) !== -1;
-// What still says "T3" once renamed: T3 Tools' services, code, or upstream's name kept on purpose.
-const keepsT3 = (text: string) => /\bT3\b/.test(text);
+const namesShorthand = (source: unknown) =>
+  someString(source, (text) => text.search(SHORTHAND) !== -1);
+// Once renamed, only T3 Tools' services, code and upstream's name kept on purpose say "T3".
+const keepsT3 = (renamedSource: unknown) =>
+  someString(renamedSource, (text) => /\bT3\b/.test(text));
 
 /**
- * Whether a message's translations name the app "T3" only where its English does by the shorthand.
- * A message that also keeps a "T3" is left as translated: which of its "T3"s is the app, no rule
- * can tell (`mixedShorthandMessages` lists them).
+ * English messages that name the app by the shorthand beside a "T3" that stays. Their translations
+ * are left as they are, since no rule can tell which of their "T3"s is the app.
  */
-const translatesShorthand = (source: unknown, renamedSource: unknown) =>
-  someString(source, namesShorthand) && !someString(renamedSource, keepsT3);
-
-/** English messages that name the app by the shorthand beside a "T3" that stays. */
 export function mixedShorthandMessages(english: Readonly<Record<string, unknown>>): string[] {
   return Object.entries(english)
-    .filter(
-      ([, source]) =>
-        someString(source, namesShorthand) &&
-        someString(rebrandMessage(source, rebrandText), keepsT3),
-    )
+    .filter(([, source]) => namesShorthand(source) && keepsT3(rebrandMessage(source, rebrandText)))
     .map(([key]) => key);
 }
 
@@ -83,7 +76,7 @@ export function rebrandCatalog(
   for (const [key, source] of Object.entries(english)) {
     if (!(key in catalog)) continue;
     const renamedSource = rebrandMessage(source, rebrandText);
-    if (translatesShorthand(source, renamedSource)) {
+    if (namesShorthand(source) && !keepsT3(renamedSource)) {
       renamed[key] = rebrandMessage(renamed[key], renameShorthand);
     }
     if (JSON.stringify(renamedSource) === JSON.stringify(source)) continue;

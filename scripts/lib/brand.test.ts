@@ -78,11 +78,10 @@ describe("rebrandPlugin", () => {
   });
 
   it("leaves the brand module's own phrase list working once bundled", async () => {
-    const chunk = await bundle(
-      'export { rebrandText } from "' +
-        NodeURL.fileURLToPath(new URL("../../packages/shared/src/brand.ts", import.meta.url)) +
-        '";',
+    const brand = NodeURL.fileURLToPath(
+      new URL("../../packages/shared/src/brand.ts", import.meta.url),
     );
+    const chunk = await bundle(`export { rebrandText } from ${JSON.stringify(brand)};`);
     const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-rebrand-"));
     directories.push(directory);
     const output = NodePath.join(directory, "brand.mjs");

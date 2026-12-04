@@ -74,8 +74,7 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
 });
 
 it("finds no message naming the app by the shorthand beside a T3 that stays", () => {
-  // Their translations keep "T3" for the app: give such a message a phrase-free wording upstream
-  // can't sync over, or ask the owner.
+  // Such a message's translations keep "T3" for the app too: it needs a decision from the owner.
   for (const app of ["web", "mobile", "desktop"]) {
     const english = NodeFS.readFileSync(
       NodePath.join(ROOT, `apps/${app}/src/i18n/translations/en.json`),
