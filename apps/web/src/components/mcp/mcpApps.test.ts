@@ -18,6 +18,18 @@ describe("MCP app links", () => {
     expect(claude.searchParams.get("connectorUrl")).toBe(MCP_URL);
   });
 
+  // A T3 Code connector already set up under `t3code` must stay T3 Code's.
+  it("name their command-line connector after this app, not T3 Code", () => {
+    for (const id of ["openclaw", "hermes-agent"]) {
+      const app = MCP_APPS.find((candidate) => candidate.id === id)!;
+      if (app.handoff.kind !== "commands") throw new Error(`${id} has no commands`);
+      const commands = app.handoff.commands(MCP_URL).join("\n");
+      expect(commands).toContain("mcp add v3studio ");
+      expect(commands).not.toMatch(/\bt3code\b/);
+      for (const step of app.steps) expect(step).not.toMatch(/\bt3code\b/);
+    }
+  });
+
   // The desktop app opens only https links and the app launch links it lists.
   it.each(MCP_APPS.map((app) => [app.name, app] as const))("%s opens only https", (_, app) => {
     const action = mcpHandoffAction(app, MCP_URL);
