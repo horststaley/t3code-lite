@@ -41,6 +41,13 @@ const KEPT = [
   // A CSS comment in the diff theme.
   "T3 blue",
 ];
+// Each kept name whole, so new text such as "T3 Toolshed" isn't taken for "T3 Tools".
+const KEPT_NAME = new RegExp(
+  KEPT.map(
+    (kept) => kept.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/\w$/.test(kept) ? "(?!\\w)" : ""),
+  ).join("|"),
+  "g",
+);
 
 function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: string }> {
   const strings: Array<{ at: string; text: string }> = [];
@@ -67,8 +74,9 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
   const left = shippedStrings().flatMap(({ at, text }) => {
     // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
     const renamed = rebrandText(text).replaceAll(/[ \t\r\n]+/g, " ");
-    const rest = KEPT.reduce((remaining, kept) => remaining.replaceAll(kept, ""), renamed);
-    return /\bT3\b(?!\u00a0Code)/.test(rest) ? [`${at}: ${renamed}`] : [];
+    return /\bT3\b(?!\u00a0Code)/.test(renamed.replaceAll(KEPT_NAME, ""))
+      ? [`${at}: ${renamed}`]
+      : [];
   });
   expect(left).toEqual([]);
 });
@@ -82,4 +90,10 @@ it("finds no message naming the app by the shorthand beside a T3 that stays", ()
     );
     expect(mixedShorthandMessages(JSON.parse(english))).toEqual([]);
   }
+});
+
+it("takes only whole kept names for kept", () => {
+  expect("T3 Toolshed, T3 Chatty, T3 Tools, T3 Connect's".replaceAll(KEPT_NAME, "")).toBe(
+    "T3 Toolshed, T3 Chatty, , 's",
+  );
 });

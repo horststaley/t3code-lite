@@ -227,6 +227,16 @@ describe("rebrandCatalog", () => {
     expect(renamed[renamedKey]).toBe("V3-Studio-Threads erstellen");
   });
 
+  it("keeps T3 Tools' services and code a translation names where its English doesn't", () => {
+    const text = "Create T3 threads";
+    const key = hashContent(text as never, { $format: "MESSAGE_TREE" });
+    const german =
+      "T3-Threads mit T3 Connect oder T3-Chat erstellen, dann T3.workflow und den T3-Relay-Client starten.";
+    expect(rebrandCatalog({ [key]: german }, { [key]: text })[key]).toBe(
+      "V3-Studio-Threads mit T3 Connect oder T3-Chat erstellen, dann T3.workflow und den T3-Relay-Client starten.",
+    );
+  });
+
   it("renames only listed phrases in a message that also keeps a T3, and lists it", () => {
     const sources = [
       "Restart the T3 server after calling T3.workflow().",

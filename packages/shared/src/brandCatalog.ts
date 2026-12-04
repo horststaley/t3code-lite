@@ -16,12 +16,19 @@ const rebrandTranslation = (text: string) => {
 };
 
 // A translation of a message whose English names the app only by the shorthand writes "T3" as a
-// word, in a compound ("T3-Threads") or with a Swedish genitive ("T3:s").
+// word, in a compound ("T3-Threads") or with a Swedish genitive ("T3:s"). T3 Tools' services and
+// code (`T3.workflow`) stay, should a translation name them where its English doesn't.
 const renameShorthand = (text: string) =>
   text
-    .replace(/(?<![\w-])T3-(?=\p{L})/gu, `${PRODUCT_COMPOUND}-`)
+    .replace(
+      /(?<![\w-])T3(?!-(?:Connect|Chat|Tools|Account|account|Relay|relay)\b)-(?=\p{L})/gu,
+      `${PRODUCT_COMPOUND}-`,
+    )
     .replace(/(?<![\w-])T3:s(?!\w)/g, `${PRODUCT_NAME}s`)
-    .replace(/(?<![\w-])T3(?![\w-]|:s)/g, PRODUCT_NAME);
+    .replace(
+      /(?<![\w-])T3(?![\w-]|:s|\.\w| (?:Connect|Chat|Tools|Account|account|Relay|relay)\b)/g,
+      PRODUCT_NAME,
+    );
 
 /** Whether some string in a message passes `test`. */
 const someString = (value: unknown, test: (text: string) => boolean): boolean =>
