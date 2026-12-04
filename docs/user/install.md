@@ -46,13 +46,13 @@ node apps/server/dist/bin.mjs
 
 ## Desktop app
 
-This fork has no desktop app builds yet. Run the desktop app from a source checkout with `vp run dev:desktop` ([development runbook](../operations/00_development.md#first-checkout)).
+This fork has no desktop app builds yet. Run the desktop app from a source checkout with `vp run dev:desktop` ([development runbook](../operations/00_development.md#first-checkout)), or package an installable build yourself ([Desktop artifacts](../operations/00_development.md#desktop-artifacts)).
 
 The T3 Code desktop apps on upstream's releases page and in package managers (Homebrew, winget, Scoop, the AUR, Nix) are upstream T3 Code's builds, not this fork's.
 
 ### The `t3` command
 
-The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
+An installed (packaged) desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**); a desktop app run with `vp run dev:desktop` doesn't. Use **Add to PATH** if needed, then open a new terminal.
 
 - **Open a folder in the running desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
 
