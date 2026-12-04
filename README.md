@@ -1,4 +1,4 @@
-# V3
+# V3 Studio
 
 **An unofficial fork based on the T3 Code source code.** It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. [T3 Code](https://github.com/pingdotgg/t3code) is T3 Tools' project; this repository changes its code so that the app sends no telemetry and contacts no one's services unless you ask it to.
 
