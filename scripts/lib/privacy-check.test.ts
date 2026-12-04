@@ -1849,6 +1849,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "Effect.orElseSucceed(() => false),\n      ).pipe(Effect.map(() => true)),\n    });",
       ],
       [
+        "a PR's held-back media on mobile not fetched to learn its kind",
+        "apps/mobile/src/features/pull-requests/PullRequestMedia.tsx",
+        "!media.heldBack ? media.uri : null),",
+        "!media.heldBack ? media.uri : null ?? media.uri),",
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",

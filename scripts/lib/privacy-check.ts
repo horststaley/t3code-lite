@@ -1282,7 +1282,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
       [
         "a PR's held-back media on mobile not fetched to learn its kind",
         /^apps\/mobile\/src\//,
-        /\bkind === null && !media\.heldBack \? media\.uri : null/g,
+        /\bkind === null && !media\.heldBack \? media\.uri : null\),/g,
         1,
       ],
     ] as const
