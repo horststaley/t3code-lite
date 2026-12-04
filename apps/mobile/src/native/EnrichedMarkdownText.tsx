@@ -407,6 +407,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [baseMarkdownStyle, linkVariants],
   );
   const mayLoad = useRemoteImageMayLoad();
+  // Every image the resolver refused; the bar lists those still in the text (a stream may drop one).
   const [heldBackImages, setHeldBackImages] = useState<ReadonlyArray<string>>([]);
   const renderers = {
     // A held-back image keeps the native placeholder, which asks the resolver below.
@@ -527,7 +528,10 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           linkPillContent={linkPillContent}
           accessibilityLabels={accessibilityLabels}
         />
-        <RemoteImagesBar kind="images" hrefs={heldBackImages.filter((href) => !mayLoad(href))} />
+        <RemoteImagesBar
+          kind="images"
+          hrefs={heldBackImages.filter((href) => markdown.includes(href) && !mayLoad(href))}
+        />
       </View>
     );
   };

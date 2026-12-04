@@ -54,6 +54,11 @@ vi.mock("expo", async () => {
   };
 });
 vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
+// The gate reads appearance preferences, whose native modules this test doesn't stub.
+vi.mock("../native/remoteImageGate", () => ({
+  RemoteImagesBar: () => null,
+  useRemoteImageMayLoad: () => () => true,
+}));
 vi.mock("expo-video", async () => {
   const { useState } = await import("react");
   return {

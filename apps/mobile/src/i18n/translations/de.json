@@ -6713,6 +6713,7 @@
   "4f032015bc741cc7": "Verbinde dich erneut mit dieser Umgebung und versuch es noch einmal. Die Datei wurde möglicherweise verschoben oder gelöscht.",
   "13cfc0f405e9b0cf": ["Die Datei wurde unter ", ["path"], " nicht gefunden."],
   "57a3351e8b33d2a4": "Hänge die Datei erneut an und versuch es noch einmal.",
+  "2722df63e72ce94d": "Der Server kann dieses Bild nicht abrufen, und Bilder von anderen Seiten warten, bis du sie lädst. Lade die Bilder der Nachricht oder aktiviere Einstellungen → Darstellung → Externe Bilder → Externe Bilder automatisch laden.",
   "adb036f0d403a9a7": [["label"], " für ausgewählte Umgebungen ausschalten"],
   "263ba5964fbd81ec": [["label"], " für ausgewählte Umgebungen einschalten"],
   "53207498f814efe0": "Gemischt · Ausschalten",

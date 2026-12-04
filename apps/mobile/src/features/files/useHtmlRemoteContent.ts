@@ -59,8 +59,13 @@ export function useHtmlRemoteContent(input: {
   return {
     /** The URL to show: the signed one once the user asked, otherwise `uri`. */
     uri: current ?? uri,
-    /** Whether the button belongs on screen: the server can grant it and has not yet. */
-    available: Boolean(environmentId) && permitted && uri !== null && current === null,
+    /** Whether the button belongs on screen: a page the server serves and has not yet granted. */
+    available:
+      Boolean(environmentId) &&
+      permitted &&
+      uri !== null &&
+      /^https?:/i.test(uri) &&
+      current === null,
     loading,
     load,
   };

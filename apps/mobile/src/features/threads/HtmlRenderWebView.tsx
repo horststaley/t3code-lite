@@ -81,8 +81,9 @@ function parseMessage(data: string): unknown {
   }
 }
 
-function imagePreviewSource(message: unknown): FilePreviewSource | null {
-  const request = readHtmlRenderImageRequest(message);
+// Given the page's URL, the request keeps only images the page's own policy lets it load.
+function imagePreviewSource(message: unknown, pageSrc: string): FilePreviewSource | null {
+  const request = readHtmlRenderImageRequest(message, pageSrc);
   if (request === undefined) return null;
   const gallery = request.images.map((image) => ({
     kind: "image" as const,
@@ -183,7 +184,7 @@ export function HtmlRenderWebView(props: {
         }
         onMessage={(event: WebViewMessageEvent) => {
           const message = parseMessage(event.nativeEvent.data);
-          const image = imagePreviewSource(message);
+          const image = imagePreviewSource(message, props.uri);
           if (image !== null) {
             setPreview(image);
             return;

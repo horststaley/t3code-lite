@@ -173,6 +173,10 @@ export function PullRequestImageAttachment(props: {
   const media = usePullRequestMediaUrl(props.url);
   const gt = useGT();
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
+  const mayLoad = useRemoteImageMayLoad();
+  if (!media.proxied && !mayLoad(props.url)) {
+    return <RemoteImagesBar kind="images" hrefs={[props.url]} />;
+  }
   return (
     <>
       <Pressable

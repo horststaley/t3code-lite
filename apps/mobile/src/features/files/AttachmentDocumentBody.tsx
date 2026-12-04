@@ -35,6 +35,7 @@ export function AttachmentDocumentBody(props: {
     | "needsText"
     | "retry"
     | "revision"
+    | "refresh"
   >;
   readonly name: string;
   readonly environmentId: EnvironmentId | null;
@@ -101,6 +102,7 @@ export function AttachmentDocumentBody(props: {
     return (
       <RemoteContentHtml
         uri={document.uri}
+        renew={document.refresh}
         name={props.name}
         environmentId={props.environmentId}
         htmlRender={props.htmlRender}
@@ -124,11 +126,16 @@ export function AttachmentDocumentBody(props: {
 
 function RemoteContentHtml(props: {
   readonly uri: string;
+  readonly renew: () => Promise<string | null>;
   readonly name: string;
   readonly environmentId: EnvironmentId | null;
   readonly htmlRender: boolean;
 }) {
-  const remote = useHtmlRemoteContent({ environmentId: props.environmentId, uri: props.uri });
+  const remote = useHtmlRemoteContent({
+    environmentId: props.environmentId,
+    uri: props.uri,
+    renew: props.renew,
+  });
   if (!props.htmlRender) {
     return <WorkspaceFileWebPreview uri={remote.uri} remote={remote} />;
   }

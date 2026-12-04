@@ -204,5 +204,7 @@ export function useAttachmentDocument(input: {
     },
     share,
     sharing,
+    /** A freshly signed `uri`, or null when the server refuses one. */
+    refresh,
   };
 }

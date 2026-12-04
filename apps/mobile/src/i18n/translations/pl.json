@@ -7504,6 +7504,7 @@
   "4f032015bc741cc7": "Połącz się ponownie z tym środowiskiem i spróbuj ponownie. Plik mógł zostać przeniesiony lub usunięty.",
   "13cfc0f405e9b0cf": ["Nie znaleziono pliku w ścieżce ", ["path"], "."],
   "57a3351e8b33d2a4": "Załącz plik ponownie i ponów.",
+  "2722df63e72ce94d": "Serwer nie może pobrać tego obrazu, a obrazy z innych witryn czekają, aż je wczytasz. Wczytaj obrazy wiadomości lub włącz Ustawienia → Wygląd → Zdalne obrazy → Automatycznie wczytuj zdalne obrazy.",
   "adb036f0d403a9a7": ["Wyłącz ", ["label"], " dla wybranych środowisk"],
   "263ba5964fbd81ec": ["Włącz ", ["label"], " dla wybranych środowisk"],
   "53207498f814efe0": "Mieszane · Wyłączone",

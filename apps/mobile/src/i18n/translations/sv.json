@@ -6607,6 +6607,7 @@
   "4f032015bc741cc7": "Återanslut till miljön och försök igen. Filen kan ha flyttats eller tagits bort.",
   "13cfc0f405e9b0cf": ["Filen hittades inte på ", ["path"], "."],
   "57a3351e8b33d2a4": "Bifoga filen igen och försök på nytt.",
+  "2722df63e72ce94d": "Servern kan inte hämta bilden, och bilder från andra webbplatser väntar tills du läser in dem. Läs in meddelandets bilder eller slå på Inställningar → Utseende → Fjärrbilder → Läs in fjärrbilder automatiskt.",
   "adb036f0d403a9a7": ["Slå av ", ["label"], " för valda miljöer"],
   "263ba5964fbd81ec": ["Slå på ", ["label"], " för valda miljöer"],
   "53207498f814efe0": "Blandat · Slå av",

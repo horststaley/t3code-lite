@@ -25,6 +25,7 @@ import {
 } from "../../lib/filePreviewGallery";
 import { FilePreviewGallery } from "./FilePreviewGallery";
 import type { MediaActionsSource } from "../../lib/mediaActionsSource";
+import { useRemoteImageMayLoad } from "../../native/remoteImageGate";
 import type {
   FilePreviewItem,
   FilePreviewModalProps,
@@ -69,6 +70,7 @@ interface ResolvedPreviewUri {
 async function resolvePreviewUri(
   item: FilePreviewItem,
   signal: AbortSignal,
+  mayLoad: (href: string) => boolean,
 ): Promise<ResolvedPreviewUri | null> {
   if ("uri" in item) return { uri: item.uri };
   if ("attachment" in item) {
@@ -87,9 +89,17 @@ async function resolvePreviewUri(
     })
     .catch((error: unknown) => {
       // The server cannot fetch this host (an older release, or the host turned off), so the
-      // inline image loaded it directly; the preview does the same.
+      // inline image loaded it directly; the preview does the same once remote images may load.
       if (item.resource._tag === SOURCE_CONTROL_MEDIA_ASSET && isUnproxiedMediaError(error)) {
-        return item.resource.url;
+        if (mayLoad(item.resource.url)) return item.resource.url;
+        throw new PreviewResolutionError({
+          cause: error,
+          fallbackMessage: m(
+            msg(
+              "The server can't fetch this image, and images from other sites wait until you load them. Load the message's images, or turn on Settings → Appearance → Remote images → Load remote images automatically.",
+            ),
+          ),
+        });
       }
       throw new PreviewResolutionError({
         cause: error,
@@ -121,9 +131,17 @@ function ResolvedFilePreview(
 ) {
   const gt = useGT();
   const { progressiveGallery, Viewer } = props;
-  // Freeze the group at opening; streaming messages and URL refreshes must not reopen the viewer.
-  const [items] = useState(() => filePreviewGallery(props.source, []));
+  const currentMayLoad = useRemoteImageMayLoad();
+  // Decided at opening, like the group itself.
+  const [mayLoad] = useState(() => currentMayLoad);
   const selectedKey = filePreviewKey(props.source);
+  // Freeze the group at opening; streaming messages and URL refreshes must not reopen the viewer.
+  // Other images from another site join it only once they may load; the one opened always does.
+  const [items] = useState(() =>
+    filePreviewGallery(props.source, []).filter(
+      (item) => filePreviewKey(item) === selectedKey || !("uri" in item) || mayLoad(item.uri),
+    ),
+  );
   const selectedIndex = items.findIndex((item) => filePreviewKey(item) === selectedKey);
   // Undefined while resolving, null once it cannot be.
   const [uris, setUris] = useState<readonly (string | null | undefined)[]>(() =>
@@ -143,7 +161,7 @@ function ResolvedFilePreview(
       setUris((current) => current.map((value, at) => (at === index ? uri : value)));
     items.forEach((item, index) => {
       if ("uri" in item) return;
-      void resolvePreviewUri(item, controller.signal).then(
+      void resolvePreviewUri(item, controller.signal, mayLoad).then(
         (resolved) => {
           if (controller.signal.aborted) return resolved?.dispose?.();
           if (resolved?.dispose) leases.push(resolved.dispose);
@@ -165,7 +183,7 @@ function ResolvedFilePreview(
       controller.abort();
       for (const dispose of leases) dispose();
     };
-  }, [items, selectedIndex]);
+  }, [items, selectedIndex, mayLoad]);
   const selected = { ...items[selectedIndex]!, name: filePreviewName(items[selectedIndex]!) };
   if (selected.kind === "image") {
     // A viewer that resets image gestures when its sources change waits for every image.

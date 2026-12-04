@@ -6656,6 +6656,7 @@
   "4f032015bc741cc7": "Vuelve a conectarte a este entorno e inténtalo de nuevo. Puede que el archivo se haya movido o eliminado.",
   "13cfc0f405e9b0cf": ["No se encontró el archivo en ", ["path"], "."],
   "57a3351e8b33d2a4": "Vuelve a adjuntar el archivo y reinténtalo.",
+  "2722df63e72ce94d": "El servidor no puede obtener esta imagen, y las imágenes de otros sitios esperan a que las cargues. Carga las imágenes del mensaje o activa Ajustes → Apariencia → Imágenes remotas → Cargar imágenes remotas automáticamente.",
   "adb036f0d403a9a7": ["Desactivar ", ["label"], " en los entornos seleccionados"],
   "263ba5964fbd81ec": ["Activar ", ["label"], " en los entornos seleccionados"],
   "53207498f814efe0": "Mixto · Desactivar",

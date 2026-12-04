@@ -6524,6 +6524,7 @@
   "4f032015bc741cc7": "Reconnect to this environment and try again. The file may have been moved or deleted.",
   "13cfc0f405e9b0cf": ["The file was not found at ", ["path"], "."],
   "57a3351e8b33d2a4": "Attach the file again and retry.",
+  "2722df63e72ce94d": "The server can't fetch this image, and images from other sites wait until you load them. Load the message's images, or turn on Settings → Appearance → Remote images → Load remote images automatically.",
   "adb036f0d403a9a7": ["Set ", ["label"], " off for selected environments"],
   "263ba5964fbd81ec": ["Set ", ["label"], " on for selected environments"],
   "53207498f814efe0": "Mixed · Set off",
