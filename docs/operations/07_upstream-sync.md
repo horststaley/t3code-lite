@@ -1,0 +1,110 @@
+# Upstream Sync
+
+t3-lite keeps up with upstream T3 Code by bringing upstream's `main` into the fork once a week, through a PR that is
+reviewed and passes Fork CI before it merges. Each week's sync is a ticket of its own. Upstream lands well over a
+thousand commits a week and nobody can read them all, so the review is of the fork's side: how each conflict was
+resolved, and what the checks and the report in [06_upstream-sync-privacy-review.md](06_upstream-sync-privacy-review.md)
+find.
+
+A sync is one commit of the fork's own. Git merges upstream locally, and only the result is pushed: none of upstream's
+commits reach the fork. Their messages name upstream's PRs as `#n`, and GitHub links a `#n` the fork doesn't have to
+upstream's PR, putting a "referenced this" event on its page. With upstream's history out of the fork, the upstream
+commit the fork last took in is recorded in [`.github/upstream-commit`](../../.github/upstream-commit), and the next
+sync merges from there.
+
+## The weekly ticket
+
+A Linear ticket in t3-lite repeats weekly and starts each sync. Its title and description:
+
+```text
+Sync upstream t3code into the fork
+```
+
+```markdown
+Bring upstream t3code's latest `main` into t3-lite as one commit of the fork's own, as
+docs/operations/07_upstream-sync.md says: on a branch from `main`, with `node scripts/upstream-sync.ts`, resolving
+each conflict so every removal stays removed, every opt-out stays set, apps/docs stays out and the fork keeps its
+own identity. None of upstream's commits are pushed, and no `#` number goes in a commit message, the branch name,
+the PR's title or description, or a comment.
+
+The PR description carries the script's report with every item answered (docs/operations/06_upstream-sync-privacy-review.md,
+step 4) and says how each conflict was resolved. Whether a new connection stays is the owner's call, asked before
+the PR merges. Done when the PR passes Fork CI, the Privacy job and Build's bundle scan among it, and squash-merges.
+```
+
+## Running a sync
+
+1. Start a branch from the newest `origin/main`, with nothing else on it. Its name has no `#` number.
+2. `node scripts/upstream-sync.ts merge` fetches upstream's `main` by its URL (no remote is added: worktrees share the
+   main checkout's git config) and merges it into the working tree, from the commit in `.github/upstream-commit`,
+   with `git merge-tree`. It leaves the conflicts staged as any merge does, drops [what the fork keeps out](#what-the-fork-keeps-out)
+   again, and writes upstream's commit to `.github/upstream-commit`. It commits nothing, and the branch's history
+   stays the fork's. Pass a commit to take that one instead. Keep the commit you took for the whole PR; a newer
+   upstream is next week's.
+3. Resolve each conflict (below), run `vp install` (upstream's lockfile changes) and the repo's checks, and commit
+   with the message `merge` prints: `Sync upstream t3code main at <commit>`. `report` finds the sync commit by that
+   subject, and the PR's squash merge keeps it. Never `git merge` upstream's commit itself: that brings its history
+   in.
+4. `node scripts/upstream-sync.ts report > report.md` prints the PR's report: the upstream range, each conflict,
+   what the fork keeps out that came back, branch commits that are upstream's, merges, or have a `#` number in their
+   message, any workflow that would start on its own, added lines that name upstream's app ids, URL scheme, home
+   folder, Electron profile, service or app names, and then the privacy report. It runs the privacy checks and fails when they or any of
+   its own checks fail. Answer each item as 06's step 4 says, and say how you resolved each conflict. A report
+   longer than a PR description allows (65,536 characters) goes on in comments on the PR, not in a file in the
+   repository: it names what the fork keeps out, so `report` would fail on its own output.
+5. Fixes after review go in commits of their own on top of the sync commit, each with a message that has no `#`
+   number. If `main` moves while the PR is open, rebase the branch onto it. The branch keeps no merges, so `report`
+   fails on one, and a merge of upstream's can't slip in.
+6. The PR squash-merges like any other. Its title becomes the commit's subject on `main`, so it starts with
+   `Sync upstream t3code` and has no `#` number either; `.github/upstream-commit` carries the record to `main`.
+
+## What the fork keeps out
+
+Besides what the fork removed earlier, which [06](06_upstream-sync-privacy-review.md)'s checks guard, the owner chose
+to leave out upstream's docs site, `apps/docs`: it builds with blume, which brings in Vercel's analytics. `KEPT_OUT`
+in `scripts/lib/upstream-sync.ts` lists it with marketing's `scripts/copy-docs.mjs`. `merge` deletes them again from
+each sync, conflicted or not, and lists any line that still names `@t3tools/docs` or `copy-docs.mjs`, or names the `apps/docs` path from the repository root: take those
+out with the build steps they're in (marketing's `vite.config.ts` build task and `dependsOn`, its `package.json`, Knip's
+and the release smoke test's entries). `report` fails while any of them is back.
+
+## Resolving conflicts
+
+Most conflicts are upstream changing what the fork removed, renamed or switched off. Resolve each so that:
+
+- **Every removal stays removed,** and every opt-out stays set. When upstream changes code the fork deleted, keep it
+  deleted, unless it's code the fork still needs under a new name. When upstream adds a new use of something removed
+  (a feedback form, a telemetry call, a store link), take that use out too. `privacy-check.ts` names what came back.
+- **The fork keeps its identity:** its app ids, home folder (`~/.v3studio`), Electron profile, URL schemes
+  (`v3studio://`), CLI command and background-service names, the name V3 Studio that builds put in place of
+  "T3 Code" (also Codex's originator and client name), its logo, and its unofficial-fork notice. These live in
+  `packages/shared/src/brand.ts`; upstream's strings that say "T3 Code" stay as they are, since the build renames
+  them.
+- **Upstream's workflows start by hand only:** a workflow upstream adds or changes keeps `on: workflow_dispatch`
+  (and `workflow_call` where it has it), or Fork CI's Workflows job fails.
+- **Translation catalogs** keep the fork's removals and take the keys upstream added, each once: where upstream's side
+  of a conflict repeats keys the fork's catalog already has elsewhere, leave those out. `vp run i18n:check` says what
+  doesn't match, though not a key that's there twice. **`pnpm-lock.yaml`:** take upstream's and rerun `vp install`, which writes the fork's changes back
+  from the `package.json` files.
+- **Upstream's new code** can use what the fork removed without conflicting: typecheck and the privacy check find
+  it. A new app or package that only upstream's hosted services use (its sites, its docs) needs the same answer as
+  any new dependency, and the owner decides whether it joins `KEPT_OUT`.
+
+Say in the PR how you resolved each one. The report gives the command that shows each resolution against git's own
+merge, conflict markers and all:
+
+```sh
+git diff "$(git merge-tree --write-tree --merge-base=<previous upstream> <sync commit>^ <upstream> | head -1)" <sync commit> -- <path>
+```
+
+Reviewers can also compare the fork's changes against upstream before the sync with after it:
+`git diff <previous upstream> <sync commit>^` with `git diff <upstream> <sync commit>`. Both upstream commits are
+fetched by URL; `git fetch https://github.com/pingdotgg/t3code.git <commit>` fetches one by its hash.
+
+## Upstream's PRs in what the fork pushes
+
+GitHub links `#n` in a commit message, PR title or description or comment to the fork's issue or PR with that
+number, and when the fork has none (issues are off), to upstream's. Nothing the fork pushes or writes on GitHub
+names upstream's PRs or issues, as `#n`, `owner/repo#n` or a link: not commit messages, branch names, PR titles and
+descriptions, or comments. Upstream commit hashes are fine. The report quotes source lines and package names in code
+spans, where GitHub links neither, breaks every `#` in it away from a digit after it, and fails when a commit on the
+branch has a `#` number in its message.

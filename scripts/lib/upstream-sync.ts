@@ -1,0 +1,217 @@
+// What an upstream sync's report says beyond the privacy check's: which upstream commits it brings, where the merge
+// conflicted, what the fork keeps out that came back, which branch commits GitHub would link to upstream, which
+// workflows would start on their own, and where upstream's own app identity comes back in.
+import type { AddedLine } from "./privacy-report.ts";
+
+export const UPSTREAM_URL = "https://github.com/pingdotgg/t3code.git";
+export const UPSTREAM_BRANCH = "main";
+/**
+ * The upstream commit the fork's tree last took in. A sync commits upstream's changes as one fork commit, without
+ * upstream's history, so this is the next sync's merge base.
+ */
+export const UPSTREAM_COMMIT_FILE = ".github/upstream-commit";
+/** The subject every sync commit starts with, so `report` can find it among main's own. */
+export const SYNC_SUBJECT = "Sync upstream t3code";
+
+export const syncMessage = (commit: string) => `${SYNC_SUBJECT} ${UPSTREAM_BRANCH} at ${commit}`;
+
+/** The keys of a workflow's top-level `on:`, as Fork CI's Workflows job reads them. */
+export function workflowTriggers(text: string): Array<string> {
+  const triggers: Array<string> = [];
+  let inBlock = false;
+  for (const line of text.split("\n")) {
+    const inline = /^on:[ \t]*(.*)$/.exec(line);
+    if (inline !== null) {
+      inBlock = true;
+      const value = inline[1]!.replace(/[ \t]*#.*/, "");
+      if (value !== "") triggers.push(value);
+    } else if (inBlock && /^[^ #]/.test(line)) inBlock = false;
+    else if (inBlock && /^ {2}[^ #]/.test(line)) triggers.push(line.trim().replace(/:.*/, ""));
+  }
+  return triggers;
+}
+
+/** Whether a workflow starts only by hand (or when another workflow calls it). */
+export function startsByHandOnly(text: string): boolean {
+  const triggers = workflowTriggers(text);
+  return (
+    triggers.length > 0 &&
+    triggers.every((trigger) => trigger === "workflow_dispatch" || trigger === "workflow_call")
+  );
+}
+
+// Upstream's app ids, URL scheme, home folder, Electron profiles, service names and release-channel app names: the
+// fork has its own (packages/shared/src/brand.ts).
+const UPSTREAM_IDENTITY: ReadonlyArray<RegExp> = [
+  /\bcom\.t3tools\b/i,
+  /\bt3code(?:-[a-z]+)?:\/\//,
+  /["'`]t3code(?:-v\d+)?["'`]/,
+  /(?<![\w.-])\.t3(?=[\\/"'`]|$)/,
+  /\bt3code[.-](?:service|server)\b/,
+  /T3 Code \((?:Alpha|Beta|Dev|Nightly)\)/,
+];
+
+// The lockfile names packages, `.repos` holds upstream sources for reference, and the test is this check's own cases.
+const NOT_IDENTITY = [/^pnpm-lock\.yaml$/, /^\.repos\//, /^scripts\/lib\/upstream-sync\.test\.ts$/];
+
+/** Added lines that name upstream's identity where the fork uses its own. */
+export function identityLines(lines: ReadonlyArray<AddedLine>): Array<AddedLine> {
+  return lines.filter(
+    ({ path, text }) =>
+      !NOT_IDENTITY.some((re) => re.test(path)) && UPSTREAM_IDENTITY.some((re) => re.test(text)),
+  );
+}
+
+/**
+ * Upstream code the fork leaves out at the owner's choice, beyond what the privacy check guards: every sync drops it
+ * again. Upstream's docs site (apps/docs) builds with blume, which brings in Vercel's analytics.
+ */
+export const KEPT_OUT: ReadonlyArray<string> = [
+  "apps/docs",
+  "apps/marketing/scripts/copy-docs.mjs",
+];
+/**
+ * What would build or ship the kept-out code again, as an extended regular expression for `git grep -E` that
+ * JavaScript reads the same: marketing's docs build step and its package, and the app's path from the repository
+ * root, quoted or bare (Knip's workspace entry, the release smoke test's file list, the lockfile's importer, a `cd`).
+ */
+export const KEPT_OUT_MENTION =
+  "@t3tools/docs\\b|copy-docs\\.mjs|(^|\\s|[\"'`])apps/docs([/:\"'`]|\\s|$)";
+
+/** `text` with each `#` kept apart from a digit after it, so GitHub links none of it to an issue or PR. */
+export const unlinked = (text: string) => text.replace(/#(?=\d)/g, "# ");
+
+/** Where naming the kept-out code is no sign of it: upstream sources kept for reference, and this tool and its doc. */
+export const KEPT_OUT_MENTION_EXEMPT: ReadonlyArray<string> = [
+  ".repos",
+  "scripts/lib/upstream-sync.ts",
+  "scripts/lib/upstream-sync.test.ts",
+  "docs/operations/07_upstream-sync.md",
+];
+
+/** The paths among `paths` that the fork keeps out. */
+export function keptOut(paths: ReadonlyArray<string>): Array<string> {
+  return paths.filter((path) => KEPT_OUT.some((out) => path === out || path.startsWith(`${out}/`)));
+}
+
+export interface BranchProblem {
+  readonly commit: string;
+  readonly problem: string;
+}
+
+/**
+ * Commits on a sync branch that would bring upstream into the fork's history or link to upstream's pages, from
+ * `git log --format=%H%x00%P%x00%B%x1e` output. A merge carries upstream's commits, whose messages name upstream's
+ * PRs; GitHub links any `#n` the fork doesn't have to upstream's, and a squash merge reuses the messages.
+ */
+export function branchProblems(
+  log: string,
+  upstreamCommits: ReadonlySet<string>,
+): Array<BranchProblem> {
+  return log.split("\x1e").flatMap((entry) => {
+    const [commit = "", parents = "", message = ""] = entry.trim().split("\0");
+    if (commit === "") return [];
+    const problems: Array<BranchProblem> = [];
+    if (upstreamCommits.has(commit)) problems.push({ commit, problem: "upstream's own commit" });
+    else if (parents.split(" ").length > 1) problems.push({ commit, problem: "a merge" });
+    if (/#\d/.test(message)) problems.push({ commit, problem: "its message has a `#` number" });
+    return problems;
+  });
+}
+
+export interface Conflict {
+  readonly path: string;
+  readonly kind: string;
+}
+
+/**
+ * The conflicted files in `git merge-tree --write-tree --no-messages` output: the tree, then one line per stage of
+ * each conflicted file (`<mode> <object> <stage>\t<path>`). Stage 1 is the common base, 2 the fork, 3 upstream.
+ */
+export function conflicts(mergeTreeOutput: string): Array<Conflict> {
+  const stages = new Map<string, Set<string>>();
+  for (const line of mergeTreeOutput.split("\n").slice(1)) {
+    const match = /^\d+ [0-9a-f]+ ([123])\t(.+)$/.exec(line);
+    if (match === null) continue;
+    const seen = stages.get(match[2]!) ?? new Set<string>();
+    seen.add(match[1]!);
+    stages.set(match[2]!, seen);
+  }
+  return [...stages].map(([path, seen]) => ({
+    path,
+    kind: !seen.has("1")
+      ? "added on both sides"
+      : !seen.has("2")
+        ? "deleted by the fork, changed upstream"
+        : !seen.has("3")
+          ? "changed by the fork, deleted upstream"
+          : "changed on both sides",
+  }));
+}
+
+export interface SyncSummary {
+  readonly sync: string;
+  readonly parent: string;
+  readonly previous: string;
+  readonly upstream: string;
+  readonly commits: number;
+  readonly conflicts: ReadonlyArray<Conflict>;
+  /** Kept-out paths in the tree, and lines that mention them (`path:line: text`). */
+  readonly keptOut: ReadonlyArray<string>;
+  readonly branch: ReadonlyArray<BranchProblem>;
+  readonly workflows: ReadonlyArray<string>;
+  readonly identity: ReadonlyArray<AddedLine>;
+}
+
+const clip = (text: string) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
+// In a code span, where GitHub links no `@name` or `#n`, and with `#` kept apart from digits as well, so a line naming
+// one of upstream's PRs doesn't link to it even where the span breaks.
+const plain = (text: string) => `\`${unlinked(clip(text.trim()).replaceAll("`", "'"))}\``;
+
+/** The sync's part of the PR description, ahead of the privacy report. */
+export function syncSection(summary: SyncSummary): string {
+  const out = [
+    "## Upstream sync",
+    "",
+    `Brings in upstream t3code's \`${UPSTREAM_BRANCH}\` at ${summary.upstream}: ${summary.commits} commits since ${summary.previous}, the upstream commit the fork had. Sync commit: ${summary.sync}.`,
+    "",
+  ];
+  out.push("### Conflicts", "");
+  if (summary.conflicts.length === 0) out.push("None.");
+  else {
+    out.push(
+      `Each one's resolution, against git's own merge with its conflict markers: \`git diff "$(git merge-tree --write-tree --merge-base=${summary.previous.slice(0, 12)} ${summary.parent.slice(0, 12)} ${summary.upstream.slice(0, 12)} | head -1)" ${summary.sync.slice(0, 12)} -- <path>\`. Say how you resolved each.`,
+      "",
+    );
+    for (const { path, kind } of summary.conflicts) out.push(`- \`${path}\` (${kind}):`);
+  }
+  out.push("", "### What the fork keeps out", "");
+  if (summary.keptOut.length === 0)
+    out.push(`None back: ${KEPT_OUT.map((path) => `\`${path}\``).join(", ")} stay out.`);
+  else {
+    out.push("Remove these again (docs/operations/07_upstream-sync.md, Resolving conflicts):", "");
+    for (const found of summary.keptOut) out.push(`- ${plain(found)}`);
+  }
+  out.push("", "### Commits on the branch", "");
+  if (summary.branch.length === 0)
+    out.push("Each is the fork's own, with one parent and no `#` number in its message.");
+  else
+    for (const { commit, problem } of summary.branch)
+      out.push(`- ${commit.slice(0, 12)}: ${problem}. Rewrite the branch before pushing it.`);
+  out.push("", "### Workflows that start on their own", "");
+  if (summary.workflows.length === 0) out.push("None: upstream's workflows all start by hand.");
+  else
+    for (const path of summary.workflows)
+      out.push(`- \`${path}\`: set its \`on:\` to \`workflow_dispatch\``);
+  out.push("", "### Upstream's identity in added lines", "");
+  if (summary.identity.length === 0) out.push("None.");
+  else {
+    out.push(
+      "Upstream's app ids, URL scheme, home folder, Electron profile, service or app names, where the fork has its own. Say for each why it stays, or use the fork's.",
+      "",
+    );
+    for (const { path, line, text } of summary.identity)
+      out.push(`- \`${path}:${line}\`: ${plain(text)}`);
+  }
+  return `${out.join("\n")}\n\n`;
+}

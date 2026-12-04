@@ -518,7 +518,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "C4",
     what: "the Cursor SDK's analytics events dropped (its Bun build)",
     in: { patchOf: "@cursor/sdk" },
-    pattern: /^\+.*\bfunction e0e\(e,t,r\)\{\}async function ADe\(/m,
+    pattern: /^\+.*\bfunction M1e\(e,t,r\)\{\}async function AMe\(/m,
   },
   ...["apps/server/src/textGeneration/CodexTextGeneration.ts", "apps/server/src/cli/triage.ts"].map(
     (file): Guard => ({
@@ -980,6 +980,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "an Office font load that skips fonts.ts and its CDN switch",
     pattern: /\b(loadBundledFontBytes|configureFontCdn)\b/,
     except: "apps/web/src/components/files/office/fonts.ts",
+    code: true,
   },
   {
     kind: "absent",

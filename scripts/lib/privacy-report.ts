@@ -157,6 +157,9 @@ function directDependencies(
   return edges;
 }
 
+/** `text` as a Markdown code span; its own backticks become quotes. */
+const code = (text: string) => `\`${text.replaceAll("`", "'")}\``;
+
 const clip = (text: string) => {
   const trimmed = text.trim();
   return trimmed.length > 160 ? `${trimmed.slice(0, 157)}...` : trimmed;
@@ -209,8 +212,9 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     out.push(`### ${title} (${items.length})`, "", intro, "");
     out.push(...(items.length > 0 ? items : ["None."]), "");
   };
+  // Quoted code and package names go in code spans, where GitHub links no `@name` or `#n`.
   const item = (entry: AddedLine) =>
-    `- [ ] \`${entry.path}:${entry.line}\` ${clip(entry.text).replaceAll("`", "'")}`;
+    `- [ ] \`${entry.path}:${entry.line}\` ${code(clip(entry.text))}`;
 
   out.push(`## Privacy review: ${base.slice(0, 12)} to the working tree`, "");
 
@@ -356,22 +360,22 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   const directAfter = directDependencies(tree.read, tree.paths);
   const depItems: Array<string> = [];
   for (const [key, { name, where }] of directAfter) {
-    if (!directBefore.has(key)) depItems.push(`- [ ] **${name}** added to ${where}`);
+    if (!directBefore.has(key)) depItems.push(`- [ ] **${code(name)}** added to ${where}`);
   }
   const directNames = new Set([...directAfter.values()].map(({ name }) => name));
   const transitive: Array<string> = [];
   for (const [name, versions] of lockAfter) {
     if (!lockBefore.has(name) && !directNames.has(name))
-      transitive.push(`${name}@${[...versions].join(", ")}`);
+      transitive.push(code(`${name}@${[...versions].join(", ")}`));
   }
   if (transitive.length > 0)
     depItems.push(`- [ ] New packages they bring in: ${transitive.join(", ")}`);
   const removed = [...lockBefore.keys()].filter((name) => !lockAfter.has(name));
-  if (removed.length > 0) depItems.push(`- Removed packages: ${removed.join(", ")}`);
+  if (removed.length > 0) depItems.push(`- Removed packages: ${removed.map(code).join(", ")}`);
   const buildsBefore = allowedBuilds(readBase("pnpm-workspace.yaml") ?? "");
   for (const name of allowedBuilds(tree.read("pnpm-workspace.yaml") ?? "")) {
     if (!buildsBefore.has(name))
-      depItems.push(`- [ ] **${name}** may now run its install script (\`allowBuilds\`)`);
+      depItems.push(`- [ ] **${code(name)}** may now run its install script (\`allowBuilds\`)`);
   }
   // The native modules and crates declare their own dependencies, outside pnpm's lockfile.
   for (const entry of added) {
@@ -406,7 +410,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
   const patchedBefore = patchedDependencies(readBase("pnpm-workspace.yaml") ?? "");
   for (const [spec, file] of patchedDependencies(tree.read("pnpm-workspace.yaml") ?? "")) {
     if (patchedBefore.get(spec) !== file)
-      depItems.push(`- [ ] **${spec}** patched with \`${file}\` (\`patchedDependencies\`)`);
+      depItems.push(`- [ ] **${code(spec)}** patched with \`${file}\` (\`patchedDependencies\`)`);
   }
   section(
     "Dependencies",

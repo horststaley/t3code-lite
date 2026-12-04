@@ -1906,11 +1906,11 @@ its destination; entries don't repeat that.
   ([Telemetry](#telemetry-removed-under-gen-4), `docs/user/telemetry.md`), and so were their update
   checks ([U3](#u3-provider-version-checks)); anything else they send by themselves, and what the
   provider CLIs, SDKs and package managers send, is outside this audit.
-  One bundled SDK is known: the bundled `@cursor/sdk@1.5.3` carries an analytics client
+  One bundled SDK is known: the bundled `@cursor/sdk@1.5.4` carries an analytics client
   (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
   client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
   `cloudflare-dns.com` for a DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback
-  resolver), as `patches/@cursor__sdk@1.5.3.patch` shows. T3 loads that SDK only for a Cursor
+  resolver), as `patches/@cursor__sdk@1.5.4.patch` shows. T3 loads that SDK only for a Cursor
   provider with the user's API key (C4), through `createRequire`
   (`packages/provider-cursor/src/server/sdk.ts`), so the package's `require` entry,
   `dist/cjs/index.js`, kept outside the server's bundle (`scripts/lib/cli-external-packages.ts`).
@@ -1920,10 +1920,10 @@ its destination; entries don't repeat that.
   architecture, the model, the prompt's length and SHA-256 hash, error codes and request ids, to
   `TrackEvents` on Cursor's backend (`CURSOR_BACKEND_URL`, or `api2.cursor.sh`), batched every 3
   seconds with an access token for the user's API key; no setting turns it off, so #17 empties the
-  function every event goes through (`tt` in the `require` and `import` builds, `e0e` in the Bun
-  build) in `patches/@cursor__sdk@1.5.3.patch`: no event is queued, batched or sent, and the
+  function every event goes through (`tt` in the `require` and `import` builds, `M1e` in the Bun
+  build) in `patches/@cursor__sdk@1.5.4.patch`: no event is queued, batched or sent, and the
   Privacy check guards all three. The Statsig client
-  never reaches Statsig: the SDK builds it (`dist/cjs/931.js`) with
+  never reaches Statsig: the SDK builds it (`dist/cjs/614.js`) with
   `networkConfig.preventAllNetworkTraffic`, `disableLogging` and `disableStorage`, and hands it the
   configuration it fetches from Cursor's own `AnalyticsService/BootstrapStatsig`;
   `@statsig/client-core` 3.31.0 returns before every GET and POST and every error report when
@@ -1939,10 +1939,10 @@ its destination; entries don't repeat that.
   remain. Resources that a rendered page names (O7), an MCP app declares (O8) or the preview browser
   opens (C9) depend on the page, the MCP server or the user, so the searches above can't list their
   hosts. The committed prebuilt binaries (libghostty for iOS and Android, the two `.wasm` files in
-  `apps/web/src/terminal/ghostty/vendor/`) were not audited beyond a string search; the iOS archive
-  links Sentry's native client code but contains no Sentry address, and its strings say sending
-  crash reports is unimplemented. The three committed package tarballs
-  (`apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.20-f4d92161.tgz`,
+  `apps/web/src/terminal/ghostty/vendor/`) were not audited beyond a string search, which finds no
+  host they connect to and no crash-reporting code (the iOS archive is libghostty-vt's
+  release build). The three committed package tarballs
+  (`apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.20-f770272a.tgz`,
   `apps/mobile/deps/react-native-screens-5.0.0-t3.63.tgz`,
   `apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz`) are outside `git grep`; reviewers extracted
   and string-searched them and found no runtime host beyond documentation links and
