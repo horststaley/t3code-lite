@@ -75,6 +75,7 @@ const add = (path: string, text: string): Change => ({ add: path, text });
 const edit = (path: string, from: string, to: string): Change => ({ edit: path, from, to });
 const drop = (path: string, line: string): Change => edit(path, line, "");
 
+const PR_MARKDOWN = "apps/web/src/components/pullRequest/PullRequestMarkdown.tsx";
 const serverProbe = (text: string) => add("apps/server/src/privacyProbe.ts", text);
 const lockfileWith = (key: string) =>
   edit(
@@ -579,6 +580,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "apps/desktop/src/window/DesktopWindow.ts",
         "\n",
         `\nwindow.webContents.session.setSpellCheckerLanguages(["en-US"]);\n`,
+      ),
+    ],
+  },
+  {
+    what: "a forge video the server can't fetch held behind the remote image gate",
+    change: [edit(PR_MARKDOWN, `return assetUrl._tag === "Failure" ? (`, `return false ? (`)],
+  },
+  {
+    what: "a video from a site no forge claims held behind the remote image gate",
+    change: [
+      edit(PR_MARKDOWN, "src={segment.url} alt={videoLabel}>", "src={null} alt={videoLabel}>"),
+    ],
+  },
+  {
+    what: "no video player in PR and issue bodies beyond the two the guards above hold",
+    change: [
+      edit(
+        PR_MARKDOWN,
+        "function PullRequestAttachmentLink(",
+        'const probe = <MediaVideoPlayer src="https://videos.example.com/a.mp4" label="a" />;\nfunction PullRequestAttachmentLink(',
       ),
     ],
   },
