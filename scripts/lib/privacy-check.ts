@@ -1061,6 +1061,19 @@ export const GUARDS: ReadonlyArray<Guard> = [
 
   // Defaults GEN-13 set (#10, #12): what third parties see waits for the user.
   ...offByDefault("O2", "remoteImagesAutoLoad", "remote images loading without asking"),
+  // The client's hold O2's and C9's location setting; the server's, O7's and C9's download setting.
+  ...(
+    [
+      ["ClientSettingsSchema", "O2"],
+      ["ServerSettings", "O7"],
+    ] as const
+  ).map(([schema, audit]): Guard => ({
+    kind: "present",
+    audit,
+    what: `the default settings decoded from ${schema} alone, so they keep its defaults`,
+    in: CONTRACTS,
+    pattern: new RegExp(`=\\s*Schema\\.decodeSync\\(${schema}\\)\\(\\{\\}\\);`),
+  })),
   {
     kind: "present",
     audit: "O2",
@@ -1138,6 +1151,41 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: MOBILE_IMAGE_GATE_USES,
     count: MOBILE_IMAGE_GATE_USE_COUNT,
   },
+  ...(
+    [
+      [
+        "a remote favicon or provider logo shown on web only when the setting is on",
+        /^apps\/web\/src\//,
+        /\bsrc !== null && \(remoteImagesAutoLoad \|\| remoteImageHost\(src\) === null\)/,
+      ],
+      [
+        "a remote favicon or provider logo shown on mobile only when the setting is on",
+        /^apps\/mobile\/src\//,
+        /!!source && \(remoteImagesAutoLoad \|\| remoteImageHost\(source\) === null\)/,
+      ],
+      [
+        "a PR's remote media the server can't fetch held back unless the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bheldBack: !proxied && !mayLoad\(url\),/,
+      ],
+      [
+        "a Markdown video on mobile left as text unless the gate allows every source",
+        /^apps\/mobile\/src\//,
+        /&& mayLoad\(src\) && mayLoad\(decoded\);\s*\}\);\s*if \(sources\.length > 0 && allowed\) continue;/,
+      ],
+      [
+        "the mobile viewer's gallery showing an image only when the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\breturn mayLoad\(uri\) \|\| \(remoteImageHost\(href\) !== null && mayLoad\(href\)\);/,
+      ],
+    ] as const
+  ).map(([what, where, pattern]): Guard => ({
+    kind: "present",
+    audit: "O2",
+    what,
+    in: where,
+    pattern,
+  })),
   {
     kind: "present",
     audit: "O2",
@@ -1209,6 +1257,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "draft HTML attachments previewed under the local-content policy",
     in: /^apps\/web\/src\//,
     pattern: /\bwithHtmlLocalContentPolicy\(/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the app showing an agent page's image only if the page itself could load it",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\breturn page\.searchParams\.has\(HTML_REMOTE_CONTENT_PARAM\) \|\| new URL\(src\)\.origin === page\.origin;/,
   },
   {
     kind: "present",
@@ -1384,6 +1440,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^apps\/mobile\/modules\/.*\/AndroidManifest\.xml$/,
     pattern:
       /<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" \/>/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Android's Firebase auto-init turned on in a manifest element, on one line or several",
+    in: /^apps\/mobile\/.*\.xml$/,
+    pattern:
+      /<meta-data\b[^>]*(firebase_messaging_auto_init_enabled"[^>]*android:value="true"|android:value="true"[^>]*firebase_messaging_auto_init_enabled")/g,
+    count: 0,
+    max: 0,
   },
   {
     kind: "absent",

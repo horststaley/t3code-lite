@@ -1381,6 +1381,68 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   })),
+  ...(["ClientSettingsSchema", "ServerSettings"] as const).map((schema) => ({
+    what: `the default settings decoded from ${schema} alone, so they keep its defaults`,
+    change: [
+      edit(
+        SETTINGS,
+        `Schema.decodeSync(${schema})({});`,
+        `Schema.decodeSync(${schema})({ remoteImageAllowedHosts: ["github.com"] });`,
+      ),
+    ],
+  })),
+  ...(
+    [
+      [
+        "a remote favicon or provider logo shown on web only when the setting is on",
+        "apps/web/src/components/chat/TimelineToolActivityIcon.tsx",
+        "remoteImageHost(src) === null",
+        "remoteImageHost(src) !== null",
+      ],
+      [
+        "a remote favicon or provider logo shown on mobile only when the setting is on",
+        "apps/mobile/src/features/threads/thread-work-log.tsx",
+        "remoteImageHost(source) === null",
+        "remoteImageHost(source) !== null",
+      ],
+      [
+        "a PR's remote media the server can't fetch held back unless the gate allows it",
+        "apps/mobile/src/features/pull-requests/PullRequestMedia.tsx",
+        "heldBack: !proxied && !mayLoad(url),",
+        "heldBack: !proxied && mayLoad(url),",
+      ],
+      [
+        "a Markdown video on mobile left as text unless the gate allows every source",
+        "apps/mobile/src/lib/markdownDocument.ts",
+        "&& mayLoad(src) && mayLoad(decoded);",
+        "|| mayLoad(src) || mayLoad(decoded);",
+      ],
+      [
+        "the mobile viewer's gallery showing an image only when the gate allows it",
+        "apps/mobile/src/lib/filePreviewGallery.ts",
+        "return mayLoad(uri) || (remoteImageHost(href) !== null && mayLoad(href));",
+        "return mayLoad(uri) || remoteImageHost(href) !== null;",
+      ],
+      [
+        "the app showing an agent page's image only if the page itself could load it",
+        "packages/shared/src/htmlRender.ts",
+        "new URL(src).origin === page.origin;",
+        "new URL(src).origin !== page.origin;",
+      ],
+    ] as const
+  ).map(([what, file, from, to]) => ({ what, change: [edit(file, from, to)] })),
+  ...[
+    `<meta-data\n      android:name="firebase_messaging_auto_init_enabled"\n      android:value="true"\n      tools:replace="android:value" />`,
+    `<meta-data android:value="true" android:name="firebase_messaging_auto_init_enabled" />`,
+  ].map((element) => ({
+    what: "Android's Firebase auto-init turned on in a manifest element, on one line or several",
+    change: [
+      add(
+        "apps/mobile/modules/t3-push/android/src/main/AndroidManifest.xml",
+        `<manifest>\n  <application>\n    ${element}\n  </application>\n</manifest>\n`,
+      ),
+    ],
+  })),
   {
     what: "no site's images allowed by default (remoteImageAllowedHosts)",
     change: [
