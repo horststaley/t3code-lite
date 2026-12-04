@@ -504,6 +504,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: "apps/server/src/provider/CodexProvider.ts",
     pattern: /\breturn codexAppServerArgs\(/,
   },
+  // The Cursor SDK's analytics sender, emptied in each of its builds: no event is queued or sent.
+  {
+    kind: "present",
+    audit: "C4",
+    what: "the Cursor SDK's analytics events dropped (its require and import builds)",
+    in: { patchOf: "@cursor/sdk" },
+    pattern: /^\+.*\bfunction tt\(t,r,e\)\{\}async function rt\(/gm,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "C4",
+    what: "the Cursor SDK's analytics events dropped (its Bun build)",
+    in: { patchOf: "@cursor/sdk" },
+    pattern: /^\+.*\bfunction e0e\(e,t,r\)\{\}async function ADe\(/m,
+  },
   ...["apps/server/src/textGeneration/CodexTextGeneration.ts", "apps/server/src/cli/triage.ts"].map(
     (file): Guard => ({
       kind: "present",
