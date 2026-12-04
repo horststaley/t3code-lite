@@ -6,7 +6,7 @@ tag. There is one channel, stable: the fork makes no nightly or preview releases
 
 The workflow builds everything and leaves a **draft**. Nothing can install or update from it until
 the owner has checked it, signed its `SHA256SUMS` with the release key on their own machine, and
-published it. See [Release signing](./07_release-signing.md) for the key.
+published it. See [Release signing](./08_release-signing.md) for the key.
 
 Upstream's `release.yml` and its other release workflows are still in the repository so that
 upstream changes merge cleanly, but on the fork they start by hand only, and most stop at once
@@ -95,7 +95,7 @@ release key.
 
 ### The release key
 
-See [Release signing](./07_release-signing.md).
+See [Release signing](./08_release-signing.md).
 
 ### The Android signing key
 
