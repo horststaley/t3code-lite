@@ -6309,7 +6309,7 @@
   "7ad1ff3a368cfe88": "Ny tråd i...",
   "571ffaa4bc0b1432": "Ny tråd utan projekt",
   "9a9813c9ac981d18": "Triagera ett ärende",
-  "8cb6271c3fcaf9f0": "En agent undersöker ett problem i T3 Code och skriver en ärenderapport",
+  "ea3ba94b6df74db2": "En agent undersöker ett problem med T3 Code och skriver en rapport",
   "f6386ab1adfc0f0a": "Sök i aktuell tråd",
   "0a11016604287688": "Sök på sidan i webbläsaren",
   "1e4799a24780496c": "Kopiera promptlänk",
@@ -11266,7 +11266,7 @@
   "5f22769ea6e0ca23": "Mobilklienter",
   "e3fdf96d0915cc82": "Mobila enheter som får aviseringar från dina miljöer.",
   "fe4e834cd36123fe": "Inga mobilklienter",
-  "3260726e13a6882b": "Installera T3 Code på telefonen och logga in på T3 Connect för att få push-aviseringar och liveaktiviteter.",
+  "261f44b7ab742d17": "Den här forken har inga byggen av mobilappen än. Bygg appen från källkoden och logga in på T3 Connect för att få push-aviseringar och liveaktiviteter.",
   "de111af2fe5653a6": "Kunde inte läsa in mobilklienter",
   "789f6d23627d33da": "T3 Connect-inställningar",
   "095fd3460c161958": "Den finns inte längre på ditt T3 Connect-konto.",
@@ -16616,13 +16616,13 @@
   "6a328224de0502b9": "standard",
   "3a6db4ed8fb7bb53": "Sök teckensnitt…",
   "ea08337bcadd35b4": "Inga teckensnitt hittades.",
-  "cb0d652b9dbe7e33": "Inofficiell fork",
   "7576f2fd5d559be5": [
     ["product"],
     " är en inofficiell fork baserad på källkoden för ",
     ["upstream"],
     ". Den är inte knuten till, godkänd av eller underhållen av T3 Tools, Inc."
   ],
+  "cb0d652b9dbe7e33": "Inofficiell fork",
   "552e844450a93349": "Det finns inga webbläsarprofildata att rensa.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Ljust",
@@ -17114,7 +17114,7 @@
   "0be6b2546df12f66": "Stoppa",
   "7dbd7e8943e8931f": "Öppnar mikrofonen…",
   "efa31f38b611e912": "Kunde inte spela upp inspelningen. Försök spela in igen.",
-  "2831eecd750b333e": "Det finns ingen mobilapp för T3 Code än.",
+  "a32f049c556b793f": "Den här forken har inga byggen av mobilappen än.",
   "3f2d35c74165d3fb": [
     "Vi rekommenderar inte att du hanterar flera ",
     {

@@ -6413,7 +6413,7 @@
   "7ad1ff3a368cfe88": "Nouveau fil dans...",
   "571ffaa4bc0b1432": "Nouveau fil sans projet",
   "9a9813c9ac981d18": "Trier un ticket",
-  "8cb6271c3fcaf9f0": "Un agent examine un problème de T3 Code et rédige un rapport de ticket",
+  "ea3ba94b6df74db2": "Un agent examine un problème de T3 Code et rédige un rapport",
   "f6386ab1adfc0f0a": "Rechercher dans le fil actuel",
   "0a11016604287688": "Rechercher dans la page du navigateur",
   "1e4799a24780496c": "Copier le lien du prompt",
@@ -11394,7 +11394,7 @@
   "5f22769ea6e0ca23": "Clients mobiles",
   "e3fdf96d0915cc82": "Appareils mobiles qui reçoivent les notifications de vos environnements.",
   "fe4e834cd36123fe": "Aucun client mobile",
-  "3260726e13a6882b": "Installez T3 Code sur votre téléphone et connectez-vous à T3 Connect pour recevoir les notifications push et les Activités en direct.",
+  "261f44b7ab742d17": "Ce fork n’a pas encore de version de l’app mobile. Compilez l’app depuis le code source et connectez-vous à T3 Connect pour recevoir les notifications push et les Activités en direct.",
   "de111af2fe5653a6": "Impossible de charger les clients mobiles",
   "789f6d23627d33da": "Paramètres T3 Connect",
   "095fd3460c161958": "Il ne figure plus sur votre compte T3 Connect.",
@@ -16777,13 +16777,13 @@
   "6a328224de0502b9": "par défaut",
   "3a6db4ed8fb7bb53": "Rechercher des polices…",
   "ea08337bcadd35b4": "Aucune police trouvée.",
-  "cb0d652b9dbe7e33": "Fork non officiel",
   "7576f2fd5d559be5": [
     ["product"],
     " est un fork non officiel basé sur le code source de ",
     ["upstream"],
     ". Il n’est ni affilié à T3 Tools, Inc., ni approuvé ou maintenu par cette société."
   ],
+  "cb0d652b9dbe7e33": "Fork non officiel",
   "552e844450a93349": "Aucune donnée de profil de navigateur à effacer.",
   "80015361e96c9fa9": "Système",
   "a5e20701f9d2dcdd": "Clair",
@@ -17285,7 +17285,7 @@
   "0be6b2546df12f66": "Arrêter",
   "7dbd7e8943e8931f": "Ouverture du microphone…",
   "efa31f38b611e912": "Impossible de lire cet enregistrement. Essayez de réenregistrer.",
-  "2831eecd750b333e": "Il n’existe pas encore d’application mobile de T3 Code.",
+  "a32f049c556b793f": "Ce fork n’a pas encore de version de l’app mobile.",
   "3f2d35c74165d3fb": [
     "Nous déconseillons de gérer plusieurs comptes ",
     {

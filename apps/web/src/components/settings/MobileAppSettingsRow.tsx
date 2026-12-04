@@ -13,7 +13,7 @@ export function MobileAppSettingsRow() {
   return (
     <SettingsRow
       {...searchableSetting("mobile-app")}
-      description={gt`There are no phone app builds of T3 Code yet.`}
+      description={gt`This fork has no phone app builds yet.`}
     />
   );
 }

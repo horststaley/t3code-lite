@@ -3981,7 +3981,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: "t3code",
+    // electron-builder names the .deb package, the Windows install folder and the updater cache
+    // from this, so it must not be T3 Code's "t3code".
+    name: APP_SCHEME,
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,

@@ -7076,7 +7076,7 @@
   "7ad1ff3a368cfe88": "Nowy wątek w...",
   "571ffaa4bc0b1432": "Nowy wątek bez projektu",
   "9a9813c9ac981d18": "Klasyfikuj zgłoszenie",
-  "8cb6271c3fcaf9f0": "Agent bada problem z T3 Code i pisze raport do zgłoszenia",
+  "ea3ba94b6df74db2": "Agent bada problem z T3 Code i pisze raport",
   "f6386ab1adfc0f0a": "Znajdź w bieżącym wątku",
   "0a11016604287688": "Znajdź na stronie w przeglądarce",
   "1e4799a24780496c": "Skopiuj link do promptu",
@@ -12335,7 +12335,7 @@
   "5f22769ea6e0ca23": "Klienci mobilni",
   "e3fdf96d0915cc82": "Urządzenia mobilne, które otrzymują powiadomienia z Twoich środowisk.",
   "fe4e834cd36123fe": "Brak klientów mobilnych",
-  "3260726e13a6882b": "Zainstaluj T3 Code na telefonie i zaloguj się do T3 Connect, aby otrzymywać powiadomienia push i Live Activities.",
+  "261f44b7ab742d17": "Ten fork nie ma jeszcze wersji aplikacji na telefon. Zbuduj aplikację ze źródeł i zaloguj się do T3 Connect, aby otrzymywać powiadomienia push i Live Activities.",
   "de111af2fe5653a6": "Nie udało się wczytać klientów mobilnych",
   "789f6d23627d33da": "Ustawienia T3 Connect",
   "095fd3460c161958": "Nie ma go już na Twoim koncie T3 Connect.",
@@ -18075,13 +18075,13 @@
   "6a328224de0502b9": "domyślna",
   "3a6db4ed8fb7bb53": "Szukaj czcionek…",
   "ea08337bcadd35b4": "Nie znaleziono czcionek.",
-  "cb0d652b9dbe7e33": "Nieoficjalny fork",
   "7576f2fd5d559be5": [
     ["product"],
     " to nieoficjalny fork oparty na kodzie źródłowym ",
     ["upstream"],
     ". Nie jest powiązany z T3 Tools, Inc. ani przez nią wspierany czy utrzymywany."
   ],
+  "cb0d652b9dbe7e33": "Nieoficjalny fork",
   "552e844450a93349": "Brak danych profilu przeglądarki do wyczyszczenia.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Jasny",
@@ -18589,7 +18589,7 @@
   "0be6b2546df12f66": "Zatrzymaj",
   "7dbd7e8943e8931f": "Otwieranie mikrofonu…",
   "efa31f38b611e912": "Nie udało się odtworzyć tego nagrania. Spróbuj nagrać ponownie.",
-  "2831eecd750b333e": "Nie ma jeszcze aplikacji T3 Code na telefon.",
+  "a32f049c556b793f": "Ten fork nie ma jeszcze wersji aplikacji na telefon.",
   "3f2d35c74165d3fb": [
     "Nie zalecamy zarządzania wieloma kontami ",
     {

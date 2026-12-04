@@ -6236,7 +6236,7 @@
   "7ad1ff3a368cfe88": "New thread in...",
   "571ffaa4bc0b1432": "New thread without a project",
   "9a9813c9ac981d18": "Triage an issue",
-  "8cb6271c3fcaf9f0": "An agent investigates a T3 Code problem and writes an issue report",
+  "ea3ba94b6df74db2": "An agent investigates a T3 Code problem and writes a report",
   "f6386ab1adfc0f0a": "Find in current thread",
   "0a11016604287688": "Find on page in browser",
   "1e4799a24780496c": "Copy prompt link",
@@ -11128,7 +11128,7 @@
   "5f22769ea6e0ca23": "Mobile clients",
   "e3fdf96d0915cc82": "Mobile devices that get notifications from your environments.",
   "fe4e834cd36123fe": "No mobile clients",
-  "3260726e13a6882b": "Install T3 Code on your phone and sign in to T3 Connect to get push notifications and Live Activities.",
+  "261f44b7ab742d17": "This fork has no phone app builds yet. Build the phone app from source and sign in to T3 Connect to get push notifications and Live Activities.",
   "de111af2fe5653a6": "Could not load mobile clients",
   "789f6d23627d33da": "T3 Connect settings",
   "095fd3460c161958": "It's no longer on your T3 Connect account.",
@@ -16491,13 +16491,13 @@
   "6a328224de0502b9": "default",
   "3a6db4ed8fb7bb53": "Search fonts…",
   "ea08337bcadd35b4": "No fonts found.",
-  "cb0d652b9dbe7e33": "Unofficial fork",
   "7576f2fd5d559be5": [
     ["product"],
     " is an unofficial fork based on the ",
     ["upstream"],
     " source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc."
   ],
+  "cb0d652b9dbe7e33": "Unofficial fork",
   "552e844450a93349": "Browser profile data is not available to clear.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Light",
@@ -16989,7 +16989,7 @@
   "0be6b2546df12f66": "Stop",
   "7dbd7e8943e8931f": "Opening microphone…",
   "efa31f38b611e912": "Could not play this recording. Try recording again.",
-  "2831eecd750b333e": "There are no phone app builds of T3 Code yet.",
+  "a32f049c556b793f": "This fork has no phone app builds yet.",
   "3f2d35c74165d3fb": [
     "We do not recommend managing multiple ",
     {
