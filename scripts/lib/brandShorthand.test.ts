@@ -21,6 +21,8 @@ const SHIPPED = [
 ];
 // The page shell, which the build renames whole.
 const PAGE_SHELL = "apps/web/index.html";
+// Whose product name the desktop build renames into the app's name.
+const DESKTOP_PACKAGE = "apps/desktop/package.json";
 const NOT_SHIPPED = /\.test\.|\/test\/|\/__tests__\/|testkit|\/fixtures\//;
 const UNCHECKED = new Set([
   // The swap itself, which spells the names it replaces.
@@ -69,6 +71,10 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
     at: PAGE_SHELL,
     text: NodeFS.readFileSync(NodePath.join(ROOT, PAGE_SHELL), "utf8"),
   });
+  const desktop: { productName?: string } = JSON.parse(
+    NodeFS.readFileSync(NodePath.join(ROOT, DESKTOP_PACKAGE), "utf8"),
+  );
+  if (desktop.productName) strings.push({ at: DESKTOP_PACKAGE, text: desktop.productName });
   const bundle: { files: ReadonlyArray<string> } = JSON.parse(
     NodeFS.readFileSync(NodePath.join(ROOT, GNOME_BUNDLE), "utf8"),
   );
