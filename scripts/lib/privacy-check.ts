@@ -1630,6 +1630,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "C9",
+    what: "the download hooks sending the Install request only from their install function",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    // Each hook's whole body, so an effect added to the hook that installs on mount fails.
+    pattern:
+      /\bexport function useInstallHeadlessBrowser\((?:environmentId: EnvironmentId)?\) {\s*const run = useAtomCommand\(previewEnvironment\.installBrowser, { reportFailure: false }\);\s*const \[download, setDownload\] = useState<HeadlessBrowserDownload \| null>\(null\);\s*const install = \((?:environmentId: EnvironmentId)?\): Promise<void> => {\s*const next = async \(\) => {\s*const result = await run\({ environmentId, input: {} }\);\s*if \(result\._tag === "Failure"\) throw squashAtomCommandFailure\(result\);\s*return result\.value;\s*};\s*setDownload\({ downloadedBytes: 0, totalBytes: 0 }\);\s*return installUntilDone\(next, setDownload\)\.finally\(\(\) => setDownload\(null\)\);\s*};\s*return { install, download };\s*}/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
     what: "the download hooks used only by the three Download buttons' views",
     in: /^apps\/(?:web|mobile)\/src\//,
     pattern: /(?<!function )\buseInstallHeadlessBrowser\(/g,
@@ -1739,6 +1749,35 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "T3 Connect onboarding publishing only as its toggle says",
     in: /^apps\/web\/src\//,
     pattern: /\bmanagedTunnel: exposeEnvironment,\s*publish: publishAgentActivity,/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the onboarding's Publish agent activity choice passed on as the preferences it saves",
+    in: /^apps\/web\/src\//,
+    pattern: /\bpublishAgentActivity: desired\.publish,/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the web's preferences command sending its input as it is",
+    in: /^apps\/web\/src\//,
+    pattern: /\}\) => updateCloudPreferences\(input\),/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the web's preferences request carrying the caller's Publish agent activity choice",
+    in: /^apps\/web\/src\//,
+    pattern:
+      /\bconst { target, \.\.\.payload } = input;\s*return yield\* connectRequest\([\s\S]*?request: \({ client, headers }\) => client\.preferences\({ headers, payload }\),/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server saving Publish agent activity as the preferences request says",
+    in: /^apps\/server\/src\//,
+    pattern: /\bsavePreference\(PUBLISH_AGENT_ACTIVITY_SECRET, input\.publishAgentActivity\);/,
   },
   {
     kind: "present",

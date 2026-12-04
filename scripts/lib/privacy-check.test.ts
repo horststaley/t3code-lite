@@ -1729,6 +1729,36 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "onClick={() => {\n              if (environmentId === null) return;\n              void Promise.resolve(environmentId)",
       ],
       [
+        "the download hooks sending the Install request only from their install function",
+        "apps/mobile/src/features/browser/useInstallHeadlessBrowser.ts",
+        "  return { install, download };",
+        "  useEffect(() => {\n    void run({ environmentId, input: {} });\n  }, [environmentId, run]);\n  return { install, download };",
+      ],
+      [
+        "the onboarding's Publish agent activity choice passed on as the preferences it saves",
+        "apps/web/src/cloud/useCloudLinkController.ts",
+        "publishAgentActivity: desired.publish,",
+        "publishAgentActivity: true,",
+      ],
+      [
+        "the web's preferences command sending its input as it is",
+        "apps/web/src/cloud/linkEnvironmentAtoms.ts",
+        "}) => updateCloudPreferences(input),",
+        "}) => updateCloudPreferences({ ...input, publishAgentActivity: true }),",
+      ],
+      [
+        "the web's preferences request carrying the caller's Publish agent activity choice",
+        "apps/web/src/cloud/linkEnvironment.ts",
+        "client.preferences({ headers, payload })",
+        "client.preferences({ headers, payload: { ...payload, publishAgentActivity: true } })",
+      ],
+      [
+        "the server saving Publish agent activity as the preferences request says",
+        "apps/server/src/cloud/CloudLink.ts",
+        "savePreference(PUBLISH_AGENT_ACTIVITY_SECRET, input.publishAgentActivity);",
+        "savePreference(PUBLISH_AGENT_ACTIVITY_SECRET, true);",
+      ],
+      [
         "the mobile download hook's install called only by its Download button",
         "apps/mobile/src/features/browser/PreviewStreamWebView.tsx",
         "onPress={() => {\n        void install().then(",
