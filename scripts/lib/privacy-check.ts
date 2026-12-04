@@ -1178,6 +1178,56 @@ export const GUARDS: ReadonlyArray<Guard> = [
         /^apps\/mobile\/src\//,
         /\breturn mayLoad\(uri\) \|\| \(remoteImageHost\(href\) !== null && mayLoad\(href\)\);/,
       ],
+      [
+        "a mobile chat image resolved only when the gate allows it, else held back",
+        /^apps\/mobile\/src\//,
+        /\bif \(mayLoad\(image\.href\)\) return resolveImageSource\?\.\(image\) \?\? null;[\s\S]*?\breturn Promise\.reject\(new Error\("Image held back until the user loads it"\)\);/,
+      ],
+      [
+        "a mobile chat image block drawn only when the server fetches it or the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bif \(!renderImage \|\| !\(serverFetchesImage\?\.\(block\.url\) \|\| mayLoad\(block\.url\)\)\) \{\s*return undefined;/,
+      ],
+      [
+        "a mobile chat video block held back unless the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\(block: MarkdownVideoBlock\) =>\s*mayLoad\(block\.url\) \? undefined : heldBackVideo\(block\.url\)/,
+      ],
+      [
+        "a provider's remote logo in the mobile composer only when the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bif \(isRasterIconUrl\(model\.iconUrl\) && mayLoad\(model\.iconUrl\)\) \{/,
+      ],
+      [
+        "the mobile viewer opening a remote URL the server can't fetch only when the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bconst loaded = mayLoad\(item\.resource\.url\) \|\| \(!!item\.directUrl && mayLoad\(item\.directUrl\)\);\s*if \(loaded\) return item\.resource\.url;/,
+      ],
+      [
+        "the mobile viewer keeping the gate's answer from when it opened",
+        /^apps\/mobile\/src\//,
+        /\bconst \[mayLoad\] = useState\(\(\) => currentMayLoad\);/,
+      ],
+      [
+        "a PR's swipable gallery on mobile showing only what the gate allows",
+        /^apps\/mobile\/src\//,
+        /\bgallery\.filter\(\(item\) => !\("uri" in item\) \|\| mayLoad\(item\.uri\)\)/,
+      ],
+      [
+        "a chat message's gallery on mobile leaving out what the gate holds back",
+        /^apps\/mobile\/src\//,
+        /\bif \("uri" in preview\.source && !galleryImageMayLoad\(mayLoad, href, preview\.source\.uri\)\) \{\s*continue;/,
+      ],
+      [
+        "a PR body's gallery on mobile showing only what the gate allows",
+        /^apps\/mobile\/src\//,
+        /\breturn !\("uri" in item\) \|\| galleryImageMayLoad\(mayLoad, href, item\.uri\) \? \[item\] : \[\];/,
+      ],
+      [
+        "the web gallery opening a linked remote image only when the gate allows it",
+        /^apps\/web\/src\//,
+        /\blinkedTarget !== null && remoteImageMayLoad\(linkedTarget\) \? linkedTarget : null;/,
+      ],
     ] as const
   ).map(([what, where, pattern]): Guard => ({
     kind: "present",
@@ -1186,6 +1236,49 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: where,
     pattern,
   })),
+  ...(
+    [
+      [
+        "web tool icons, a site's favicon and a provider's logo, each asking whether it loads",
+        /^apps\/web\/src\//,
+        /\breturn loads\(src\) \?/g,
+        2,
+      ],
+      [
+        "mobile tool icons, a site's favicon and a provider's logo, each asking whether it loads",
+        /^apps\/mobile\/src\//,
+        /\breturn loads\(source\) \?/g,
+        2,
+      ],
+      [
+        "a PR's held-back media on mobile showing the remote images bar in each of its views",
+        /^apps\/mobile\/src\//,
+        /\bif \(media\.heldBack\) \{\s*return <RemoteImagesBar\b/g,
+        3,
+      ],
+      [
+        "a PR's held-back media on mobile not fetched to learn its kind",
+        /^apps\/mobile\/src\//,
+        /\bkind === null && !media\.heldBack \? media\.uri : null/g,
+        1,
+      ],
+    ] as const
+  ).map(([what, where, pattern, count]): Guard => ({
+    kind: "present",
+    audit: "O2",
+    what,
+    in: where,
+    pattern,
+    count,
+  })),
+  {
+    kind: "absent",
+    audit: "O2",
+    what: "an always-yes answer handed where the remote image gate's answer goes",
+    pattern:
+      /\b(?:mayLoad|modelChipIcon|modelChipIconUri|galleryImageMayLoad|markdownWithHeldBackVideoText|resolvePreviewUri|messageImageGallery)\b.*=>\s*(?:true|!0)\b/,
+    code: true,
+  },
   {
     kind: "present",
     audit: "O2",
@@ -1265,6 +1358,21 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^packages\/shared\/src\//,
     pattern:
       /\breturn page\.searchParams\.has\(HTML_REMOTE_CONTENT_PARAM\) \|\| new URL\(src\)\.origin === page\.origin;/,
+  },
+  {
+    kind: "absent",
+    audit: "O7",
+    what: "an agent page's image request read without the page's URL, which skips that check",
+    pattern: /\breadHtmlRenderImageRequest\(\s*[^,()]+(?:,\s*undefined\s*)?\)/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the app dropping an agent page's image the page itself couldn't load",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bif \(pageSrc !== undefined && !htmlRenderPageMayLoad\(pageSrc, src\)\) return undefined;/,
   },
   {
     kind: "present",
