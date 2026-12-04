@@ -1,7 +1,7 @@
 # T3 Code Mobile
 
 > [!NOTE]
-> To install the released app from the App Store or Google Play, see [Mobile app](../../docs/user/install.md#mobile-app). This guide covers building it from source.
+> This fork has no mobile app builds yet; the T3 Code apps in the App Store and Google Play are upstream T3 Code's (see [Mobile app](../../docs/user/install.md#mobile-app)). This guide covers building the app from source.
 
 ## Quickstart
 
