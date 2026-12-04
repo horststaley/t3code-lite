@@ -1,0 +1,219 @@
+// The review report for an upstream sync: what the sync adds that could send data somewhere, for a person to
+// judge item by item. The checks in privacy-check.ts catch what was removed coming back; this shows what's new.
+import {
+  INVENTORY_PATH,
+  hostUses,
+  hostsIn,
+  isReservedHost,
+  isShippedSource,
+  lockfilePackages,
+  type SourceTree,
+} from "./privacy-check.ts";
+
+export interface AddedLine {
+  readonly path: string;
+  readonly line: number;
+  readonly text: string;
+}
+
+/** The lines `git diff -U0` adds, with their line numbers in the new file. */
+export function addedLines(diff: string): Array<AddedLine> {
+  const added: Array<AddedLine> = [];
+  let path: string | undefined;
+  let line = 0;
+  for (const text of diff.split("\n")) {
+    if (text.startsWith("+++ ")) {
+      path = text === "+++ /dev/null" ? undefined : text.slice(6);
+    } else if (text.startsWith("@@")) {
+      line = Number(/\+(\d+)/.exec(text)?.[1] ?? 0);
+    } else if (text.startsWith("+") && path !== undefined) {
+      added.push({ path, line, text: text.slice(1) });
+      line++;
+    }
+  }
+  return added;
+}
+
+const NETWORK_CALL =
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\bhttps?\.(request|get)\(|\bnet\.(request|fetch)\(|\bsession\.fetch\(|\bHttpClient\b|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
+const TELEMETRY_WORD =
+  /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|\botlp\b|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
+const ENV_READ =
+  /process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\(["']([A-Z][A-Z0-9_]+)["']\)|\benv\[["']([A-Z][A-Z0-9_]+)["']\]|import\.meta\.env\.([A-Z][A-Z0-9_]+)/g;
+
+function allowedBuilds(workspace: string): Set<string> {
+  const block = /^allowBuilds:\n((?: {2}.*\n|\s*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
+  return new Set(Array.from(block.matchAll(/^ {2}'?([^':\s]+)'?: true$/gm), (match) => match[1]!));
+}
+
+function directDependencies(
+  read: (path: string) => string | undefined,
+  paths: ReadonlyArray<string>,
+) {
+  const names = new Map<string, string>();
+  for (const path of paths) {
+    if (!/^(apps\/[^/]+\/|packages\/[^/]+\/)?package\.json$/.test(path)) continue;
+    const manifest = JSON.parse(read(path) ?? "{}");
+    for (const field of [
+      "dependencies",
+      "optionalDependencies",
+      "peerDependencies",
+      "devDependencies",
+    ]) {
+      for (const name of Object.keys(manifest[field] ?? {})) {
+        if (!names.has(name)) names.set(name, `${path} ${field}`);
+      }
+    }
+  }
+  return names;
+}
+
+const clip = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed.length > 160 ? `${trimmed.slice(0, 157)}...` : trimmed;
+};
+
+export interface ReportInput {
+  readonly root: string;
+  readonly since: string;
+  readonly tree: SourceTree;
+  readonly git: (args: ReadonlyArray<string>) => string;
+}
+
+export function syncReport({ since, tree, git }: ReportInput): string {
+  const base = git(["rev-parse", "--verify", `${since}^{commit}`]).trim();
+  const basePaths = git(["ls-tree", "-r", "-z", "--name-only", base]).split("\0").filter(Boolean);
+  const baseFiles = new Set(basePaths);
+  const readBase = (path: string) => {
+    if (!baseFiles.has(path)) return undefined;
+    const text = git(["show", `${base}:${path}`]);
+    return text.includes("\0") ? undefined : text;
+  };
+
+  const diff = git(["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, "--"]);
+  const added = addedLines(diff);
+  const shippedAdded = added.filter((entry) => isShippedSource(entry.path));
+  const out: Array<string> = [];
+  const section = (title: string, intro: string, items: ReadonlyArray<string>) => {
+    out.push(`### ${title} (${items.length})`, "", intro, "");
+    out.push(...(items.length > 0 ? items : ["None."]), "");
+  };
+  const item = (entry: AddedLine) =>
+    `- [ ] \`${entry.path}:${entry.line}\` ${clip(entry.text).replaceAll("`", "'")}`;
+
+  out.push(`## Privacy review: ${base.slice(0, 12)} to the working tree`, "");
+
+  // Hosts named in shipped source now that weren't at the base.
+  const baseHosts = new Set<string>();
+  for (const line of git([
+    "grep",
+    "-I",
+    "-i",
+    "-o",
+    "-E",
+    "(https?|wss?)://[a-z0-9.-]+",
+    base,
+    "--",
+  ]).split("\n")) {
+    const [, path, ...rest] = line.split(":");
+    if (path !== undefined && isShippedSource(path))
+      for (const host of hostsIn(rest.join(":"))) baseHosts.add(host);
+  }
+  const inventory = JSON.parse(tree.read(INVENTORY_PATH) ?? '{"hosts":{}}');
+  const newHosts = [...hostUses(tree)]
+    .filter(([host]) => !baseHosts.has(host) && !isReservedHost(host))
+    .map(([host, uses]) => {
+      const entry = inventory.hosts[host];
+      const listed =
+        entry === undefined
+          ? "not listed yet"
+          : "audit" in entry
+            ? `listed: ${entry.audit.join(", ")}`
+            : `listed: not contacted (${entry.notContacted})`;
+      return `- [ ] **${host}** (${listed}): ${uses
+        .slice(0, 3)
+        .map((use) => `\`${use.path}:${use.line}\``)
+        .join(", ")}${uses.length > 3 ? `, and ${uses.length - 3} more` : ""}`;
+    });
+  section(
+    "New hosts",
+    `Hosts shipped source names that it didn't before. For each: does the app connect to it, when, and with what? List it in \`${INVENTORY_PATH}\`, and add or extend the audit entry for a host it connects to.`,
+    newHosts,
+  );
+
+  section(
+    "New network calls",
+    "Added lines in shipped source that open a connection. A host the code builds at run time doesn't show above; say where each goes.",
+    shippedAdded.filter((entry) => NETWORK_CALL.test(entry.text)).map(item),
+  );
+
+  section(
+    "Telemetry words",
+    "Added lines that mention telemetry, analytics, metrics, crash reports, tracking or identifiers. Most are harmless; say which are.",
+    shippedAdded.filter((entry) => TELEMETRY_WORD.test(entry.text)).map(item),
+  );
+
+  // A name on a removed line too was moved, not added.
+  const seenEnv = new Set(
+    Array.from(diff.matchAll(/^-.*$/gm), (line) => line[0]).flatMap((text) =>
+      Array.from(text.matchAll(ENV_READ), (match) => match.slice(1).find(Boolean)!),
+    ),
+  );
+  const envItems: Array<string> = [];
+  for (const entry of shippedAdded) {
+    for (const match of entry.text.matchAll(ENV_READ)) {
+      const name = match.slice(1).find(Boolean)!;
+      if (seenEnv.has(name)) continue;
+      seenEnv.add(name);
+      envItems.push(`- [ ] **${name}** \`${entry.path}:${entry.line}\``);
+    }
+  }
+  section(
+    "New environment variables read",
+    "A new switch can turn a connection on, or name where it goes. Note what each does and its default.",
+    envItems,
+  );
+
+  const lockBefore = lockfilePackages(readBase("pnpm-lock.yaml") ?? "");
+  const lockAfter = lockfilePackages(tree.read("pnpm-lock.yaml") ?? "");
+  const directBefore = directDependencies(readBase, basePaths);
+  const directAfter = directDependencies(tree.read, tree.paths);
+  const depItems: Array<string> = [];
+  for (const [name, where] of directAfter) {
+    if (!directBefore.has(name)) depItems.push(`- [ ] **${name}** added to ${where}`);
+  }
+  const transitive: Array<string> = [];
+  for (const [name, versions] of lockAfter) {
+    if (!lockBefore.has(name) && !directAfter.has(name))
+      transitive.push(`${name}@${[...versions].join(", ")}`);
+  }
+  if (transitive.length > 0)
+    depItems.push(`- [ ] New packages they bring in: ${transitive.join(", ")}`);
+  const removed = [...lockBefore.keys()].filter((name) => !lockAfter.has(name));
+  if (removed.length > 0) depItems.push(`- Removed packages: ${removed.join(", ")}`);
+  const buildsBefore = allowedBuilds(readBase("pnpm-workspace.yaml") ?? "");
+  for (const name of allowedBuilds(tree.read("pnpm-workspace.yaml") ?? "")) {
+    if (!buildsBefore.has(name))
+      depItems.push(`- [ ] **${name}** may now run its install script (\`allowBuilds\`)`);
+  }
+  section(
+    "Dependencies",
+    "What each new package is for, and whether it reports usage or errors, checks for updates or loads anything remote by itself.",
+    depItems,
+  );
+
+  const guardFiles = [
+    INVENTORY_PATH,
+    "docs/privacy/outbound-connections.md",
+    "scripts/lib/privacy-check.ts",
+  ];
+  const touched = [...new Set(added.map((entry) => entry.path))].filter((path) =>
+    guardFiles.includes(path),
+  );
+  section(
+    "Checks changed",
+    "The sync changed the checks or their lists. Say why for each.",
+    touched.map((path) => `- [ ] \`${path}\``),
+  );
+  return `${out.join("\n")}\n`;
+}

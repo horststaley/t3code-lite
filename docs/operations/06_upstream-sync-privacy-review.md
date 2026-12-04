@@ -1,0 +1,67 @@
+# Upstream Sync: Privacy Review
+
+t3-lite removed upstream T3 Code's telemetry and the connections nobody asked it to make, and pointed its
+update paths at the fork's own releases. [docs/privacy/outbound-connections.md](../privacy/outbound-connections.md)
+records each connection by id (T1, O5, …) and what was done about it. Every sync of upstream's changes can bring
+those back, or add new ones. This is what whoever brings upstream's changes in runs and reads before the sync PR
+merges.
+
+## What the checks do
+
+`vp run privacy:check` (or `node scripts/privacy-check.ts`, which needs no install) fails when:
+
+- **Something removed comes back:** a host, SDK, package, code path or setting the audit says was removed, or a
+  switch dropped from one of the opt-out tables (`apps/server/src/cliTelemetryOptOuts.ts`,
+  `apps/server/src/cliUpdateCheckOptOuts.ts`, `PROVIDER_UPDATE_CHECK_OPT_OUTS`). Each failure names its audit id.
+- **Shipped source names a new host:** every host an absolute URL in the apps', packages' and install scripts'
+  source names is listed in [docs/privacy/outbound-hosts.json](../privacy/outbound-hosts.json), with the audit
+  entries that cover the app's connections to it, or why the app never connects to it (a link the user opens, a
+  namespace, a placeholder). A host the source stops naming must leave the list too.
+
+Fork CI runs it as the **Privacy** job on every PR, and its **Build** job scans the built web, desktop and server
+bundles for the removed hosts that only a dependency would bring in (`--bundles`), which can't run locally.
+
+## Syncing
+
+1. Merge upstream into a branch from `main` with a merge commit, and merge the sync PR with a merge commit too,
+   not a squash. Git then records which upstream commit the fork has, so the next sync brings in only what's new
+   since, and its conflicts are only with that. A squash drops that record: the next sync merges upstream's whole
+   history again and meets every conflict the last one resolved.
+2. Run the checks, and the review report against the `main` commit the branch started from:
+
+   ```sh
+   node scripts/privacy-check.ts --since "$(git merge-base HEAD origin/main)"
+   ```
+
+   It prints the report as Markdown, ready for the PR description. The report lists what the sync adds: new hosts with where each is named, added lines in shipped source that
+   open a connection or mention telemetry, analytics, metrics, crash reports or identifiers, environment
+   variables newly read, new and removed packages, packages newly allowed to run install scripts, and changes to
+   the checks themselves.
+
+3. **For each failure,** take out again what came back, as the fork's earlier change did. If upstream moved or
+   renamed what a check looks for and the removed behavior is still gone, update the check and its case in
+   `scripts/lib/privacy-check.test.ts` in the sync PR, and say why in its description.
+4. **For each item in the report,** say in the sync PR's description, on its line, one of:
+   - **removed:** it sent data nobody asked for; the sync takes it out, with a check (below);
+   - **kept, `<audit id>`:** the user asks for it, or it's needed; the audit entry describes it (add an entry, or
+     extend one, for a new connection; the owner decides whether a new one stays);
+   - **not contacted:** why the app never connects (a link the user opens, a comparison, a namespace).
+
+   For a new host, also list it in `outbound-hosts.json` with the same answer. For a new package, read what it
+   does by itself: usage or error reporting, update checks, remote fonts, scripts or config. For a CLI or agent
+   t3-lite newly starts, find its telemetry and update-check switches; set them as an environment variable or a
+   flag, only where the user set none, and never by writing to the user's own config, then add them to the
+   matching opt-out table with a test, and name the release where a switch is read from the CLI's code rather
+   than its docs.
+
+5. Paste the report, with your answers, into the sync PR's description. The Privacy job must pass, and so must
+   the bundle scan in Build.
+
+The report can't see a host built at run time, what a dependency or a CLI sends by itself, or native code it
+doesn't recognize as a network call. The new-call and new-package sections are where to look for those.
+
+## Adding a check
+
+When the fork removes or switches off another connection, add a guard to `GUARDS` in
+`scripts/lib/privacy-check.ts` naming its audit id, and a case in `scripts/lib/privacy-check.test.ts` that brings
+the connection back and sees the guard fail. A host that only a dependency carries goes in `BUNDLE_DENYLIST`.

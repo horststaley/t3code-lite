@@ -4,7 +4,10 @@ What t3code-lite sends to third parties, when, and where to. This audit describe
 commit `71f2b6a06f036abc794cb0bc51529a3f382a80c1`; every `path:line` below refers to that commit.
 It changes no code. Telemetry is removed under GEN-4
 ([#2](https://github.com/horststaley/t3code-lite/pull/2) removed T1 to T7; each T entry ends with
-what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out.
+what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out:
+`vp run privacy:check` (`scripts/privacy-check.ts`), with every host shipped source names listed in
+`docs/privacy/outbound-hosts.json`, and the review for upstream syncs in
+`docs/operations/06_upstream-sync-privacy-review.md`.
 
 ## Summary
 
@@ -1674,6 +1677,33 @@ its destination; entries don't repeat that.
 - **User's control:** which MCP servers the provider connects; no setting.
 - **Category:** other.
 - **Risk:** low: an MCP server the user connected decides what its app loads and sends.
+- **Recommendation:** keep.
+
+#### O9. Office preview fonts
+
+- **Component:** web (desktop's renderer and the hosted app too).
+- **Code:** `apps/web/src/components/files/office/fonts.ts` (`configureFontCdn({ baseUrl: false })`).
+- **Destination:** none. Without that call, `@betteroffice/fonts` loads its font faces from
+  `cdn.jsdelivr.net`.
+- **Trigger:** opening a Word, PowerPoint or Excel file preview.
+- **Data sent:** nothing; the faces load from the app's own files.
+- **User's control:** none needed.
+- **Category:** other.
+- **Risk:** none while the switch stays; the privacy check (`scripts/privacy-check.ts`) keeps it.
+- **Recommendation:** keep the switch.
+
+#### O10. Element picker in the preview browser
+
+- **Component:** desktop.
+- **Code:** `apps/desktop/src/preview/PageWorld.ts` imports `react-grab/primitives` only.
+- **Destination:** none. react-grab's core, which the app doesn't import, fetches
+  `www.react-grab.com/api/version` and imports Google Fonts.
+- **Trigger:** picking an element in the preview browser.
+- **Data sent:** nothing.
+- **User's control:** none needed.
+- **Category:** other.
+- **Risk:** none while only the primitives are imported; the privacy check keeps it so, in the
+  source and in the built desktop bundle.
 - **Recommendation:** keep.
 
 ### Install-time

@@ -61,6 +61,33 @@ jobs:
           fi
           exit "$status"
 
+  # Fails when telemetry or an outbound connection t3-lite removed comes back, or when shipped source
+  # names a host docs/privacy/outbound-hosts.json doesn't list. Needs Node only, no install.
+  privacy:
+    name: Privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "false"
+
+      - name: Check removed telemetry and outbound hosts
+        run: node scripts/privacy-check.ts
+
   lint:
     name: Lint
     runs-on: ubuntu-24.04
@@ -209,6 +236,11 @@ jobs:
       - name: Verify preload bundle output
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node apps/desktop/scripts/verify-preload-bundle.mjs
+
+      # The source checks can't see into dependencies; the built output shows what they bring in.
+      - name: Scan built bundles for removed hosts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/privacy-check.ts --bundles apps/web/dist apps/desktop/dist-electron apps/server/dist
 
       - name: Build CLI single-executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -560,6 +592,7 @@ jobs:
     needs:
       [
         workflows,
+        privacy,
         lint,
         typecheck,
         build,

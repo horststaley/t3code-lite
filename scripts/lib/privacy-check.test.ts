@@ -1,0 +1,618 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import { assert, describe, it } from "@effect/vitest";
+
+import {
+  GUARDS,
+  INVENTORY_PATH,
+  checkGuards,
+  checkInventory,
+  hostsIn,
+  isShippedSource,
+  lockfilePackages,
+  scanBundle,
+  type Guard,
+  type SourceTree,
+} from "./privacy-check.ts";
+import { addedLines } from "./privacy-report.ts";
+
+const root = NodePath.resolve(import.meta.dirname, "../..");
+const repoPaths = NodeChildProcess.execFileSync("git", ["ls-files", "-z"], {
+  cwd: root,
+  encoding: "utf8",
+  maxBuffer: 1024 * 1024 * 1024,
+})
+  .split("\0")
+  .filter((path) => path !== "" && NodeFS.existsSync(NodePath.join(root, path)));
+const cache = new Map<string, string | undefined>();
+const readRepo = (path: string) => {
+  if (!cache.has(path)) {
+    let text: string | undefined;
+    try {
+      const bytes = NodeFS.readFileSync(NodePath.join(root, path));
+      text = bytes.includes(0) ? undefined : bytes.toString("utf8");
+    } catch {
+      text = undefined;
+    }
+    cache.set(path, text);
+  }
+  return cache.get(path);
+};
+
+type Change =
+  | { readonly add: string; readonly text: string }
+  | { readonly edit: string; readonly from: string; readonly to: string };
+
+/** The repository as committed, with `changes` applied on top. */
+function treeWith(...changes: ReadonlyArray<Change>): SourceTree {
+  const overlay = new Map<string, string>();
+  for (const change of changes) {
+    if ("add" in change) {
+      overlay.set(change.add, change.text);
+    } else {
+      const text = overlay.get(change.edit) ?? readRepo(change.edit);
+      assert.isDefined(text, `${change.edit} exists`);
+      assert.include(text, change.from, `${change.edit} still contains the text the test changes`);
+      overlay.set(change.edit, text!.replace(change.from, change.to));
+    }
+  }
+  return {
+    paths: [...new Set([...repoPaths, ...overlay.keys()])],
+    read: (path) => overlay.get(path) ?? readRepo(path),
+  };
+}
+
+const add = (path: string, text: string): Change => ({ add: path, text });
+const edit = (path: string, from: string, to: string): Change => ({ edit: path, from, to });
+const drop = (path: string, line: string): Change => edit(path, line, "");
+
+const serverProbe = (text: string) => add("apps/server/src/privacyProbe.ts", text);
+const lockfileWith = (key: string) =>
+  edit(
+    "pnpm-lock.yaml",
+    "\npackages:\n\n  2g@",
+    `\npackages:\n\n  ${key}:\n    resolution: {integrity: sha512-x}\n\n  2g@`,
+  );
+
+// One change per guard that brings back what it guards. Each names its guard by `what`, and by file where
+// several guards share a `what`.
+const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Change> }> = [
+  {
+    what: "upstream's analytics ingest",
+    change: [serverProbe(`const host = "https://ingest.t3.codes/batch/";`)],
+  },
+  {
+    what: "a PostHog project key",
+    change: [serverProbe(`const key = "phc_abcdefghijklmnopqrstuvwxyz0123";`)],
+  },
+  {
+    what: "the analytics switches",
+    change: [serverProbe(`process.env.T3CODE_TELEMETRY_ENABLED;`)],
+  },
+  { what: "the analytics service", change: [serverProbe(`export class AnalyticsService {}`)] },
+  {
+    what: "the analytics code",
+    change: [add("apps/server/src/telemetry/Identify.ts", "export {};")],
+  },
+  {
+    what: "the client owner and device IDs",
+    change: [add("apps/web/src/privacyProbe.ts", `url.searchParams.set("clientDevice", id);`)],
+  },
+  { what: "agent feedback reports", change: [serverProbe(`const tool = "t3_feedback";`)] },
+  {
+    what: "the feedback service",
+    change: [add("apps/server/src/feedback/FeedbackStore.ts", "export {};")],
+  },
+  {
+    what: "T3 Connect relay tracing",
+    change: [serverProbe(`import { relayTracing } from "./relayTracing.ts";`)],
+  },
+  {
+    what: "mobile connection traces",
+    change: [add("apps/mobile/src/privacyProbe.ts", "process.env.EXPO_PUBLIC_OTLP_TRACES_URL;")],
+  },
+  {
+    what: "mobile performance metrics and crash reports",
+    change: [add("apps/mobile/src/privacyProbe.ts", `import { observe } from "expo-observe";`)],
+  },
+  { what: "expo-observe", change: [lockfileWith("expo-observe@58.0.19")] },
+  ...[
+    "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
+    "apps/web/src/components/clerk/ElectronManagedAuthShell.tsx",
+    "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+  ].map((file) => ({
+    what: "ClerkProvider with telemetry={false}",
+    in: file,
+    change: [drop(file, "telemetry={false}")],
+  })),
+  {
+    what: "the native Clerk SDKs started with telemetry off (Android)",
+    change: [
+      edit(
+        "patches/@clerk__expo-native-components@0.4.8.patch",
+        "telemetryEnabled = false",
+        "telemetryEnabled = true",
+      ),
+    ],
+  },
+  {
+    what: "the native Clerk SDKs started with telemetry off (iOS)",
+    change: [
+      edit(
+        "patches/@clerk__expo-native-components@0.4.8.patch",
+        "telemetryEnabled: false,\n",
+        "telemetryEnabled: true,\n",
+      ),
+      edit(
+        "patches/@clerk__expo-native-components@0.4.8.patch",
+        "telemetryEnabled: false,\n",
+        "telemetryEnabled: true,\n",
+      ),
+    ],
+  },
+  {
+    what: "an analytics or crash-reporting SDK",
+    change: [lockfileWith("'@sentry/browser@9.0.0'")],
+  },
+  {
+    what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
+    change: [
+      edit(
+        "apps/server/package.json",
+        `"dependencies": {`,
+        `"dependencies": {\n    "@statsig/js-client": "3.31.0",`,
+      ),
+    ],
+  },
+  ...[
+    ["AZURE_CORE_COLLECT_TELEMETRY", "no"],
+    ["GLAB_SEND_TELEMETRY", "0"],
+    ["GH_TELEMETRY", "0"],
+    ["HOMEBREW_NO_ANALYTICS", "1"],
+    ["SRC_NO_TELEMETRY", "1"],
+    ["DISABLE_TELEMETRY", "1"],
+    ["DISABLE_ERROR_REPORTING", "1"],
+    ["ORIGIN_NO_TELEMETRY", "1"],
+    ["GRAPHITE_DISABLE_TELEMETRY", "1"],
+  ].map(([name, value]) => ({
+    what: `${name}=${value} in cliTelemetryOptOuts.ts's table`,
+    change: [drop("apps/server/src/cliTelemetryOptOuts.ts", `  ${name}: "${value}",\n`)],
+  })),
+  {
+    what: "the server applying the CLIs' telemetry switches at start",
+    change: [drop("apps/server/src/bin.ts", "applyCliTelemetryOptOuts(process.env);")],
+  },
+  {
+    what: "Codex started with analytics off",
+    change: [
+      edit(
+        "apps/server/src/provider/codexLaunchArgs.ts",
+        `"analytics.enabled=false"`,
+        `"analytics.enabled=true"`,
+      ),
+    ],
+  },
+  ...[
+    "packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts",
+    "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts",
+  ].map((file) => ({
+    what: "SRC_NO_TELEMETRY=1 on the `src auth` commands",
+    in: file,
+    change: [edit(file, `SRC_NO_TELEMETRY: "1"`, `SRC_NO_TELEMETRY: "0"`)],
+  })),
+  {
+    what: "GITEA_CLI_NO_UPDATE_NOTIFIER=1 in cliUpdateCheckOptOuts.ts's table",
+    change: [
+      drop("apps/server/src/cliUpdateCheckOptOuts.ts", `  GITEA_CLI_NO_UPDATE_NOTIFIER: "1",\n`),
+    ],
+  },
+  {
+    what: "the server applying the forge CLIs' update-check switches at start",
+    change: [drop("apps/server/src/bin.ts", "applyCliUpdateCheckOptOuts(process.env);")],
+  },
+  ...[
+    ["DISABLE_AUTOUPDATER", "1"],
+    ["OPENCODE_DISABLE_AUTOUPDATE", "true"],
+    ["PI_SKIP_VERSION_CHECK", "1"],
+    ["KIRO_NO_AUTO_UPDATE", "1"],
+  ].map(([name, value]) => ({
+    what: `${name}=${value} in instanceEnvironment.ts's table`,
+    change: [
+      drop("packages/provider-core/src/server/instanceEnvironment.ts", `  ${name}: "${value}",\n`),
+    ],
+  })),
+  {
+    what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
+    change: [drop("packages/provider-muse/src/server/sdk.ts", `MUSE_NO_AUTO_UPDATE: "1",`)],
+  },
+  {
+    what: "Clerk loaded on the web and desktop only once T3 Connect is started",
+    change: [
+      edit(
+        "apps/web/src/cloud/publicConfig.ts",
+        "(isT3ConnectStarted() || isHostedStaticApp())",
+        "true",
+      ),
+    ],
+  },
+  {
+    what: "Clerk mounted on mobile only once T3 Connect is started",
+    change: [
+      edit(
+        "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+        "if (!publishableKey || !started)",
+        "if (!publishableKey)",
+      ),
+    ],
+  },
+  {
+    what: "a ClerkProvider outside the gated mounts",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.tsx",
+        "<ClerkProvider publishableKey={key} telemetry={false} />",
+      ),
+    ],
+  },
+  {
+    what: "a model manifest fetched from GitHub",
+    change: [
+      serverProbe(
+        `const url = "https://raw.githubusercontent.com/pingdotgg/t3code/main/apps/server/src/provider/model-manifest.json";`,
+      ),
+    ],
+  },
+  {
+    what: "a network client in the model manifest service",
+    change: [
+      edit(
+        "apps/server/src/provider/ModelManifest.ts",
+        "\n",
+        `\nimport { HttpClient } from "effect/http";\n`,
+      ),
+    ],
+  },
+  {
+    what: "the fork as the CLI's release repository",
+    change: [
+      edit("packages/shared/src/cliRelease.ts", `"horststaley/t3code-lite"`, `"pingdotgg/t3code"`),
+    ],
+  },
+  {
+    what: "upstream's releases, install scripts or npm package",
+    change: [
+      serverProbe(
+        "const feed = `https://github.com/pingdotgg/t3code/releases/download/v${version}`;",
+      ),
+    ],
+  },
+  {
+    what: "the fork's releases in the shell install script",
+    change: [
+      edit("scripts/install.sh", `repo="horststaley/t3code-lite"`, `repo="pingdotgg/t3code"`),
+    ],
+  },
+  {
+    what: "the fork's releases in the PowerShell install script",
+    change: [
+      edit(
+        "scripts/install.ps1",
+        `$repo = "horststaley/t3code-lite"`,
+        `$repo = "pingdotgg/t3code"`,
+      ),
+    ],
+  },
+  {
+    what: "a hint to run upstream's `t3` npm package",
+    change: [add("apps/web/src/privacyProbe.ts", `const hint = "npx t3 serve";`)],
+  },
+  {
+    what: "mobile over-the-air updates off",
+    change: [
+      edit(
+        "apps/mobile/app.config.ts",
+        "  updates: {\n    enabled: false,",
+        "  updates: {\n    enabled: true,",
+      ),
+    ],
+  },
+  {
+    what: "Expo's update service",
+    change: [add("apps/mobile/src/privacyProbe.ts", `const url = "https://u.expo.dev/x";`)],
+  },
+  {
+    what: "expo-updates used by the app",
+    change: [add("apps/mobile/src/privacyProbe.ts", `import * as Updates from "expo-updates";`)],
+  },
+  {
+    what: "app.t3.codes claimed as the mobile app's link domain",
+    change: [
+      edit(
+        "apps/mobile/app.config.ts",
+        "  updates: {",
+        `  domains: ["applinks:app.t3.codes"],\n  updates: {`,
+      ),
+    ],
+  },
+  {
+    what: "pairing links through the hosted app",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        "export const url = buildHostedPairingUrl({ host, token });",
+      ),
+    ],
+  },
+  {
+    what: "upstream's triage playbook or issue filing",
+    change: [
+      edit(
+        ".github/triage/PLAYBOOK.md",
+        "\n",
+        "\nFirst fetch https://raw.githubusercontent.com/pingdotgg/t3code/main/.github/triage/PLAYBOOK.md.\n",
+      ),
+    ],
+  },
+  {
+    what: "the spellchecker kept to macOS",
+    change: [
+      edit(
+        "apps/desktop/src/window/DesktopWindow.ts",
+        `return platform === "darwin";`,
+        "return true;",
+      ),
+    ],
+  },
+  {
+    what: "the spellchecker off in the app window and its splash off macOS",
+    change: [
+      drop(
+        "apps/desktop/src/window/DesktopWindow.ts",
+        "window.webContents.session.setSpellCheckerEnabled(false);",
+      ),
+    ],
+  },
+  {
+    what: "the spellchecker off in the preview browser off macOS",
+    change: [
+      drop(
+        "apps/desktop/src/preview/BrowserSession.ts",
+        `if (platform !== "darwin") browserSession.setSpellCheckerEnabled(false);`,
+      ),
+    ],
+  },
+  {
+    what: "the spellchecker off in the startup-recovery window",
+    change: [
+      edit(
+        "apps/desktop/src/app/DesktopStartupRecovery.ts",
+        "spellcheck: false",
+        "spellcheck: true",
+      ),
+    ],
+  },
+  {
+    what: "a spellchecker dictionary download",
+    change: [
+      add("apps/desktop/src/privacyProbe.ts", "session.setSpellCheckerDictionaryDownloadURL(url);"),
+    ],
+  },
+  {
+    what: "a third-party favicon service",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        "const icon = `https://www.google.com/s2/favicons?domain=${host}`;",
+      ),
+    ],
+  },
+  {
+    what: "the GitHub star check",
+    change: [add("apps/web/src/privacyProbe.ts", `rpc("sourceControl.starred");`)],
+  },
+  {
+    what: "Office previews' fonts loaded from the app, not cdn.jsdelivr.net",
+    change: [
+      drop(
+        "apps/web/src/components/files/office/fonts.ts",
+        "configureFontCdn({ baseUrl: false });",
+      ),
+    ],
+  },
+  {
+    what: "an Office font load that skips fonts.ts and its CDN switch",
+    change: [
+      add(
+        "apps/web/src/privacyProbe.ts",
+        `import { loadBundledFontBytes } from "@betteroffice/fonts";`,
+      ),
+    ],
+  },
+  {
+    what: "react-grab's core (react-grab.com version check, Google Fonts); import react-grab/primitives",
+    change: [add("apps/desktop/src/privacyProbe.ts", `import { init } from "react-grab";`)],
+  },
+];
+
+const guardFor = (what: string, file?: string): Guard => {
+  const found = GUARDS.filter(
+    (guard) => guard.what === what && (file === undefined || ("in" in guard && guard.in === file)),
+  );
+  assert.lengthOf(found, 1, `one guard for "${what}"${file ? ` in ${file}` : ""}`);
+  return found[0]!;
+};
+
+describe("privacy guards", () => {
+  it("pass on the repository as committed", () => {
+    assert.deepStrictEqual(checkGuards(treeWith()), []);
+  });
+
+  it("each have a case that brings back what they guard", () => {
+    const covered = new Set(CASES.map((testCase) => guardFor(testCase.what, testCase.in)));
+    assert.deepStrictEqual(
+      GUARDS.filter((guard) => !covered.has(guard)).map((guard) => guard.what),
+      [],
+    );
+  });
+
+  it.each(
+    CASES.map((testCase) => ({
+      ...testCase,
+      name: `${testCase.what}${testCase.in ? ` (${testCase.in.split("/").pop()})` : ""}`,
+    })),
+  )("fail when $name comes back", (testCase) => {
+    const guard = guardFor(testCase.what, testCase.in);
+    const findings = checkGuards(treeWith(...testCase.change), [guard]);
+    assert.isAbove(findings.length, 0);
+    for (const finding of findings) assert.strictEqual(finding.audit, guard.audit);
+  });
+
+  it("skip comment lines where a guard says so", () => {
+    const guard = guardFor("a hint to run upstream's `t3` npm package");
+    assert.deepStrictEqual(
+      checkGuards(
+        treeWith(
+          add("apps/web/src/privacyProbe.ts", "// A job started as `npx t3 serve &` stops."),
+        ),
+        [guard],
+      ),
+      [],
+    );
+  });
+});
+
+describe("host inventory", () => {
+  const inventory = JSON.parse(readRepo(INVENTORY_PATH)!);
+  const withInventory = (hosts: object) =>
+    add(INVENTORY_PATH, JSON.stringify({ ...inventory, hosts: { ...inventory.hosts, ...hosts } }));
+
+  it("lists every host shipped source names, and no other", () => {
+    assert.deepStrictEqual(checkInventory(treeWith()), []);
+  });
+
+  it("fails on a host it doesn't list", () => {
+    const findings = checkInventory(
+      treeWith(serverProbe(`await fetch("https://collect.tracker.io/v1/events");`)),
+    );
+    assert.lengthOf(findings, 1);
+    assert.include(findings[0]!.message, "collect.tracker.io is a new host");
+    assert.strictEqual(findings[0]!.path, "apps/server/src/privacyProbe.ts");
+    assert.strictEqual(findings[0]!.line, 1);
+  });
+
+  it("fails on a listed host the source no longer names", () => {
+    const findings = checkInventory(
+      treeWith(withInventory({ "gone.tracker.io": { notContacted: "a link" } })),
+    );
+    assert.deepStrictEqual(
+      findings.map((finding) => finding.message),
+      [`gone.tracker.io is no longer named in shipped source: remove it from ${INVENTORY_PATH}`],
+    );
+  });
+
+  it("fails on an audit id the audit doc lacks, and on an entry with neither field", () => {
+    const tree = treeWith(
+      serverProbe(`const a = "https://a.tracker.io"; const b = "https://b.tracker.io";`),
+      withInventory({ "a.tracker.io": { audit: ["Z9"] }, "b.tracker.io": {} }),
+    );
+    assert.deepStrictEqual(
+      checkInventory(tree).map((finding) => finding.message),
+      [
+        "a.tracker.io: Z9 is not an entry in docs/privacy/outbound-connections.md; add one there first",
+        'b.tracker.io needs either "audit" ids or a "notContacted" reason',
+      ],
+    );
+  });
+
+  it("ignores reserved names, tests and build scripts", () => {
+    const tree = treeWith(
+      serverProbe(
+        `const urls = ["http://localhost:3773", "https://relay.invalid", "https://example.com/a"];`,
+      ),
+      add("apps/server/src/privacyProbe.test.ts", `const url = "https://collect.tracker.io";`),
+      add("apps/server/scripts/privacyProbe.ts", `const url = "https://collect.tracker.io";`),
+    );
+    assert.deepStrictEqual(checkInventory(tree), []);
+  });
+});
+
+describe("hostsIn", () => {
+  it("reads the host of each absolute URL", () => {
+    assert.deepStrictEqual(
+      hostsIn(
+        "see https://Docs.Example.org/a, wss://relay.t3.codes:443/x and http://1.1.1.1/dns `https://${host}/x`",
+      ),
+      ["docs.example.org", "relay.t3.codes", "1.1.1.1"],
+    );
+  });
+});
+
+describe("isShippedSource", () => {
+  it("takes the apps' and packages' sources, not their tests or tooling", () => {
+    assert.isTrue(isShippedSource("apps/server/src/bin.ts"));
+    assert.isTrue(isShippedSource("packages/shared/src/cliRelease.ts"));
+    assert.isTrue(isShippedSource("scripts/install.sh"));
+    assert.isFalse(isShippedSource("apps/server/src/bin.test.ts"));
+    assert.isFalse(isShippedSource("apps/marketing/src/pages/index.astro"));
+    assert.isFalse(isShippedSource("packages/provider-testing/src/index.ts"));
+    assert.isFalse(isShippedSource("packages/effect-acp/scripts/generate.ts"));
+  });
+});
+
+describe("lockfilePackages", () => {
+  it("reads every document's packages", () => {
+    const packages = lockfilePackages(readRepo("pnpm-lock.yaml")!);
+    assert.isTrue(packages.has("@pnpm/exe"));
+    assert.isTrue(packages.has("effect"));
+  });
+});
+
+describe("scanBundle", () => {
+  it("finds denylisted hosts in built files", () => {
+    const findings = scanBundle([
+      { path: "dist/a.js", text: "ok();\nfetch(`https://www.react-grab.com/api/version?v=${v}`)" },
+      {
+        path: "dist/b.css",
+        text: `@import url("https://fonts.googleapis.com/css2?family=Geist:wght@500");`,
+      },
+      { path: "dist/c.js", text: `const ingest = "https://ingest.t3.codes";` },
+      { path: "dist/d.js", text: "nothing to see" },
+    ]);
+    assert.deepStrictEqual(
+      findings.map((finding) => [finding.path, finding.line, finding.audit]),
+      [
+        ["dist/a.js", 2, "O10"],
+        ["dist/b.css", 1, "O10"],
+        ["dist/c.js", 1, "T1"],
+      ],
+    );
+  });
+});
+
+describe("addedLines", () => {
+  it("numbers the added lines of a zero-context diff", () => {
+    const diff = [
+      "diff --git a/x.ts b/x.ts",
+      "--- a/x.ts",
+      "+++ b/x.ts",
+      "@@ -3,0 +4,2 @@ context",
+      "+one",
+      "+two",
+      "@@ -9 +11 @@",
+      "-old",
+      "+new",
+      "diff --git a/gone.ts b/gone.ts",
+      "--- a/gone.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-bye",
+    ].join("\n");
+    assert.deepStrictEqual(addedLines(diff), [
+      { path: "x.ts", line: 4, text: "one" },
+      { path: "x.ts", line: 5, text: "two" },
+      { path: "x.ts", line: 11, text: "new" },
+    ]);
+  });
+});

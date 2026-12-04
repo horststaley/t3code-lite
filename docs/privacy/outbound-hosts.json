@@ -1,0 +1,320 @@
+{
+  "description": "Every host an absolute URL in t3-lite's shipped source names (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
+  "hosts": {
+    "1.1.1.1": {
+      "audit": ["C1"]
+    },
+    "100.82.16.5": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "a.dev": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "accounts.google.com": {
+      "audit": ["C4"]
+    },
+    "agent-plugins.org": {
+      "notContacted": "a schema id prefix the server compares against, never fetched"
+    },
+    "agentclientprotocol.com": {
+      "notContacted": "ids and doc links in the ACP schema, never fetched"
+    },
+    "antigravity-cli-auto-updater-974169037036.us-central1.run.app": {
+      "audit": ["U3"]
+    },
+    "antigravity.google": {
+      "audit": ["C4"]
+    },
+    "api.anthropic.com": {
+      "audit": ["C4", "C5"]
+    },
+    "api.bitbucket.org": {
+      "audit": ["C7"]
+    },
+    "api.cursor.com": {
+      "audit": ["C4", "C7"]
+    },
+    "api.expo.dev": {
+      "audit": ["C10"]
+    },
+    "api.github.com": {
+      "audit": ["U4", "C5", "C7"]
+    },
+    "api.linear.app": {
+      "audit": ["C7"]
+    },
+    "api.meta.ai": {
+      "audit": ["U3"]
+    },
+    "api.openai.com": {
+      "audit": ["C4", "C8"]
+    },
+    "api.x.ai": {
+      "audit": ["C8"]
+    },
+    "api2.cursor.sh": {
+      "audit": ["C4", "C5"]
+    },
+    "app.instinct.com": {
+      "audit": ["C16"]
+    },
+    "app.t3.codes": {
+      "audit": ["C1", "O1"]
+    },
+    "apps.apple.com": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "aurora-gpu.t3.sh": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "auth.openai.com": {
+      "audit": ["C4"]
+    },
+    "bitbucket.org": {
+      "audit": ["C7"]
+    },
+    "box.example.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "cdn.agentclientprotocol.com": {
+      "audit": ["C6"]
+    },
+    "challenges.cloudflare.com": {
+      "audit": ["C2"]
+    },
+    "chatgpt.com": {
+      "audit": ["C5", "C16"]
+    },
+    "claude.ai": {
+      "audit": ["C16"]
+    },
+    "claude.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "cli-chat-proxy.grok.com": {
+      "audit": ["C5"]
+    },
+    "cli.github.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "codeberg.org": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "cursor.com": {
+      "audit": ["C7"]
+    },
+    "dev.azure.com": {
+      "audit": ["C7"]
+    },
+    "developers.openai.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "docs.openclaw.ai": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "docs.x.ai": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "downloads.claude.ai": {
+      "audit": ["U3"]
+    },
+    "downloads.cursor.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "duckduckgo.com": {
+      "audit": ["C9"]
+    },
+    "gateway.example.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "gemini.google.com": {
+      "audit": ["C16"]
+    },
+    "git-scm.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "git.cafe": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "gitea.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "github.com": {
+      "audit": ["U1", "U4", "U7", "C7", "O3", "I1"]
+    },
+    "github.githubassets.com": {
+      "audit": ["O2"]
+    },
+    "gitlab.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "googlechromelabs.github.io": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "hermes-agent.nousresearch.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "html.spec.whatwg.org": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "hub.example.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "huggingface.co": {
+      "audit": ["C8"]
+    },
+    "id.atlassian.com": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "incubator.callstack.com": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "json-schema.org": {
+      "notContacted": "a JSON Schema id written into project files, never fetched"
+    },
+    "kagi.com": {
+      "audit": ["C9"]
+    },
+    "linear.app": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "login.tailscale.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "machine.tailnet.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "moonbase.tail9f3a.ts.net": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "muse.ai": {
+      "audit": ["C16"]
+    },
+    "nightly.app.t3.codes": {
+      "audit": ["C1"]
+    },
+    "nitro.margelo.com": {
+      "notContacted": "a schema id in the native module's codegen config"
+    },
+    "ns.adobe.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "open-vsx.org": {
+      "audit": ["C11"]
+    },
+    "opencode.ai": {
+      "notContacted": "a URL the server compares a stored key's server against, never fetched"
+    },
+    "openoffice.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "openrouter.ai": {
+      "audit": ["C4", "C8"]
+    },
+    "origin.cursor.com": {
+      "audit": ["C7"]
+    },
+    "platform.claude.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "platform.openai.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "play.google.com": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "pocket-pi.t3.sh": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "poke.com": {
+      "audit": ["C16"]
+    },
+    "purl.oclc.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "purl.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "raw.githubusercontent.com": {
+      "audit": ["C5", "O2", "I1"]
+    },
+    "registry.npmjs.org": {
+      "audit": ["U3"]
+    },
+    "releases.fx.sh": {
+      "audit": ["U3"]
+    },
+    "releases.openai.com": {
+      "audit": ["U3"]
+    },
+    "schemas.android.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "schemas.microsoft.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "schemas.openxmlformats.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "search.brave.com": {
+      "audit": ["C9"]
+    },
+    "source.tanstack.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "storage.googleapis.com": {
+      "audit": ["C9", "C14"]
+    },
+    "support.google.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "suspense-vps.hel1.t3.sh": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "t3.chat": {
+      "audit": ["C1"]
+    },
+    "t3.codes": {
+      "audit": ["O1"]
+    },
+    "tailwindcss.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "webkit.org": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "www.apple.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "www.bing.com": {
+      "audit": ["C9"]
+    },
+    "www.daisy.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "www.ecosia.org": {
+      "audit": ["C9"]
+    },
+    "www.google.com": {
+      "audit": ["C9"]
+    },
+    "www.idpf.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "www.jsonrpc.org": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "www.meta.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "www.nayuki.io": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "www.w3.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "x.ai": {
+      "audit": ["C16"]
+    }
+  }
+}
