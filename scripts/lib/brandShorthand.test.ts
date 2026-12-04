@@ -14,8 +14,10 @@ const SHIPPED = [
   "apps/{server,web,desktop,mobile}/src/**/*.{ts,tsx,js,mjs}",
   "apps/desktop/gnome-extension/**/*.js",
   "packages/*/src/**/*.{ts,tsx,js,mjs}",
-  // The mobile app's name and the permission prompts the OS shows, renamed by `rebrandConfig`.
+  // The apps' names, descriptions and the permission prompts the OS shows, renamed by
+  // `rebrandConfig` and `rebrandText`.
   "apps/mobile/app.config.ts",
+  "scripts/build-desktop-artifact.ts",
 ];
 // The page shell, which the build renames whole.
 const PAGE_SHELL = "apps/web/index.html";
