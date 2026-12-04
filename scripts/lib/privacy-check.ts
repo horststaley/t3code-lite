@@ -367,7 +367,7 @@ const offByDefault = (audit: string, setting: string, what: string): Array<Guard
     what: `${what} off by default (${setting})`,
     in: CONTRACTS,
     pattern: new RegExp(
-      `\\b${setting}: Schema\\.Boolean\\.pipe\\(\\s*Schema\\.withDecodingDefault\\(Effect\\.succeed\\(false\\)\\),?\\s*\\)`,
+      `\\b${setting}: Schema\\.Boolean\\.pipe\\(\\s*Schema\\.withDecodingDefault\\(Effect\\.succeed\\(false\\)\\),?\\s*\\),`,
     ),
   },
   {
@@ -1086,7 +1086,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "no site's images allowed by default (remoteImageAllowedHosts)",
     in: CONTRACTS,
     pattern:
-      /\bremoteImageAllowedHosts: Schema\.Array\(Schema\.String\)\.pipe\(\s*Schema\.withDecodingDefault\(Effect\.succeed\(\[\]\)\),?\s*\)/,
+      /\bremoteImageAllowedHosts: Schema\.Array\(Schema\.String\)\.pipe\(\s*Schema\.withDecodingDefault\(Effect\.succeed\(\[\]\)\),?\s*\),/,
   },
   {
     kind: "present",
@@ -1197,7 +1197,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
       [
         "a mobile chat video block held back unless the gate allows it",
         /^apps\/mobile\/src\//,
-        /\(block: MarkdownVideoBlock\) =>\s*mayLoad\(block\.url\) \? undefined : heldBackVideo\(block\.url\)/,
+        /\(block: MarkdownVideoBlock\) =>\s*mayLoad\(block\.url\) \? undefined : heldBackVideo\(block\.url\),/,
       ],
       [
         "a provider's remote logo in the mobile composer only when the gate allows it",
@@ -1217,7 +1217,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
       [
         "a PR's swipable gallery on mobile showing only what the gate allows",
         /^apps\/mobile\/src\//,
-        /\bgallery\.filter\(\(item\) => !\("uri" in item\) \|\| mayLoad\(item\.uri\)\)/,
+        /\bgallery\.filter\(\(item\) => !\("uri" in item\) \|\| mayLoad\(item\.uri\)\);/,
       ],
       [
         "a chat message's gallery on mobile leaving out what the gate holds back",
@@ -1371,7 +1371,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "<source> dropped from chat Markdown, where it would load outside the remote image gate",
     in: /^packages\/shared\/src\//,
     pattern:
-      /\btagNames: \(defaultSchema\.tagNames \?\? \[\]\)\.filter\(\(tagName\) => tagName !== "source"\)/,
+      /\btagNames: \(defaultSchema\.tagNames \?\? \[\]\)\.filter\(\(tagName\) => tagName !== "source"\),/,
   },
   {
     kind: "present",
@@ -1395,7 +1395,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "HTML pages served under the local-content policy unless the viewer asked for remote content",
     in: /^apps\/server\/src\//,
     pattern:
-      /"Content-Security-Policy": options\?\.remoteContent\s*\?\s*HTML_SANDBOX_POLICY\s*:\s*HTML_CONTENT_SECURITY_POLICY\b/,
+      /"Content-Security-Policy": options\?\.remoteContent\s*\?\s*HTML_SANDBOX_POLICY\s*:\s*HTML_CONTENT_SECURITY_POLICY,/,
   },
   {
     kind: "present",
@@ -1567,7 +1567,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the preview browser's download gated on its setting, off when unreadable",
     in: /^apps\/server\/src\//,
     pattern:
-      /\ballowDownload: serverSettings\.getSettings\.pipe\(\s*Effect\.map\(\(settings\) => settings\.allowHeadlessBrowserDownload\),\s*Effect\.orElseSucceed\(\(\) => false\),?\s*\)/,
+      /\ballowDownload: serverSettings\.getSettings\.pipe\(\s*Effect\.map\(\(settings\) => settings\.allowHeadlessBrowserDownload\),\s*Effect\.orElseSucceed\(\(\) => false\),?\s*\),/,
   },
   {
     kind: "present",

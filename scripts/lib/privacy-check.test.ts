@@ -1807,6 +1807,48 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         '?? "") ===\n                    true || true\n                );',
       ],
       [
+        "remote images loading without asking off by default (remoteImagesAutoLoad)",
+        "packages/contracts/src/settings.ts",
+        "Schema.withDecodingDefault(Effect.succeed(false))),\n\n  // Hosts whose Markdown images",
+        "Schema.withDecodingDefault(Effect.succeed(false))).pipe(Schema.withDecodingDefault(Effect.succeed(true))),\n\n  // Hosts whose Markdown images",
+      ],
+      [
+        "no site's images allowed by default (remoteImageAllowedHosts)",
+        "packages/contracts/src/settings.ts",
+        "remoteImageAllowedHosts: Schema.Array(Schema.String).pipe(\n    Schema.withDecodingDefault(Effect.succeed([])),\n  ),",
+        'remoteImageAllowedHosts: Schema.Array(Schema.String).pipe(\n    Schema.withDecodingDefault(Effect.succeed([])),\n  ).pipe(Schema.withDecodingDefault(Effect.succeed(["x.test"]))),',
+      ],
+      [
+        "a mobile chat video block held back unless the gate allows it",
+        "apps/mobile/src/native/EnrichedMarkdownText.tsx",
+        "mayLoad(block.url) ? undefined : heldBackVideo(block.url),",
+        "mayLoad(block.url) ? undefined : heldBackVideo(block.url) && undefined,",
+      ],
+      [
+        "a PR's swipable gallery on mobile showing only what the gate allows",
+        "apps/mobile/src/features/pull-requests/PullRequestDescription.tsx",
+        "|| mayLoad(item.uri));",
+        "|| mayLoad(item.uri)).concat(gallery);",
+      ],
+      [
+        "<source> dropped from chat Markdown, where it would load outside the remote image gate",
+        "packages/shared/src/markdownHast.ts",
+        'tagName !== "source"),',
+        'tagName !== "source").concat("source"),',
+      ],
+      [
+        "HTML pages served under the local-content policy unless the viewer asked for remote content",
+        "apps/server/src/http.ts",
+        ": HTML_CONTENT_SECURITY_POLICY,",
+        ': HTML_CONTENT_SECURITY_POLICY.replace("default-src", "default-src *"),',
+      ],
+      [
+        "the preview browser's download gated on its setting, off when unreadable",
+        "apps/server/src/preview/PreviewBrowser.ts",
+        "Effect.orElseSucceed(() => false),\n      ),\n    });",
+        "Effect.orElseSucceed(() => false),\n      ).pipe(Effect.map(() => true)),\n    });",
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",
