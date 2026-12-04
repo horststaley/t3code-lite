@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/horststaley/t3code-lite/main/script
 irm https://raw.githubusercontent.com/horststaley/t3code-lite/main/scripts/install.ps1 | iex
 ```
 
-The scripts download `t3` from [this repository's releases](https://github.com/horststaley/t3code-lite/releases). Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. (`npx t3` runs upstream T3 Code's npm package, not this fork.)
+The scripts download `t3` from [this repository's releases](https://github.com/horststaley/t3code-lite/releases). This fork hasn't published any releases yet, so until it does, build from source with the [development runbook](../operations/00_development.md#first-checkout). Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. (`npx t3` runs upstream T3 Code's npm package, not this fork.)
 
 | Task                          | Command                                                                 |
 | ----------------------------- | ----------------------------------------------------------------------- |
@@ -36,7 +36,7 @@ If `t3` reports a server is already running, connect with `t3 pair` or pass a se
 
 ### Intel Macs
 
-There is no standalone `t3` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
+There is no standalone `t3` binary for Intel Macs. Build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
 
 ```bash
 git clone https://github.com/horststaley/t3code-lite
@@ -46,18 +46,9 @@ node apps/server/dist/bin.mjs
 
 ## Desktop app
 
-Download from [GitHub Releases](https://github.com/pingdotgg/t3code/releases) or install via a package manager:
+This fork has no desktop app builds yet. Run the desktop app from a source checkout with `vp run dev:desktop` ([development runbook](../operations/00_development.md#first-checkout)).
 
-| Platform                | Command                                                          |
-| ----------------------- | ---------------------------------------------------------------- |
-| macOS                   | `brew install --cask t3-code`                                    |
-| Windows                 | `winget install T3Tools.T3Code` or `scoop install extras/t3code` |
-| Debian / Ubuntu         | `sudo apt install ./T3-Code-*.deb`                               |
-| Arch Linux              | `yay -S t3code-bin` (or `yay -S t3code-nightly-bin`)             |
-| Nix (flakes, Nix 2.30+) | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`     |
-
-- **Linux AppImage**: `chmod +x ./T3-Code-*.AppImage && ./T3-Code-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt; update AUR packages via your AUR helper (`yay -Syu`).
-- **NixOS / Home Manager**: Add `pkgs.t3code` to `environment.systemPackages` or `home.packages` (`t3code-desktop` launches the app; `t3` is included). Update via Nix rather than the in-app updater.
+The T3 Code desktop apps on upstream's releases page and in package managers (Homebrew, winget, Scoop, the AUR, Nix) are upstream T3 Code's builds, not this fork's.
 
 ### The `t3` command
 
@@ -71,9 +62,9 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Mobile app
 
-Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code) (QR codes are also in **Settings → About → Mobile app**). The mobile app connects to a server on another machine via [remote access](./remote-access.md).
+This fork has no mobile app builds yet. The T3 Code apps in the App Store and Google Play, and the QR codes under **Settings → About → Mobile app**, are upstream T3 Code's, not this fork's. To build the mobile app from source, see the [mobile app's README](../../apps/mobile/README.md).
 
-- Store builds work with both Stable and Nightly servers. Optional Android beta APKs are under [Android beta releases](https://github.com/pingdotgg/t3code/releases?q=android-beta-).
+The mobile app connects to a server on another machine via [remote access](./remote-access.md).
 
 ## Providers
 
