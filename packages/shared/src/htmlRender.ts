@@ -17,6 +17,45 @@ export const HTML_LOCAL_CONTENT_POLICY =
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
+// Printable ASCII except ">", plus HTML whitespace.
+const PLAIN = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e]`;
+/**
+ * A doctype and the whitespace, comments and `<?xml ...?>` the parser allows before it. The policy
+ * goes after it, so the page keeps its standards mode. Only printable ASCII counts, since an
+ * ISO-2022-JP escape would make the browser decode the policy as other characters, and a comment
+ * holding ">" may end earlier in the browser (`<!-->`, `--!>`); anything else puts the policy first.
+ */
+const LEADING_DOCTYPE = new RegExp(
+  String.raw`^(?:[\t\n\f\r ]|<!--${PLAIN}*-->|<\?${PLAIN}*>)*<!doctype${PLAIN}*>`,
+  "i",
+);
+
+/** The encoding a `<meta>` declares, read the way the browser's prescan reads it. */
+function declaredCharset(head: string): string | undefined {
+  const tags = head
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .matchAll(/<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi);
+  for (const [, attributes = ""] of tags) {
+    const values = new Map<string, string>();
+    const pairs = attributes.matchAll(
+      /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g,
+    );
+    for (const [, name = "", double, single, bare] of pairs) {
+      const key = name.toLowerCase();
+      if (!values.has(key)) values.set(key, double ?? single ?? bare ?? "");
+    }
+    // A `content` charset counts only with http-equiv="content-type".
+    const charset =
+      values.get("charset") ??
+      (values.get("http-equiv")?.toLowerCase() === "content-type"
+        ? /charset\s*=\s*["']?([^\s"';]*)/i.exec(values.get("content") ?? "")?.[1]
+        : undefined);
+    const label = /^\s*([\w.:-]+)/.exec(charset ?? "")?.[1];
+    if (label !== undefined) return label;
+  }
+  return undefined;
+}
+
 /**
  * Puts the local-content policy into a page the client shows from a Blob, which no server header
  * covers. It edits the page's bytes, so the browser still decodes the page as the page declares.
@@ -36,13 +75,10 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
   // One character per byte, so a match's length is its length in bytes.
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
-  // After the doctype, so the page keeps its standards mode.
-  const at = start + (/^[\t\n\f\r ]*<!doctype[^>]*>/i.exec(head)?.[0].length ?? 0);
+  const at = start + (LEADING_DOCTYPE.exec(head)?.[0].length ?? 0);
   // The browser looks for a declared encoding only in the first 1024 bytes, which the policy could
   // push it out of, so a copy of it goes ahead of the policy. The first declaration wins.
-  const declared = /<meta\b[^>]*?charset\s*=\s*["']?([\w.:-]+)/i.exec(
-    head.replace(/<!--[\s\S]*?(?:-->|$)/g, ""),
-  )?.[1];
+  const declared = declaredCharset(head);
   const meta = new TextEncoder().encode(
     `${declared === undefined ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
   );

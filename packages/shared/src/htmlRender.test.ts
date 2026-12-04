@@ -343,6 +343,37 @@ describe("withHtmlLocalContentPolicy", () => {
     ).toBe(`${meta}<!-- <meta charset="koi8-r"> --><p>Hi</p>`);
   });
 
+  it("copies only a charset the browser would use", () => {
+    const description = '<meta name="description" content="Set charset=koi8-r in Apache">';
+    expect(text(withHtmlLocalContentPolicy(bytes(`${description}<meta charset="utf-8">`)))).toBe(
+      `<meta charset="utf-8">${meta}${description}<meta charset="utf-8">`,
+    );
+    const pragma = "<meta content='text/html; charset=koi8-r' http-equiv=Content-Type>";
+    expect(text(withHtmlLocalContentPolicy(bytes(pragma)))).toBe(
+      `<meta charset="koi8-r">${meta}${pragma}`,
+    );
+  });
+
+  it("keeps comments and an XML declaration ahead of the doctype", () => {
+    expect(text(withHtmlLocalContentPolicy(bytes("<!-- c --><!doctype html><p>Hi</p>")))).toBe(
+      `<!-- c --><!doctype html>${meta}<p>Hi</p>`,
+    );
+    expect(
+      text(withHtmlLocalContentPolicy(bytes('<?xml version="1.0"?>\n<!DOCTYPE html><p>Hi</p>'))),
+    ).toBe(`<?xml version="1.0"?>\n<!DOCTYPE html>${meta}<p>Hi</p>`);
+    // The browser ends `<!-->` at once, so the text after it starts the body.
+    const abrupt = "<!--><!doctype html>--><!doctype html><p>Hi</p>";
+    expect(text(withHtmlLocalContentPolicy(bytes(abrupt)))).toBe(`${meta}${abrupt}`);
+  });
+
+  it("puts the policy first when the doctype could change how it decodes", () => {
+    const page =
+      '<!doctype html \x1b$B>\x1b(B<meta charset="iso-2022-jp"><img src="https://t/p.png">';
+    const result = withHtmlLocalContentPolicy(bytes(page));
+    expect(text(result).startsWith(`<meta charset="iso-2022-jp">${meta}<!doctype`)).toBe(true);
+    expect(new TextDecoder("iso-2022-jp").decode(result)).toContain(meta);
+  });
+
   it("re-encodes a UTF-16 page as UTF-8 with a BOM", () => {
     const utf16 = new Uint8Array([
       0xff,
