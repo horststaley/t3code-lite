@@ -432,7 +432,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "noPackage",
     audit: "T1",
     what: "an analytics or crash-reporting SDK",
-    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|@rollbar\/.+|sentry-expo|logrocket.*|@datadog\/.+|dd-trace|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
+    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|@rollbar\/.+|sentry-expo|logrocket.*|@datadog\/.+|dd-trace|datadog-metrics|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
   },
   {
     kind: "absent",

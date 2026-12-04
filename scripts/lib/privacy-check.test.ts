@@ -163,7 +163,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "an analytics or crash-reporting SDK",
     change: [lockfileWith("'@sentry/browser@9.0.0'")],
   },
-  ...["'@rollbar/react@0.12.0'", "sentry-expo@7.2.0"].map((key) => ({
+  ...["'@rollbar/react@0.12.0'", "sentry-expo@7.2.0", "datadog-metrics@2.1.0"].map((key) => ({
     what: "an analytics or crash-reporting SDK",
     change: [lockfileWith(key)],
   })),
@@ -1361,6 +1361,19 @@ describe("host inventory", () => {
     assert.deepStrictEqual(checkInventory(treeWith()), []);
   });
 
+  it("tags every host the mobile bot-badge filter names O2, since the app loads its other images", () => {
+    const { hosts } = JSON.parse(readRepo(INVENTORY_PATH) ?? "{}") as {
+      hosts: Record<string, { audit?: Array<string> }>;
+    };
+    const filter = readRepo("apps/mobile/src/features/pull-requests/botBadgeImages.ts") ?? "";
+    const prefixes = Array.from(filter.matchAll(/^\s*"([\w.-]+)\//gm), (match) => match[1]!);
+    assert.isAbove(prefixes.length, 30);
+    for (const host of prefixes) {
+      const entry = hosts[host] ?? hosts[`www.${host}`];
+      assert.include(entry?.audit ?? [], "O2", host);
+    }
+  });
+
   it("fails on a host a bundled license notice newly names", () => {
     const findings = checkInventory(
       treeWith(
@@ -1799,6 +1812,7 @@ describe("syncReport", () => {
       write("apps/web/package.json", '{"dependencies":{"@sentry/browser":"9.0.0"}}\n');
       write("apps/server/src/c.ts", "const url = `${DEFAULT_RELAY_URL}/x`;\n");
       write("apps/server/src/b.ts", "const {\n  OLD_BLOCK_URL,\n} = process.env;\n");
+      write("apps/server/src/f.ts", 'const target = Config.string(\n  "T3CODE_OLD_TARGET",\n);\n');
       write(
         "apps/server/src/e.ts",
         'const DSN = "https://k3y@o1.ingest.oldsentry.io/1";\nconst DNS = "https://[2606:4700:4700::1111]/dns-query";\n',
@@ -1889,6 +1903,10 @@ describe("syncReport", () => {
       );
       write("package.json", '{"scripts":{"privacy:check":"true"}}\n');
       write("apps/server/package.json", '{"dependencies":{"@sentry/browser":"9.0.0"}}\n');
+      write(
+        "apps/server/src/f.ts",
+        'const target = Config.string(\n  "T3CODE_RENAMED_TARGET",\n);\n',
+      );
       const paths = [
         "apps/web/package.json",
         "apps/server/package.json",
@@ -1900,6 +1918,7 @@ describe("syncReport", () => {
         "apps/server/src/d.ts",
         "apps/server/src/b.ts",
         "apps/server/src/e.ts",
+        "apps/server/src/f.ts",
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
         "package.json",
@@ -1927,6 +1946,7 @@ describe("syncReport", () => {
       assert.include(report, "**kept@1.1.0** patched with `patches/kept@1.1.0.patch`");
       assert.include(report, "`apps/server/src/a.ts:2` void fetch(");
       assert.include(report, "**T3CODE_NEW_COLLECTOR_URL** `apps/server/src/a.ts:3`");
+      assert.include(report, "**T3CODE_RENAMED_TARGET** `apps/server/src/f.ts:2`");
       assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
       assert.include(report, "`apps/server/src/a.ts:24` const response = await Undici.request(");
       assert.include(report, "`apps/server/src/a.ts:25` const reply = await undiciRequest(");

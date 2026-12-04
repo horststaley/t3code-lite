@@ -315,7 +315,13 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     )
       end++;
     const run = shippedAdded.slice(start, end);
-    const text = run.map((entry) => entry.text).join("\n");
+    // With the three lines before it, so a new name in a call that was already there counts.
+    const before = (tree.read(run[0]!.path) ?? "")
+      .split("\n")
+      .slice(Math.max(0, run[0]!.line - 4), run[0]!.line - 1)
+      .map((line) => `${line}\n`)
+      .join("");
+    const text = before + run.map((entry) => entry.text).join("\n");
     const reads = [
       ...destructured(text),
       ...Array.from(text.matchAll(WRAPPED_ENV_READ), (match) => {
@@ -324,7 +330,8 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       }),
     ];
     for (const { name, index } of reads)
-      addEnv(name, run[text.slice(0, index).split("\n").length - 1]!);
+      if (index >= before.length)
+        addEnv(name, run[text.slice(before.length, index).split("\n").length - 1]!);
     start = end;
   }
   // A member added to a destructuring that was already there: the lines after it close it from the environment.

@@ -227,7 +227,7 @@
       "audit": ["O2"]
     },
     "github.com": {
-      "audit": ["U1", "U3", "U4", "U5", "U7", "C1", "C7", "C14", "O1", "O3", "I1"]
+      "audit": ["U1", "U3", "U4", "U5", "U7", "C1", "C7", "C14", "O1", "O2", "O3", "I1"]
     },
     "github.githubassets.com": {
       "audit": ["O2"]
