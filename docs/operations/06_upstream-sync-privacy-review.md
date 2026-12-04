@@ -18,8 +18,9 @@ merges.
   entries that cover the app's connections to it, or why the app never connects to it (a link the user opens, a
   namespace, a placeholder). A host the source stops naming must leave the list too.
 
-Fork CI runs it as the **Privacy** job on every PR, and its **Build** job scans the built web, desktop and server
-bundles for the removed hosts that only a dependency would bring in (`--bundles`), which can't run locally.
+Fork CI runs it as the **Privacy** job on every PR. Its **Build** job also scans the built web, desktop and server
+bundles for removed hosts that only a dependency would bring in. That scan runs locally too, after a build:
+`node scripts/privacy-check.ts --bundles apps/web/dist apps/desktop/dist-electron apps/server/dist`.
 
 ## Syncing
 

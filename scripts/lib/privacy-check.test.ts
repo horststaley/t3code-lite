@@ -1,11 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  AUDIT_PATH,
   GUARDS,
+  auditIds,
   INVENTORY_PATH,
   checkGuards,
   checkInventory,
@@ -16,7 +19,7 @@ import {
   type Guard,
   type SourceTree,
 } from "./privacy-check.ts";
-import { addedLines } from "./privacy-report.ts";
+import { addedLines, syncReport } from "./privacy-report.ts";
 
 const root = NodePath.resolve(import.meta.dirname, "../..");
 const repoPaths = NodeChildProcess.execFileSync("git", ["ls-files", "-z"], {
@@ -434,6 +437,87 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "react-grab's core (react-grab.com version check, Google Fonts); import react-grab/primitives",
     change: [add("apps/desktop/src/privacyProbe.ts", `import { init } from "react-grab";`)],
   },
+  // Other forms the same items come back in.
+  {
+    what: "GH_TELEMETRY=0 in cliTelemetryOptOuts.ts's table",
+    change: [
+      edit(
+        "apps/server/src/cliTelemetryOptOuts.ts",
+        `  GH_TELEMETRY: "0",`,
+        `  // GH_TELEMETRY: "0",`,
+      ),
+    ],
+  },
+  {
+    what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
+    change: [
+      edit(
+        "packages/provider-muse/src/server/sdk.ts",
+        `MUSE_NO_AUTO_UPDATE: "1",`,
+        `// MUSE_NO_AUTO_UPDATE: "1",`,
+      ),
+    ],
+  },
+  {
+    what: "Codex started with analytics off",
+    change: [
+      edit(
+        "apps/server/src/provider/codexLaunchArgs.ts",
+        "const CODEX_ANALYTICS_OFF",
+        "// const CODEX_ANALYTICS_OFF",
+      ),
+    ],
+  },
+  {
+    what: "the native Clerk SDKs started with telemetry off (Android)",
+    change: [
+      edit(
+        "patches/@clerk__expo-native-components@0.4.8.patch",
+        "+        val options = ClerkConfigurationOptions(",
+        "+        // val options = ClerkConfigurationOptions(",
+      ),
+    ],
+  },
+  {
+    what: "expo-updates used by the app",
+    change: [add("apps/mobile/src/privacyProbe.ts", `import "expo-updates";`)],
+  },
+  {
+    what: "expo-updates used by the app",
+    change: [
+      add("apps/mobile/src/privacyProbe.ts", `const Updates = await import("expo-updates");`),
+    ],
+  },
+  {
+    what: "upstream's releases, install scripts or npm package",
+    change: [serverProbe(`const url = "https://registry.npmjs.org/t3";`)],
+  },
+  {
+    what: "upstream's releases, install scripts or npm package",
+    change: [
+      add("apps/web/src/privacyProbe.ts", `const page = "https://www.npmjs.com/package/t3";`),
+    ],
+  },
+  ...["'@firebase/analytics@0.10.0'", "amplitude-js@8.21.0", "bugsnag-js@4.7.3"].map((key) => ({
+    what: "an analytics or crash-reporting SDK",
+    change: [lockfileWith(key)],
+  })),
+  {
+    what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
+    change: [
+      edit(
+        "scripts/package.json",
+        `"dependencies": {`,
+        `"dependencies": {\n    "@statsig/js-client": "3.31.0",`,
+      ),
+    ],
+  },
+  {
+    what: "upstream's analytics ingest",
+    change: [
+      edit("apps/mobile/index.ts", "\n", `\nvoid fetch("https://ingest.t3.codes/batch/");\n`),
+    ],
+  },
 ];
 
 const guardFor = (what: string, file?: string): Guard => {
@@ -447,6 +531,16 @@ const guardFor = (what: string, file?: string): Guard => {
 describe("privacy guards", () => {
   it("pass on the repository as committed", () => {
     assert.deepStrictEqual(checkGuards(treeWith()), []);
+  });
+
+  it("each name an entry in the audit doc", () => {
+    const ids = auditIds(readRepo(AUDIT_PATH)!);
+    assert.deepStrictEqual(
+      GUARDS.filter((guard) => !ids.has(guard.audit)).map(
+        (guard) => `${guard.audit}: ${guard.what}`,
+      ),
+      [],
+    );
   });
 
   it("each have a case that brings back what they guard", () => {
@@ -554,6 +648,8 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/server/src/bin.ts"));
     assert.isTrue(isShippedSource("packages/shared/src/cliRelease.ts"));
     assert.isTrue(isShippedSource("scripts/install.sh"));
+    assert.isTrue(isShippedSource("apps/mobile/index.ts"));
+    assert.isTrue(isShippedSource("apps/mobile/global.css"));
     assert.isFalse(isShippedSource("apps/server/src/bin.test.ts"));
     assert.isFalse(isShippedSource("apps/marketing/src/pages/index.astro"));
     assert.isFalse(isShippedSource("packages/provider-testing/src/index.ts"));
@@ -614,5 +710,68 @@ describe("addedLines", () => {
       { path: "x.ts", line: 5, text: "two" },
       { path: "x.ts", line: 11, text: "new" },
     ]);
+  });
+});
+
+describe("syncReport", () => {
+  it("reports what a sync adds and the checks it deletes, whatever the user's diff prefix", () => {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "privacy-report-"));
+    try {
+      const git = (args: ReadonlyArray<string>) =>
+        NodeChildProcess.execFileSync("git", ["-c", "diff.noprefix=true", ...args], {
+          cwd: dir,
+          encoding: "utf8",
+        });
+      const write = (path: string, text: string) => {
+        NodeFS.mkdirSync(NodePath.dirname(NodePath.join(dir, path)), { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(dir, path), text);
+      };
+      write("apps/server/src/a.ts", "export const a = 1;\n");
+      write("scripts/lib/privacy-check.ts", "export const GUARDS = [];\n");
+      write(INVENTORY_PATH, '{"hosts":{}}\n');
+      write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
+      git(["init", "-q"]);
+      git(["add", "-A"]);
+      git(["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "base"]);
+      const base = git(["rev-parse", "HEAD"]).trim();
+
+      write(
+        "apps/server/src/a.ts",
+        [
+          "export const a = 1;",
+          'void fetch("https://collector.newvendor.io/v1/launch");',
+          'const url = Config.schema(Schema.URL, "T3CODE_NEW_COLLECTOR_URL");',
+          "const request = HttpClientRequest.get(repoEnv.NEW_OUTBOUND_URL);",
+          "",
+        ].join("\n"),
+      );
+      write(
+        "pnpm-workspace.yaml",
+        'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n',
+      );
+      NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
+      const paths = ["apps/server/src/a.ts", INVENTORY_PATH, "pnpm-workspace.yaml"];
+      const tree: SourceTree = {
+        paths,
+        read: (path) =>
+          paths.includes(path) ? NodeFS.readFileSync(NodePath.join(dir, path), "utf8") : undefined,
+      };
+      const report = syncReport({ root: dir, since: base, tree, git });
+
+      assert.include(report, "**collector.newvendor.io** (not listed yet)");
+      assert.include(report, "`apps/server/src/a.ts:2` void fetch(");
+      assert.include(report, "**T3CODE_NEW_COLLECTOR_URL** `apps/server/src/a.ts:3`");
+      assert.include(report, "`apps/server/src/a.ts:4` const request = HttpClientRequest.get(");
+      assert.include(report, "**NEW_OUTBOUND_URL** `apps/server/src/a.ts:4`");
+      assert.include(
+        report,
+        "**new-package@file:packages/new.tgz** may now run its install script",
+      );
+      assert.notInclude(report, "**esbuild** may now");
+      assert.include(report, "### Checks changed (1)");
+      assert.include(report, "- [ ] `scripts/lib/privacy-check.ts`");
+    } finally {
+      NodeFS.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -20,7 +20,7 @@
       "notContacted": "ids and doc links in the ACP schema, never fetched"
     },
     "antigravity-cli-auto-updater-974169037036.us-central1.run.app": {
-      "audit": ["U3"]
+      "audit": ["U3", "C14"]
     },
     "antigravity.google": {
       "audit": ["C4"]
@@ -38,7 +38,7 @@
       "audit": ["C10"]
     },
     "api.github.com": {
-      "audit": ["U4", "C5", "C7"]
+      "audit": ["U4", "C5", "C7", "I1"]
     },
     "api.linear.app": {
       "audit": ["C7"]
@@ -83,10 +83,10 @@
       "audit": ["C2"]
     },
     "chatgpt.com": {
-      "audit": ["C5", "C16"]
+      "audit": ["C5", "C14", "C16"]
     },
     "claude.ai": {
-      "audit": ["C16"]
+      "audit": ["C14", "C16"]
     },
     "claude.com": {
       "notContacted": "documentation the user opens from a link"
@@ -98,7 +98,7 @@
       "notContacted": "named in an install hint or command the user runs themselves"
     },
     "codeberg.org": {
-      "notContacted": "named in an install hint or command the user runs themselves"
+      "audit": ["C7"]
     },
     "cursor.com": {
       "audit": ["C7"]
@@ -134,19 +134,19 @@
       "notContacted": "named in an install hint or command the user runs themselves"
     },
     "git.cafe": {
-      "notContacted": "named in an install hint or command the user runs themselves"
+      "audit": ["C7"]
     },
     "gitea.com": {
-      "notContacted": "named in an install hint or command the user runs themselves"
+      "audit": ["U3"]
     },
     "github.com": {
-      "audit": ["U1", "U4", "U7", "C7", "O3", "I1"]
+      "audit": ["U1", "U4", "U7", "C1", "C7", "C14", "O1", "O3", "I1"]
     },
     "github.githubassets.com": {
       "audit": ["O2"]
     },
     "gitlab.com": {
-      "notContacted": "named in an install hint or command the user runs themselves"
+      "audit": ["C7"]
     },
     "googlechromelabs.github.io": {
       "notContacted": "a source comment or generated doc string"
@@ -203,7 +203,7 @@
       "audit": ["C11"]
     },
     "opencode.ai": {
-      "notContacted": "a URL the server compares a stored key's server against, never fetched"
+      "audit": ["C4"]
     },
     "openoffice.org": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
@@ -260,7 +260,7 @@
       "audit": ["C9"]
     },
     "source.tanstack.com": {
-      "notContacted": "named in an install hint or command the user runs themselves"
+      "audit": ["C7"]
     },
     "storage.googleapis.com": {
       "audit": ["C9", "C14"]
@@ -284,7 +284,7 @@
       "notContacted": "a source comment or generated doc string"
     },
     "www.apple.com": {
-      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+      "notContacted": "plist DTD identifiers, and the source URLs of the bundled device models, recorded at build time"
     },
     "www.bing.com": {
       "audit": ["C9"]

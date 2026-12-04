@@ -7,6 +7,7 @@ import {
   isReservedHost,
   isShippedSource,
   lockfilePackages,
+  workspaceManifests,
   type SourceTree,
 } from "./privacy-check.ts";
 
@@ -35,15 +36,20 @@ export function addedLines(diff: string): Array<AddedLine> {
 }
 
 const NETWORK_CALL =
-  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\bhttps?\.(request|get)\(|\bnet\.(request|fetch)\(|\bsession\.fetch\(|\bHttpClient\b|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\bhttps?\.(request|get)\(|\bnet\.(request|fetch)\(|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
 const TELEMETRY_WORD =
-  /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|\botlp\b|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
+  /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
-  /process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\(["']([A-Z][A-Z0-9_]+)["']\)|\benv\[["']([A-Z][A-Z0-9_]+)["']\]|import\.meta\.env\.([A-Z][A-Z0-9_]+)/g;
+  /process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|\benv\[["']([A-Z][A-Z0-9_]+)["']\]|import\.meta\.env\.([A-Z][A-Z0-9_]+)|\brepoEnv\.([A-Z][A-Z0-9_]+)|\brepoEnv\[["']([A-Z][A-Z0-9_]+)["']\]/g;
 
 function allowedBuilds(workspace: string): Set<string> {
   const block = /^allowBuilds:\n((?: {2}.*\n|\s*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
-  return new Set(Array.from(block.matchAll(/^ {2}'?([^':\s]+)'?: true$/gm), (match) => match[1]!));
+  return new Set(
+    Array.from(
+      block.matchAll(/^ {2}(?:'([^']+)'|"([^"]+)"|([^\s:'"]+)):\s*true\s*$/gm),
+      (match) => match[1] ?? match[2] ?? match[3]!,
+    ),
+  );
 }
 
 function directDependencies(
@@ -51,8 +57,7 @@ function directDependencies(
   paths: ReadonlyArray<string>,
 ) {
   const names = new Map<string, string>();
-  for (const path of paths) {
-    if (!/^(apps\/[^/]+\/|packages\/[^/]+\/)?package\.json$/.test(path)) continue;
+  for (const path of workspaceManifests(paths, read("pnpm-workspace.yaml") ?? "")) {
     const manifest = JSON.parse(read(path) ?? "{}");
     for (const field of [
       "dependencies",
@@ -90,7 +95,18 @@ export function syncReport({ since, tree, git }: ReportInput): string {
     return text.includes("\0") ? undefined : text;
   };
 
-  const diff = git(["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, "--"]);
+  // Fixed prefixes: the reader below expects `b/`, whatever the user's diff.noprefix says.
+  const diff = git([
+    "diff",
+    "-U0",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-renames",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    base,
+    "--",
+  ]);
   const added = addedLines(diff);
   const shippedAdded = added.filter((entry) => isShippedSource(entry.path));
   const out: Array<string> = [];
@@ -105,16 +121,14 @@ export function syncReport({ since, tree, git }: ReportInput): string {
 
   // Hosts named in shipped source now that weren't at the base.
   const baseHosts = new Set<string>();
-  for (const line of git([
-    "grep",
-    "-I",
-    "-i",
-    "-o",
-    "-E",
-    "(https?|wss?)://[a-z0-9.-]+",
-    base,
-    "--",
-  ]).split("\n")) {
+  let urlLines = "";
+  try {
+    urlLines = git(["grep", "-I", "-i", "-o", "-E", "(https?|wss?)://[a-z0-9.-]+", base, "--"]);
+  } catch (error) {
+    // git grep exits 1 when nothing matches.
+    if ((error as { status?: number }).status !== 1) throw error;
+  }
+  for (const line of urlLines.split("\n")) {
     const [, path, ...rest] = line.split(":");
     if (path !== undefined && isShippedSource(path))
       for (const host of hostsIn(rest.join(":"))) baseHosts.add(host);
@@ -202,18 +216,23 @@ export function syncReport({ since, tree, git }: ReportInput): string {
     depItems,
   );
 
-  const guardFiles = [
+  const checkFiles = new Set([
     INVENTORY_PATH,
     "docs/privacy/outbound-connections.md",
+    "docs/operations/06_upstream-sync-privacy-review.md",
+    "scripts/privacy-check.ts",
     "scripts/lib/privacy-check.ts",
-  ];
-  const touched = [...new Set(added.map((entry) => entry.path))].filter((path) =>
-    guardFiles.includes(path),
-  );
+    "scripts/lib/privacy-check.test.ts",
+    "scripts/lib/privacy-report.ts",
+    ".github/workflows/fork-ci.yml",
+  ]);
   section(
     "Checks changed",
-    "The sync changed the checks or their lists. Say why for each.",
-    touched.map((path) => `- [ ] \`${path}\``),
+    "The sync changed, or deleted, the checks, their lists or the CI that runs them. Say why for each.",
+    git(["diff", "--name-only", "--no-renames", base, "--"])
+      .split("\n")
+      .filter((path) => checkFiles.has(path))
+      .map((path) => `- [ ] \`${path}\``),
   );
   return `${out.join("\n")}\n`;
 }

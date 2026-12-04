@@ -24,7 +24,9 @@ const LOCKFILE_PATH = "pnpm-lock.yaml";
 const SHIPPED = [
   /^apps\/(server|web|desktop|mobile)\/src\//,
   /^apps\/mobile\/(modules|plugins)\//,
-  /^apps\/mobile\/app\.config\.ts$/,
+  /^apps\/mobile\/(app\.config|index)\.ts$/,
+  /^apps\/mobile\/assets\//,
+  /^apps\/mobile\/[^/]+\.css$/,
   /^apps\/desktop\/(resources|gnome-extension)\//,
   /^apps\/server\/resources\//,
   /^apps\/web\/(index|epub-preview)\.html$/,
@@ -209,7 +211,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "noPackage",
     audit: "T1",
     what: "an analytics or crash-reporting SDK",
-    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|@segment\/.+|analytics-node|@bugsnag\/.+|rollbar|logrocket.*|@datadog\/.+|dd-trace|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
+    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|logrocket.*|@datadog\/.+|dd-trace|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
   },
   {
     kind: "noPackage",
@@ -221,26 +223,27 @@ export const GUARDS: ReadonlyArray<Guard> = [
 
   // The CLIs t3-lite starts: their own telemetry (#2, #6) and update checks (#5, #7). Set only where unset.
   ...[
-    ["AZURE_CORE_COLLECT_TELEMETRY", "no"],
-    ["GLAB_SEND_TELEMETRY", "0"],
-    ["GH_TELEMETRY", "0"],
-    ["HOMEBREW_NO_ANALYTICS", "1"],
-    ["SRC_NO_TELEMETRY", "1"],
-    ["DISABLE_TELEMETRY", "1"],
-    ["DISABLE_ERROR_REPORTING", "1"],
-    ["ORIGIN_NO_TELEMETRY", "1"],
-    ["GRAPHITE_DISABLE_TELEMETRY", "1"],
-  ].map(([name, value]) => optOut("Telemetry", CLI_TELEMETRY, name!, value!)),
+    // Forge CLIs (C7), Homebrew in provider version checks (U3), Claude Code (C4).
+    ["AZURE_CORE_COLLECT_TELEMETRY", "no", "C7"],
+    ["GLAB_SEND_TELEMETRY", "0", "C7"],
+    ["GH_TELEMETRY", "0", "C7"],
+    ["HOMEBREW_NO_ANALYTICS", "1", "U3"],
+    ["SRC_NO_TELEMETRY", "1", "C7"],
+    ["DISABLE_TELEMETRY", "1", "C4"],
+    ["DISABLE_ERROR_REPORTING", "1", "C4"],
+    ["ORIGIN_NO_TELEMETRY", "1", "C7"],
+    ["GRAPHITE_DISABLE_TELEMETRY", "1", "C7"],
+  ].map(([name, value, audit]) => optOut(audit!, CLI_TELEMETRY, name!, value!)),
   {
     kind: "present",
-    audit: "Telemetry",
+    audit: "C7",
     what: "the server applying the CLIs' telemetry switches at start",
     in: "apps/server/src/bin.ts",
     pattern: /^\s*applyCliTelemetryOptOuts\(process\.env\);/m,
   },
   {
     kind: "present",
-    audit: "Telemetry",
+    audit: "C4",
     what: "Codex started with analytics off",
     in: "apps/server/src/provider/codexLaunchArgs.ts",
     pattern: /"analytics\.enabled=false"/,
@@ -250,7 +253,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts",
   ].map((file): Present => ({
     kind: "present",
-    audit: "Telemetry",
+    audit: "C7",
     what: "SRC_NO_TELEMETRY=1 on the `src auth` commands",
     in: file,
     pattern: /SRC_NO_TELEMETRY: "1"/,
@@ -324,7 +327,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "U4",
     what: "upstream's releases, install scripts or npm package",
     pattern:
-      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|registry\.npmjs\.org\/t3\//,
+      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|(registry\.npmjs\.org|npmjs\.com\/package)\/t3(?![\w.-])/,
   },
   {
     kind: "present",
@@ -359,7 +362,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "U6",
     what: "expo-updates used by the app",
-    pattern: /from ["']expo-updates["']|require\(["']expo-updates["']\)/,
+    pattern: /["']expo-updates(\/[^"']*)?["']/,
+    code: true,
   },
   {
     kind: "absent",
@@ -479,7 +483,14 @@ const matchesPath = (match: PathMatch, path: string) =>
     ? path === match || (match.endsWith("/") && path.startsWith(match))
     : match.test(path);
 
-const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#)/;
+// A patch's added lines start with `+`, so a commented-out line there is a comment too.
+const COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
+
+const withoutComments = (text: string) =>
+  text
+    .split("\n")
+    .filter((line) => !COMMENT_LINE.test(line))
+    .join("\n");
 
 function lineOf(text: string, index: number): number {
   let line = 1;
@@ -487,10 +498,24 @@ function lineOf(text: string, index: number): number {
   return line;
 }
 
+/** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */
+export function workspaceManifests(paths: ReadonlyArray<string>, workspace: string): Array<string> {
+  const block = /^packages:\n((?:[ \t]+-.*\n?)*)/m.exec(workspace)?.[1] ?? "";
+  const globs = Array.from(
+    block.matchAll(/^[ \t]+-\s*["']?([^"'\s]+)["']?/gm),
+    (match) => match[1]!,
+  )
+    .filter((glob) => !glob.startsWith("!"))
+    .map(
+      (glob) =>
+        new RegExp(`^${glob.replaceAll(".", "\\.").replaceAll("*", "[^/]+")}/package\\.json$`),
+    );
+  return paths.filter((path) => path === "package.json" || globs.some((re) => re.test(path)));
+}
+
 function directDependencies(tree: SourceTree): Set<string> {
   const names = new Set<string>();
-  for (const path of tree.paths) {
-    if (!/^(apps\/[^/]+\/|packages\/[^/]+\/)?package\.json$/.test(path)) continue;
+  for (const path of workspaceManifests(tree.paths, tree.read("pnpm-workspace.yaml") ?? "")) {
     const manifest = JSON.parse(tree.read(path) ?? "{}");
     for (const field of [
       "dependencies",
@@ -556,7 +581,7 @@ export function checkGuards(
       case "present": {
         const files = tree.paths.filter((p) => matchesPath(guard.in, p));
         const found = files.some((path) => {
-          const text = tree.read(path) ?? "";
+          const text = withoutComments(tree.read(path) ?? "");
           const count = guard.pattern.global
             ? (text.match(guard.pattern)?.length ?? 0)
             : guard.pattern.test(text)
