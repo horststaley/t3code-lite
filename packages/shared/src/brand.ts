@@ -87,7 +87,8 @@ export const KEPT_T3_NAME = new RegExp(
 
 /**
  * Any of `KEPT_T3` as a translation may write it: inflected ("T3 Connects"), joined
- * ("T3-Connections"), capitalised ("T3-Relay") or spaced otherwise ("T3\u00a0Connect", "}=T3;"), and
+ * ("T3-Connections", "T3\u2011Connect"), capitalised ("T3-Relay") or spaced otherwise ("T3\u00a0Connect",
+ * "}=T3;"), and
  * so also any longer word it starts.
  */
 export const KEPT_T3_STEM = new RegExp(
@@ -97,9 +98,9 @@ export const KEPT_T3_STEM = new RegExp(
         /^T3 (\w)/,
         (_, first: string) => `T3 [${first.toUpperCase()}${first.toLowerCase()}]`,
       )
-      .replaceAll(" ", "[\\s-]*"),
+      .replaceAll(" ", String.raw`[\s\p{Pd}\u00ad]*`),
   ).join("|"),
-  "g",
+  "gu",
 );
 
 /** Upstream's name where it must stay, as in the notice below. */

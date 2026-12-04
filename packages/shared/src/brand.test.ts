@@ -261,6 +261,8 @@ describe("rebrandCatalog", () => {
       "T3-Threads über das T3-Relay erstellen",
       "T3-Threads, const { workflow }=T3;",
       "Skapa T3-trådar via T3\u00a0Connects tjänst",
+      "T3-Threads über T3\u2011Connect laufen",
+      "T3-Threads über T3\u00adConnect laufen",
     ]) {
       expect(rebrand("Create T3 threads on the T3 server", translation)).toBe(translation);
     }
@@ -270,6 +272,10 @@ describe("rebrandCatalog", () => {
     );
     expect(rebrand("Create T3 threads", "T3-Threads, auf Basis von T3\u00a0Code")).toBe(
       "V3-Studio-Threads, auf Basis von T3\u00a0Code",
+    );
+    // A compound keeps the hyphen it is written with.
+    expect(rebrand("Create T3 threads", "T3\u2011Threads erstellen")).toBe(
+      "V3-Studio\u2011Threads erstellen",
     );
     // Upstream's full name, renamed on its own, isn't counted.
     expect(rebrand("Open T3 Code in this T3 home", "Öppna T3 Codes T3-hem")).toBe(

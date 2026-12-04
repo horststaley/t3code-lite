@@ -25,6 +25,7 @@ const NOT_SHIPPED = /\.test\.|\/test\/|\/__tests__\/|testkit|\/fixtures\//;
 const UNCHECKED = new Set([
   // The swap itself, which spells the names it replaces.
   "packages/shared/src/brand.ts",
+  "packages/shared/src/brandCatalog.ts",
 ]);
 // Code a string holds, which the server writes into Pi's extension folder: its strings reach the
 // agent, its line comments never do.
