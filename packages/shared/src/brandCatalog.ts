@@ -58,9 +58,9 @@ const TRANSLATED_T3 = new RegExp(String.raw`(?<![${JOINS_T3}])T3(?!\w|[ \u00a0${
 
 /**
  * Whether a translation's every "T3" names the app: its English names the app by the shorthand
- * alone, the translation as written names no kept "T3" in any form, and it says "T3" no more often than its
- * English names the app. Any other is left as translated: which of its "T3"s is the app, or code
- * and T3 Tools' services, no rule can tell.
+ * alone, the translation as written names no kept "T3" in any form, and it says "T3" no more often
+ * than its English names the app. Any other is left as translated: which of its "T3"s is the app,
+ * or code and T3 Tools' services, no rule can tell.
  */
 const translatesShorthand = (source: unknown, renamedSource: unknown, translation: unknown) =>
   namesShorthand(source) &&

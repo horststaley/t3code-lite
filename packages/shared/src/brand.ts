@@ -60,9 +60,11 @@ export const UPSTREAM_SHORTHAND = [
  */
 export const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}_\p{Pd}\u00ad`;
 
+const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Any phrase of `UPSTREAM_SHORTHAND`, never inside a word or a compound. */
 export const SHORTHAND = new RegExp(
-  `(?<![${JOINS_T3}])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+  `(?<![${JOINS_T3}])(?:${UPSTREAM_SHORTHAND.map((phrase) => escapeRegExp(phrase.replace("{T3}", "T3"))).join("|")})`,
   "gu",
 );
 
@@ -82,8 +84,6 @@ export const KEPT_T3 = [
   "[!T3-INSIGHT-",
   "} = T3;",
 ];
-
-const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Any of `KEPT_T3`, each whole, so new text such as "T3 Toolshed" isn't taken for "T3 Tools". */
 export const KEPT_T3_NAME = new RegExp(

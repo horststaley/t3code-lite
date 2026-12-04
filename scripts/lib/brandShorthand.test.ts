@@ -40,6 +40,8 @@ const GNOME_BUNDLE = "apps/desktop/gnome-extension/bundle.json";
 // A comment in the stylesheet the diff theme holds as a string; never shown.
 const STYLESHEET_COMMENT = "T3 blue";
 
+const read = (path: string) => NodeFS.readFileSync(NodePath.join(ROOT, path), "utf8");
+
 const stringsOf = (value: unknown): ReadonlyArray<string> =>
   typeof value === "string"
     ? [value]
@@ -51,7 +53,7 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
   const strings: Array<{ at: string; text: string }> = [];
   for (const path of NodeFS.globSync(SHIPPED, { cwd: ROOT })) {
     if (NOT_SHIPPED.test(path) || UNCHECKED.has(path)) continue;
-    const source = NodeFS.readFileSync(NodePath.join(ROOT, path), "utf8");
+    const source = read(path);
     if (!source.includes("T3")) continue;
     const kind = path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
@@ -69,18 +71,14 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
   }
   strings.push({
     at: PAGE_SHELL,
-    text: NodeFS.readFileSync(NodePath.join(ROOT, PAGE_SHELL), "utf8"),
+    text: read(PAGE_SHELL),
   });
-  const desktop: { productName?: string } = JSON.parse(
-    NodeFS.readFileSync(NodePath.join(ROOT, DESKTOP_PACKAGE), "utf8"),
-  );
+  const desktop: { productName?: string } = JSON.parse(read(DESKTOP_PACKAGE));
   if (desktop.productName) strings.push({ at: DESKTOP_PACKAGE, text: desktop.productName });
-  const bundle: { files: ReadonlyArray<string> } = JSON.parse(
-    NodeFS.readFileSync(NodePath.join(ROOT, GNOME_BUNDLE), "utf8"),
-  );
+  const bundle: { files: ReadonlyArray<string> } = JSON.parse(read(GNOME_BUNDLE));
   for (const name of bundle.files.filter((file) => file.endsWith(".json"))) {
     const path = NodePath.posix.join(NodePath.posix.dirname(GNOME_BUNDLE), name);
-    const metadata: unknown = JSON.parse(NodeFS.readFileSync(NodePath.join(ROOT, path), "utf8"));
+    const metadata: unknown = JSON.parse(read(path));
     for (const text of stringsOf(metadata)) strings.push({ at: path, text });
   }
   return strings;
