@@ -36,6 +36,8 @@ const SHIPPED = [
   /^scripts\/install\.(sh|ps1)$/,
   // Copied into the published npm package by scripts/build-npm-launcher.ts.
   /^scripts\/npm-launcher\//,
+  // The hosted web app's routes, which Vercel serves.
+  /^apps\/web\/vercel\.ts$/,
   /^\.github\/triage\//,
 ];
 const NOT_SHIPPED = [
@@ -54,7 +56,7 @@ export function isShippedSource(path: string): boolean {
 }
 
 const HOST_IN_URL =
-  /\b(?:https?|wss?):\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
+  /(?:\b(?:https?|wss?):|(?<=["'`(=]))\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|[0-9]{1,3}))(?![a-z0-9-])/gi;
 
 // A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only common
 // top-level domains count, so names in code such as `"cli.update.run"` or `"libtranscribe.so"` don't, and
@@ -112,7 +114,8 @@ interface Present {
   readonly kind: "present";
   readonly audit: string;
   readonly what: string;
-  readonly in: PathMatch;
+  /** The files to look in, or the patch pnpm-workspace.yaml's patchedDependencies applies to a package. */
+  readonly in: PathMatch | { readonly patchOf: string };
   readonly pattern: RegExp;
   readonly count?: number;
 }
@@ -219,15 +222,17 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "present",
     audit: "T7",
     what: "the native Clerk SDKs started with telemetry off (Android)",
-    in: /^patches\/@clerk__expo-native-components@/,
+    in: { patchOf: "@clerk/expo-native-components" },
     pattern: /^\+.*telemetryEnabled = false/m,
   },
   {
     kind: "present",
     audit: "T7",
     what: "the native Clerk SDKs started with telemetry off (iOS)",
-    in: /^patches\/@clerk__expo-native-components@/,
-    pattern: /^\+.*telemetryEnabled: false/m,
+    in: { patchOf: "@clerk/expo-native-components" },
+    // Both of the iOS setup's branches: the keychain-error one and the normal one.
+    pattern: /^\+.*telemetryEnabled: false/gm,
+    count: 2,
   },
   {
     kind: "noPackage",
@@ -554,13 +559,24 @@ const matchesPath = (match: PathMatch, path: string) =>
 // A patch's added lines start with `+`, so a commented-out line there is a comment too.
 const COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
 
-// Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks. A `/*` inside a string
-// can blank too much, which makes a required setting look missing: a loud failure, never a silent pass.
+/** A line up to a trailing `// comment`: a `//` after whitespace, outside any quotes (so not a URL's). */
+function withoutTrailingComment(line: string): string {
+  for (const match of line.matchAll(/(^|\s)\/\//g)) {
+    const before = line.slice(0, match.index + match[1]!.length);
+    if (['"', "'", "`"].every((quote) => (before.split(quote).length - 1) % 2 === 0)) return before;
+  }
+  return line;
+}
+
+// Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks, then comment lines and
+// trailing `//` comments go. A `/*` inside a string can blank too much, which makes a required setting look
+// missing: a loud failure, never a silent pass.
 const withoutComments = (text: string) =>
   text
     .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
     .split("\n")
     .filter((line) => !COMMENT_LINE.test(line))
+    .map(withoutTrailingComment)
     .join("\n");
 
 function lineOf(text: string, index: number): number {
@@ -570,6 +586,14 @@ function lineOf(text: string, index: number): number {
 }
 
 /** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */
+/** The patch files pnpm-workspace.yaml's patchedDependencies applies to `name`, at any version. */
+export function patchFiles(workspace: string, name: string): Array<string> {
+  const block = /^patchedDependencies:\n((?:[ \t]+.*\n|[ \t]*\n)*)/m.exec(workspace)?.[1] ?? "";
+  return Array.from(block.matchAll(/^[ \t]+["']?([^"'\s#]+?)["']?:[ \t]*["']?([^"'\s#]+)["']?/gm))
+    .filter(([, spec]) => spec === name || spec!.startsWith(`${name}@`))
+    .map(([, , file]) => file!);
+}
+
 export function workspaceManifests(paths: ReadonlyArray<string>, workspace: string): Array<string> {
   const block = /^packages:\n((?:[ \t]+-.*\n?)*)/m.exec(workspace)?.[1] ?? "";
   const globs = Array.from(
@@ -650,7 +674,11 @@ export function checkGuards(
         break;
       }
       case "present": {
-        const files = tree.paths.filter((p) => matchesPath(guard.in, p));
+        const where = guard.in;
+        const files =
+          typeof where === "object" && "patchOf" in where
+            ? patchFiles(tree.read("pnpm-workspace.yaml") ?? "", where.patchOf)
+            : tree.paths.filter((p) => matchesPath(where, p));
         const found = files.some((path) => {
           const text = withoutComments(tree.read(path) ?? "");
           const count = guard.pattern.global
@@ -661,7 +689,10 @@ export function checkGuards(
           return count >= (guard.count ?? 1);
         });
         if (!found) {
-          const path = typeof guard.in === "string" ? guard.in : files[0];
+          const path =
+            typeof where === "string"
+              ? where
+              : (files[0] ?? ("patchOf" in where ? "pnpm-workspace.yaml" : undefined));
           findings.push({
             audit: guard.audit,
             message: `${guard.what}: no longer found`,

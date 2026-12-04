@@ -50,7 +50,7 @@
       "audit": ["C10"]
     },
     "api.github.com": {
-      "audit": ["U4", "C5", "C7", "I1"]
+      "audit": ["U1", "U4", "U5", "C5", "C7", "I1"]
     },
     "api.linear.app": {
       "audit": ["C7"]
@@ -215,7 +215,7 @@
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "github.com": {
-      "audit": ["U1", "U4", "U7", "C1", "C7", "C14", "O1", "O3", "I1"]
+      "audit": ["U1", "U3", "U4", "U5", "U7", "C1", "C7", "C14", "O1", "O3", "I1"]
     },
     "github.githubassets.com": {
       "audit": ["O2"]
@@ -258,6 +258,9 @@
     },
     "kagi.com": {
       "audit": ["C9"]
+    },
+    "latest.app.t3.codes": {
+      "notContacted": "a route target in the hosted web app's Vercel config: a browser opening the hosted app is sent there, the app itself never calls it"
     },
     "linear.app": {
       "notContacted": "a page the user opens from a link or button"
@@ -347,7 +350,7 @@
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "raw.githubusercontent.com": {
-      "audit": ["C5", "O2", "I1"]
+      "audit": ["C5", "C7", "O2", "I1"]
     },
     "region1.v2.argotunnel.com": {
       "audit": ["C1"]
@@ -356,7 +359,7 @@
       "audit": ["C1"]
     },
     "registry.npmjs.org": {
-      "audit": ["U3"]
+      "audit": ["U3", "C10", "C14", "I1"]
     },
     "releases.fx.sh": {
       "audit": ["U3"]

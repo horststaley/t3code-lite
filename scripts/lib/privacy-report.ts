@@ -60,11 +60,11 @@ export function addedLines(diff: string): Array<AddedLine> {
 }
 
 const NETWORK_CALL =
-  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
+  /\bfetch\(|\bnew (WebSocket|EventSource|XMLHttpRequest)\b|\bsendBeacon\(|\b(Node)?([Nn]et|[Tt]ls|[Hh]ttps?|[Hh]ttp2|[Dd]gram|[Dd]ns)\.(request|get|fetch|connect|createConnection|createSocket|resolve\w*|lookup)\(|\bnew (Node)?[Nn]et\.Socket\b|\bsession\.fetch\(|\bHttpClient(Request\.\w+\()?\b|\b\w*[Hh]ttpClient\.(get|post|put|patch|del|delete|head|options|execute)\(|\b(download|upload)Async\(|\bURLSession\b|\bHttpURLConnection\b|\bOkHttp|\breqwest::|\bcurl\s+-|\bInvoke-(WebRequest|RestMethod)\b/;
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
-  /process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|\benv\[["']([A-Z][A-Z0-9_]+)["']\]|import\.meta\.env\.([A-Z][A-Z0-9_]+)|\brepoEnv\.([A-Z][A-Z0-9_]+)|\brepoEnv\[["']([A-Z][A-Z0-9_]+)["']\]/g;
+  /process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|import\.meta\.env\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\[["']([A-Z][A-Z0-9_]+)["']\]|\bConfig\.\w+\(([A-Z][A-Z0-9_]+)\)|\b\w+\(["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/g;
 
 function allowedBuilds(workspace: string): Set<string> {
   const block = /^allowBuilds:\n((?: {2}.*\n|\s*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
@@ -165,7 +165,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       "-i",
       "-o",
       "-E",
-      "(https?|wss?)://[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+[\"'`/]",
+      "(https?|wss?)://[a-z0-9.-]+|[\"'`(=]//[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]",
       base,
       "--",
     ]);

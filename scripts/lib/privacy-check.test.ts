@@ -566,6 +566,37 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the native Clerk SDKs started with telemetry off (Android)",
+    change: [
+      add("patches/@clerk__expo-native-components@0.4.9.patch", "+export const version = 9;\n"),
+      edit(
+        "pnpm-workspace.yaml",
+        `"@clerk/expo-native-components@0.4.8": patches/@clerk__expo-native-components@0.4.8.patch`,
+        `"@clerk/expo-native-components@0.4.9": patches/@clerk__expo-native-components@0.4.9.patch`,
+      ),
+    ],
+  },
+  {
+    what: "the native Clerk SDKs started with telemetry off (iOS)",
+    change: [
+      edit(
+        "patches/@clerk__expo-native-components@0.4.8.patch",
+        "telemetryEnabled: false,\n",
+        "telemetryEnabled: true,\n",
+      ),
+    ],
+  },
+  {
+    what: "Codex started with analytics off",
+    change: [
+      edit(
+        "apps/server/src/provider/codexLaunchArgs.ts",
+        `const CODEX_ANALYTICS_OFF = ["-c", "analytics.enabled=false"];`,
+        `const CODEX_ANALYTICS_OFF: Array<string> = []; // ["-c", "analytics.enabled=false"]`,
+      ),
+    ],
+  },
+  {
     what: "expo-updates used by the app",
     change: [add("apps/mobile/src/privacyProbe.ts", `import "expo-updates";`)],
   },
@@ -691,6 +722,20 @@ describe("host inventory", () => {
     assert.include(findings[0]!.message, "edge.newvendor.io is a new host");
   });
 
+  it("fails on a protocol-relative host it doesn't list", () => {
+    const findings = checkInventory(
+      treeWith(
+        edit(
+          "apps/web/index.html",
+          "</head>",
+          `<script src="//cdn.tracker-vendor.net/t.js"></script></head>`,
+        ),
+      ),
+    );
+    assert.lengthOf(findings, 1);
+    assert.include(findings[0]!.message, "cdn.tracker-vendor.net is a new host");
+  });
+
   it("fails on a listed host the source no longer names", () => {
     const findings = checkInventory(
       treeWith(withInventory({ "gone.tracker.io": { notContacted: "a link" } })),
@@ -746,6 +791,15 @@ describe("hostsIn", () => {
       ["region1.v2.argotunnel.com", "cursor.com"],
     );
   });
+
+  it("reads protocol-relative URLs after a quote, parenthesis or equals sign", () => {
+    assert.deepStrictEqual(
+      hostsIn(
+        `<script src="//cdn.vendor.net/t.js"> url(//fonts.vendor.io/a) a = 1 // b.vendor.com`,
+      ),
+      ["cdn.vendor.net", "fonts.vendor.io"],
+    );
+  });
 });
 
 describe("isShippedSource", () => {
@@ -755,6 +809,8 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("scripts/install.sh"));
     assert.isTrue(isShippedSource("apps/mobile/index.ts"));
     assert.isTrue(isShippedSource("apps/mobile/global.css"));
+    assert.isTrue(isShippedSource("apps/web/vercel.ts"));
+    assert.isTrue(isShippedSource("scripts/npm-launcher/t3.mjs"));
     assert.isFalse(isShippedSource("apps/server/src/bin.test.ts"));
     assert.isFalse(isShippedSource("apps/marketing/src/pages/index.astro"));
     assert.isFalse(isShippedSource("packages/provider-testing/src/index.ts"));
@@ -839,7 +895,10 @@ describe("syncReport", () => {
         NodeFS.mkdirSync(NodePath.dirname(NodePath.join(dir, path)), { recursive: true });
         NodeFS.writeFileSync(NodePath.join(dir, path), text);
       };
-      write("apps/server/src/a.ts", 'export const a = 1;\nconst OLD = "edge.oldvendor.io";\n');
+      write(
+        "apps/server/src/a.ts",
+        'export const a = 1;\nconst OLD = "edge.oldvendor.io";\nconst EDGE = "edge.portvendor.io:7844";\n',
+      );
       write("scripts/lib/privacy-check.ts", "export const GUARDS = [];\n");
       write(INVENTORY_PATH, '{"hosts":{}}\n');
       write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
@@ -856,7 +915,14 @@ describe("syncReport", () => {
           'const url = Config.schema(Schema.URL, "T3CODE_NEW_COLLECTOR_URL");',
           "const request = HttpClientRequest.get(repoEnv.NEW_OUTBOUND_URL);",
           'const OLD = "edge.oldvendor.io";',
+          'const EDGE = "edge.portvendor.io:7844";',
           'const socket = NodeNet.connect({ host: "edge.newvendor.io", port: 7844 });',
+          "const ping = (env: NodeJS.ProcessEnv) => env.T3CODE_USAGE_PING_URL;",
+          'const base = environment["T3CODE_OTHER_BASE"] ?? processEnv.T3CODE_THIRD;',
+          "const response = yield* httpClient.get(destination);",
+          "yield* client.httpClient.execute(request);",
+          'const endpoint = trimmedString("T3CODE_NEW_ENDPOINT");',
+          "const token = Config.String(NEW_OUTBOUND_TOKEN);",
           "",
         ].join("\n"),
       );
@@ -886,7 +952,15 @@ describe("syncReport", () => {
       assert.include(report, "**NEW_OUTBOUND_URL** `apps/server/src/a.ts:4`");
       assert.include(report, "**edge.newvendor.io** (not listed yet)");
       assert.notInclude(report, "edge.oldvendor.io");
-      assert.include(report, "`apps/server/src/a.ts:6` const socket = NodeNet.connect(");
+      assert.notInclude(report, "edge.portvendor.io");
+      assert.include(report, "`apps/server/src/a.ts:7` const socket = NodeNet.connect(");
+      assert.include(report, "**T3CODE_USAGE_PING_URL** `apps/server/src/a.ts:8`");
+      assert.include(report, "**T3CODE_OTHER_BASE** `apps/server/src/a.ts:9`");
+      assert.include(report, "**T3CODE_THIRD** `apps/server/src/a.ts:9`");
+      assert.include(report, "`apps/server/src/a.ts:10` const response = yield* httpClient.get(");
+      assert.include(report, "`apps/server/src/a.ts:11` yield* client.httpClient.execute(");
+      assert.include(report, "**T3CODE_NEW_ENDPOINT** `apps/server/src/a.ts:12`");
+      assert.include(report, "**NEW_OUTBOUND_TOKEN** `apps/server/src/a.ts:13`");
       assert.include(report, '`apps/server/src/caf\u00e9 "q".ts:1` void fetch(');
       assert.include(
         report,
