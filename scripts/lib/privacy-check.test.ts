@@ -173,7 +173,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "the Cursor SDK's analytics events dropped (its require and import builds)",
     change: [
       edit(
-        "patches/@cursor__sdk@1.5.3.patch",
+        "patches/@cursor__sdk@1.5.4.patch",
         "function tt(t,r,e){}async function rt(",
         "function tt(t,r,e){const n=(0,V.Lc)(t);}async function rt(",
       ),
@@ -183,9 +183,9 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     what: "the Cursor SDK's analytics events dropped (its Bun build)",
     change: [
       edit(
-        "patches/@cursor__sdk@1.5.3.patch",
-        "function e0e(e,t,r){}async function ADe(",
-        "function e0e(e,t,r){let n=Eg(e);}async function ADe(",
+        "patches/@cursor__sdk@1.5.4.patch",
+        "function M1e(e,t,r){}async function AMe(",
+        "function M1e(e,t,r){let n=kg(e);}async function AMe(",
       ),
     ],
   },
@@ -1438,13 +1438,19 @@ describe("privacy guards", () => {
   });
 
   it("skip comment lines where a guard says so", () => {
-    const guard = guardFor("a hint to run upstream's `t3` npm package");
     assert.deepStrictEqual(
       checkGuards(
         treeWith(
           add("apps/web/src/privacyProbe.ts", "// A job started as `npx t3 serve &` stops."),
+          add(
+            "apps/web/src/fontProbe.ts",
+            "// Office previews load whole faces through `loadBundledFontBytes`.",
+          ),
         ),
-        [guard],
+        [
+          guardFor("a hint to run upstream's `t3` npm package"),
+          guardFor("an Office font load that skips fonts.ts and its CDN switch"),
+        ],
       ),
       [],
     );
