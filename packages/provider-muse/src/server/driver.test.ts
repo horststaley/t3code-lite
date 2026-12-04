@@ -214,3 +214,42 @@ it.layer(layerTest)("MuseDriver usage", (it) => {
       }),
   );
 });
+
+it.layer(
+  TestProviderHost.layer({
+    runBackgroundWork: false,
+    settings: { ...DEFAULT_SERVER_SETTINGS, enableProviderUpdateChecks: true },
+  }).pipe(
+    Layer.provideMerge(NodeServices.layer),
+    Layer.provideMerge(IdAllocator.layer),
+    Layer.provideMerge(McpProviderSessions.layer),
+    Layer.provideMerge(ProviderLatestVersions.layer),
+    Layer.provideMerge(
+      Layer.succeed(
+        ProviderEventLoggers.ProviderEventLoggers,
+        ProviderEventLoggers.NoOpProviderEventLoggers,
+      ),
+    ),
+    Layer.provideMerge(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make(() => Effect.die("Unexpected HTTP request")),
+      ),
+    ),
+  ),
+)("MuseDriver version checks", (it) => {
+  it.effect("asks Meta for Muse's latest version only when Muse is installed", () =>
+    Effect.gen(function* () {
+      const instance = yield* MuseDriver.create({
+        instanceId: ProviderInstanceId.make("muse-missing"),
+        displayName: "Muse missing",
+        enabled: true,
+        environment: [],
+        config: { ...MuseDriver.defaultConfig(), binaryPath: "/nonexistent/t3-test/muse" },
+      });
+      const maintenance = yield* instance.snapshot.resolveMaintenance({ fresh: true });
+      expect(maintenance.latestVersion).toBeUndefined();
+      expect((yield* instance.snapshot.refresh).installed).toBe(false);
+    }),
+  );
+});
