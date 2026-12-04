@@ -1089,6 +1089,30 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "O2",
+    what: "the web gate showing a remote image only when the decision allows it or the user loaded it",
+    in: /^apps\/web\/src\//,
+    pattern:
+      /\bconst allowed = useClientSettings\(\(settings\) => remoteImageAllowed\(props\.src, settings\)\);[\s\S]*?\bif \(host === null \|\| allowed \|\| loadedRemoteImages\.has\(props\.src\)\) return props\.children;/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web gate's check for views outside it asking the same decision",
+    in: /^apps\/web\/src\//,
+    pattern:
+      /\breturn remoteImageAllowed\(src, getClientSettings\(\)\) \|\| loadedRemoteImages\.has\(src\);/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile gate asking the decision with the user's settings",
+    in: /^apps\/mobile\/src\//,
+    pattern:
+      /\bconst settings = \{ remoteImagesAutoLoad, remoteImageAllowedHosts \};\s*return \(href: string\) => loaded\.has\(href\) \|\| remoteImageAllowed\(href, settings\);/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
     what: "no site's images allowed by default on mobile",
     in: /^apps\/mobile\/src\//,
     pattern:
@@ -1285,7 +1309,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the desktop preview's location requests turned on in code",
     in: /^apps\/desktop\/src\//,
     except: /\.test\.ts$/,
-    pattern: /\bapplyLocationRequestsEnabled\(\s*true\b|\blocationRequestsEnabled\s*=\s*true\b/,
+    pattern:
+      /\b(apply|set)LocationRequestsEnabled\(\s*true\b|\blocationRequestsEnabled\s*=\s*true\b/,
     code: true,
   },
   {

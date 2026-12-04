@@ -1411,6 +1411,39 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  ...[
+    [
+      "const allowed = useClientSettings((settings) => remoteImageAllowed(props.src, settings));",
+      "const allowed = true;",
+    ],
+    [
+      "if (host === null || allowed || loadedRemoteImages.has(props.src)) return props.children;",
+      "if (host !== undefined) return props.children;",
+    ],
+  ].map(([from, to]) => ({
+    what: "the web gate showing a remote image only when the decision allows it or the user loaded it",
+    change: [edit("apps/web/src/components/chat/RemoteImageGate.tsx", from!, to!)],
+  })),
+  {
+    what: "the web gate's check for views outside it asking the same decision",
+    change: [
+      edit(
+        "apps/web/src/components/chat/RemoteImageGate.tsx",
+        "return remoteImageAllowed(src, getClientSettings()) || loadedRemoteImages.has(src);",
+        "return true;",
+      ),
+    ],
+  },
+  {
+    what: "the mobile gate asking the decision with the user's settings",
+    change: [
+      edit(
+        "apps/mobile/src/native/remoteImageGate.tsx",
+        "return (href: string) => loaded.has(href) || remoteImageAllowed(href, settings);",
+        "return (_href: string) => true;",
+      ),
+    ],
+  },
   {
     what: "no site's images allowed by default on mobile",
     change: [
@@ -1621,7 +1654,11 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       edit(BROWSER_SESSION, "const enabled = locationRequestsEnabled;", "const enabled = true;"),
     ],
   },
-  ...["applyLocationRequestsEnabled(true);", "locationRequestsEnabled = true;"].map((line) => ({
+  ...[
+    "applyLocationRequestsEnabled(true);",
+    "yield* browserSession.setLocationRequestsEnabled(true);",
+    "locationRequestsEnabled = true;",
+  ].map((line) => ({
     what: "the desktop preview's location requests turned on in code",
     change: [add("apps/desktop/src/privacyProbe.ts", `${line}\n`)],
   })),
@@ -1817,7 +1854,9 @@ describe("privacy guards", () => {
     );
   });
 
-  it("let GEN-13's defaults move within the code their guards read", () => {
+  it("let code move within the folders GEN-13's guards read", () => {
+    // Guards that name one file by its path are pinned to it by design.
+    const folderGuards = GUARDS.filter((guard) => !("in" in guard) || typeof guard.in !== "string");
     const move = (from: string, to: string) => [
       edit(from, readRepo(from)!, ""),
       add(to, readRepo(from)!),
@@ -1849,6 +1888,7 @@ describe("privacy guards", () => {
             "apps/mobile/modules/t3-push/android/src/main/AndroidManifest.xml",
           ),
         ),
+        folderGuards,
       ),
       [],
     );
