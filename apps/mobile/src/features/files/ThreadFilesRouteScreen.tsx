@@ -257,6 +257,7 @@ function FileSourceSurface(props: ComponentProps<typeof SourceFileSurface>) {
 function WorkspaceHtmlPreview(props: {
   readonly environmentId: EnvironmentId;
   readonly uri: string | null;
+  readonly renew: () => Promise<string | null>;
 }) {
   const remote = useHtmlRemoteContent(props);
   return <WorkspaceFileWebPreview uri={remote.uri} remote={remote} />;
@@ -348,7 +349,11 @@ function FileContent(props: {
 
   if (props.activeMode === "preview" && isBrowserFile) {
     return filePreviewKind({ name: props.relativePath }) === "html" ? (
-      <WorkspaceHtmlPreview environmentId={props.environmentId} uri={props.previewUri} />
+      <WorkspaceHtmlPreview
+        environmentId={props.environmentId}
+        uri={props.previewUri}
+        renew={props.resolveVideoUri}
+      />
     ) : (
       <WorkspaceFileWebPreview uri={props.previewUri} />
     );

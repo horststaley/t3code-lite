@@ -5,6 +5,7 @@ import { remoteAttachmentImageSource } from "../../lib/filePreviewGallery";
 import { markdownImageSources } from "../../lib/markdownImageSources";
 import { resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
 
+/** `mayLoad` keeps out Markdown images from other sites that the remote image gate holds back. */
 export function messageImageGallery(
   message: { readonly text: string; readonly attachments?: readonly ChatAttachment[] },
   context: {
@@ -12,6 +13,7 @@ export function messageImageGallery(
     threadId: ThreadId;
     workspaceRoot: string | null | undefined;
   },
+  mayLoad: (href: string) => boolean,
 ): FilePreviewItem[] {
   const images: FilePreviewItem[] = [];
   for (const attachment of message.attachments ?? []) {
@@ -20,7 +22,9 @@ export function messageImageGallery(
   }
   for (const href of markdownImageSources(message.text)) {
     const preview = resolveMarkdownMediaPreview(href, { ...context, imageEmbed: true });
-    if (preview?.kind === "image") images.push(preview.source);
+    if (preview?.kind !== "image") continue;
+    if ("uri" in preview.source && !mayLoad(preview.source.uri)) continue;
+    images.push(preview.source);
   }
   return images;
 }

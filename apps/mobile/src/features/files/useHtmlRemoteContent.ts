@@ -24,12 +24,15 @@ export function useHtmlRemoteContent(input: {
   const permitted = useAtomValue(
     assetEnvironment.htmlRemoteContentKey.permissionAtom(input.environmentId ?? null),
   );
-  const [granted, setGranted] = useState<{ readonly for: string; readonly src: string } | null>(
-    null,
-  );
+  // A renewal can replace the caller's `uri`, so the grant holds for the old URL and the new one.
+  const [granted, setGranted] = useState<{
+    readonly for: readonly string[];
+    readonly src: string;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const { environmentId, uri } = input;
-  const current = granted !== null && granted.for === uri ? granted.src : null;
+  const current =
+    granted !== null && uri !== null && granted.for.includes(uri) ? granted.src : null;
   const signed = async (environmentId: EnvironmentId, served: string) => {
     const result = await run({ environmentId, input: { url: served } });
     return result._tag === "Success" ? htmlRemoteContentUrl(served, result.value.key) : null;
@@ -39,21 +42,23 @@ export function useHtmlRemoteContent(input: {
     setLoading(true);
     void (async () => {
       const first = await signed(environmentId, uri);
-      if (first !== null || input.renew === undefined) return first;
+      if (first !== null) return { for: [uri], src: first };
+      if (input.renew === undefined) return null;
       const fresh = await input.renew();
-      return fresh === null ? null : signed(environmentId, fresh);
+      const src = fresh === null ? null : await signed(environmentId, fresh);
+      return fresh === null || src === null ? null : { for: [uri, fresh], src };
     })()
       .catch(() => null)
-      .then((src) => {
+      .then((grant) => {
         setLoading(false);
-        if (src === null) {
+        if (grant === null) {
           Dialog.alert(
             gt`Could not load remote content`,
             gt`The server did not allow this page to load remote content. Try again later.`,
           );
           return;
         }
-        setGranted({ for: uri, src });
+        setGranted(grant);
       });
   };
   return {

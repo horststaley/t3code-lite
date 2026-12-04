@@ -39,6 +39,7 @@ describe("image preview groups", () => {
             ],
           },
           context,
+          () => true,
         )[0]!;
       const local = composerImageGallery(attachments, environmentId);
       const uploading = composerImageGallery(
@@ -84,6 +85,7 @@ describe("image preview groups", () => {
           })),
         },
         { environmentId, threadId: ThreadId.make("thread"), workspaceRoot: null },
+        () => true,
       ),
       composerImageGallery(
         ids.map((id) => ({
@@ -169,5 +171,23 @@ describe("filePreviewName", () => {
   it("still replaces the dots of a caption", () => {
     const caption = { kind: "image", name: "Figure 1. Overview", uri: "https://x.test/a" } as const;
     expect(filePreviewName(caption)).toBe("Figure 1_ Overview");
+  });
+
+  it("leaves Markdown images the remote image gate holds back out of a message's gallery", () => {
+    const gallery = messageImageGallery(
+      {
+        text: "![a](https://tracker.test/a.png) ![b](https://example.com/b.png) ![c](data:image/png;base64,AA)",
+      },
+      {
+        environmentId: EnvironmentId.make("test"),
+        threadId: ThreadId.make("thread"),
+        workspaceRoot: null,
+      },
+      (href) => !href.startsWith("https://tracker.test/"),
+    );
+    const shown = JSON.stringify(gallery);
+    expect(shown).not.toContain("tracker.test");
+    expect(shown).toContain("example.com/b.png");
+    expect(shown).toContain("data:image/png");
   });
 });

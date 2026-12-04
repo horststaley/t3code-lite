@@ -29,7 +29,10 @@ export function pullRequestImageSource(
   url: string,
   location: PullRequestMediaLocation | null,
 ): FilePreviewItem {
-  return { kind: "image", ...pullRequestMediaSource(url, location) };
+  const source = pullRequestMediaSource(url, location);
+  return source.resource !== undefined && source.resource.url !== url
+    ? { kind: "image", ...source, directUrl: url }
+    : { kind: "image", ...source };
 }
 
 /**

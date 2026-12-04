@@ -91,7 +91,9 @@ async function resolvePreviewUri(
       // The server cannot fetch this host (an older release, or the host turned off), so the
       // inline image loaded it directly; the preview does the same once remote images may load.
       if (item.resource._tag === SOURCE_CONTROL_MEDIA_ASSET && isUnproxiedMediaError(error)) {
-        if (mayLoad(item.resource.url)) return item.resource.url;
+        // The user loads the URL as written; a forge may fetch it from another host.
+        const loaded = mayLoad(item.resource.url) || (!!item.directUrl && mayLoad(item.directUrl));
+        if (loaded) return item.resource.url;
         throw new PreviewResolutionError({
           cause: error,
           fallbackMessage: m(
@@ -136,12 +138,8 @@ function ResolvedFilePreview(
   const [mayLoad] = useState(() => currentMayLoad);
   const selectedKey = filePreviewKey(props.source);
   // Freeze the group at opening; streaming messages and URL refreshes must not reopen the viewer.
-  // Other images from another site join it only once they may load; the one opened always does.
-  const [items] = useState(() =>
-    filePreviewGallery(props.source, []).filter(
-      (item) => filePreviewKey(item) === selectedKey || !("uri" in item) || mayLoad(item.uri),
-    ),
-  );
+  // Galleries come without held-back images: their builders know where each image is from.
+  const [items] = useState(() => filePreviewGallery(props.source, []));
   const selectedIndex = items.findIndex((item) => filePreviewKey(item) === selectedKey);
   // Undefined while resolving, null once it cannot be.
   const [uris, setUris] = useState<readonly (string | null | undefined)[]>(() =>

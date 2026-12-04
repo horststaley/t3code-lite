@@ -11,6 +11,7 @@ import { useContext, useMemo, useState, type ComponentProps, type ReactNode } fr
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { pullRequestImageSource } from "./pullRequestMediaSource";
+import { useRemoteImageMayLoad } from "../../native/remoteImageGate";
 import { markdownReferenceDefinitions, parseMarkdownDocument } from "../../lib/markdownDocument";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -61,6 +62,9 @@ export function PullRequestDescription(props: {
         name: mediaReferenceFileName({ kind: "url", url: attachment.uri }) || gt`Image`,
       };
     });
+  const mayLoad = useRemoteImageMayLoad();
+  // Swiping must not load an attachment whose tile the gate holds back.
+  const visibleGallery = gallery.filter((item) => !("uri" in item) || mayLoad(item.uri));
   const canCollapse = collapse !== undefined && bodyHeight > COLLAPSED_HEIGHT;
   const collapsed = canCollapse && !expanded;
   return (
@@ -189,7 +193,7 @@ export function PullRequestDescription(props: {
                         .indexOf(attachment)
                     ]!
                   }
-                  gallery={gallery}
+                  gallery={visibleGallery}
                 />
               ),
             )}

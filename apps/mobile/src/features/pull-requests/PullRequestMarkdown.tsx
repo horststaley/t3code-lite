@@ -136,6 +136,8 @@ export function PullRequestMarkdown(props: {
     [props.markdown],
   );
   const [undoneTicks, setUndoneTicks] = useState(0);
+  const mayLoad = useRemoteImageMayLoad();
+  // Images loaded straight from their site join the gallery only once the gate lets them load.
   const gallery: FilePreviewItem[] = markdownImageSources(
     props.imageGroupMarkdown ?? props.markdown,
   )
@@ -145,7 +147,8 @@ export function PullRequestMarkdown(props: {
         /^https?:\/\//i.test(uri) &&
         videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) === null,
     )
-    .map((uri) => pullRequestImageSource(uri, mediaContext));
+    .map((uri) => pullRequestImageSource(uri, mediaContext))
+    .filter((item) => !("uri" in item) || mayLoad(item.uri));
   const segmentProps = {
     gallery,
     lineBreaks: props.lineBreaks,

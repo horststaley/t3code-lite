@@ -1526,8 +1526,9 @@ its destination; entries don't repeat that.
   #12 the mobile app does the same: a message's held-back images keep their placeholder,
   with a bar naming the sites and offering "Load images" and "Always load from" the site (a tap
   on a placeholder loads that image), a remote `<video>` shows the bar in its place, and tool
-  favicons and provider logos show the generic icon. The image viewer leaves held-back images
-  out of a message's gallery, and a forge image the server can't fetch waits there too.
+  favicons and provider logos show the generic icon. Swiping through a message's or a pull
+  request's images in the viewer skips held-back ones, and a forge image the server can't fetch
+  waits there too.
 - **Data sent:** GETs from the client, with its IP address and referrer policy.
 - **User's control:** "Load remote images automatically" (default off), each image's Load and
   "Always load from this site" (`remoteImageAllowedHosts`), in Settings → Chat → Remote images;
