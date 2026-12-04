@@ -278,7 +278,7 @@
       "notContacted": "a page the user opens from a link or button"
     },
     "login.tailscale.com": {
-      "notContacted": "named in an install hint or command the user runs themselves"
+      "notContacted": "the Tailscale admin page an error message tells the user to open to enable HTTPS"
     },
     "machine.tailnet.ts.net": {
       "notContacted": "a placeholder in an input field"

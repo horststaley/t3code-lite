@@ -973,16 +973,18 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
-  ...["'Segment'", "'Analytics'"].map((name) => ({
-    what: "an analytics or crash-reporting SDK in a native module or crate",
-    change: [
-      edit(
-        "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
-        "  s.dependency 'ExpoModulesCore'",
-        `  s.dependency 'ExpoModulesCore'\n  s.dependency ${name}, '~> 4.0'`,
-      ),
-    ],
-  })),
+  ...["'Segment'", "'Analytics'", "'Firebase/Core'", "'Mixpanel-swift'", "'Amplitude-iOS'"].map(
+    (name) => ({
+      what: "an analytics or crash-reporting SDK in a native module or crate",
+      change: [
+        edit(
+          "apps/mobile/modules/t3-web-socket/ios/T3WebSocket.podspec",
+          "  s.dependency 'ExpoModulesCore'",
+          `  s.dependency 'ExpoModulesCore'\n  s.dependency ${name}, '~> 4.0'`,
+        ),
+      ],
+    }),
+  ),
 ];
 
 const guardFor = (what: string, file?: string): Guard => {
@@ -1220,6 +1222,12 @@ describe("hostsIn", () => {
     assert.deepStrictEqual(hostsIn("fetch(`https://${region}-eu.collect.vendor.io/v1`);"), [
       "collect.vendor.io",
     ]);
+    assert.deepStrictEqual(
+      hostsIn(
+        "const dsn = `https://${key}@o${org}.ingest.${region}.sentry.io/1`, logs = `https://logs.${region}.amazonaws.com`;",
+      ),
+      ["sentry.io", "amazonaws.com"],
+    );
   });
 
   it("reads URLs under punycode top-level domains", () => {
@@ -1240,6 +1248,12 @@ describe("hostsIn", () => {
         `<script src="//cdn.vendor.net/t.js"> url(//fonts.vendor.io/a) a = 1 // b.vendor.com`,
       ),
       ["cdn.vendor.net", "fonts.vendor.io"],
+    );
+    assert.deepStrictEqual(
+      hostsIn(
+        `<script src = //cdn.tracker-vendor.net/t.js></script> a { b: url( //fonts.vendor.io/a) }`,
+      ),
+      ["cdn.tracker-vendor.net", "fonts.vendor.io"],
     );
   });
 });
@@ -1296,6 +1310,10 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/clerk-theme.json"));
     assert.isFalse(isShippedSource("apps/mobile/src/features/cloud/dpop.testing.ts"));
     assert.isFalse(isShippedSource("apps/mobile/src/lib/highlights.testing.ts"));
+    assert.isFalse(
+      isShippedSource("packages/client-runtime/src/state/orchestrationV2TestFixtures.ts"),
+    );
+    assert.isFalse(isShippedSource("apps/server/src/usage/usageTestFormats.ts"));
     assert.isTrue(isShippedSource("third-party-licenses.config.json"));
     assert.isTrue(isShippedSource("third-party-licenses/spdx/v3.28.0/Unlicense.json"));
     assert.isTrue(isShippedSource("apps/mobile/modules/t3-highlights/Vendor/wasm2c/LICENSE"));
