@@ -303,6 +303,44 @@ export const HOSTED_APP_URL_USES: Readonly<Record<string, number>> = {
   "apps/mobile/src/App.tsx": 2,
 };
 
+// The files that write a URL of upstream's hosted app (stable, latest or nightly), and how often: its
+// definition, link recognition (the mobile composer, the provider sign-in return), the nightly approval page and
+// the web deployment's routing. A thread or prompt link written out with the address is a new use.
+export const HOSTED_APP_LITERAL_USES: Readonly<Record<string, number>> = {
+  "packages/shared/src/connectAuth.ts": 1,
+  "packages/shared/src/providerAuthReturnUrl.ts": 1,
+  "apps/server/src/cloud/publicConfig.ts": 1,
+  "apps/web/vercel.ts": 2,
+  "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ComposerEditorModule.kt": 1,
+  "apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorModule.swift": 1,
+};
+
+/** Guards that keep `pattern` to the files that match it today, each no more often than it does now. */
+const keptTo = (
+  audit: string,
+  name: string,
+  pattern: RegExp,
+  uses: Readonly<Record<string, number>>,
+): Array<Guard> => [
+  {
+    kind: "absent",
+    audit,
+    what: `${name} named outside the files that recognize its links or configure it`,
+    except: exactPaths(Object.keys(uses)),
+    pattern,
+    code: true,
+  },
+  ...Object.entries(uses).map(([path, max]): Guard => ({
+    kind: "present",
+    audit,
+    what: `${name} named in ${path} only where it already was`,
+    in: path,
+    pattern: new RegExp(pattern.source, "g"),
+    count: 0,
+    max,
+  })),
+];
+
 // The preview browser's files, which the session guard leaves out, and how often they name webPreferences: one
 // more set of them, whose partition the line-by-line checks can miss, may make a session with its spellchecker on.
 export const PREVIEW_WEB_PREFERENCES_USES: Readonly<Record<string, number>> = {
@@ -740,27 +778,19 @@ export const GUARDS: ReadonlyArray<Guard> = [
       /\b\w*[Ll]ink\w*\([^)]*\bDEFAULT_HOSTED_APP_URL\b|\bnew URL\(.*,\s*DEFAULT_HOSTED_APP_URL\b|\$\{DEFAULT_HOSTED_APP_URL\}/,
     code: true,
   },
-  {
-    kind: "absent",
-    audit: "O1",
-    what: "upstream's hosted app named outside the files that recognize its links or configure it",
-    except: exactPaths(Object.keys(HOSTED_APP_URL_USES)),
-    pattern: /\bDEFAULT_HOSTED_APP_URL\b/,
-    code: true,
-  },
-  ...Object.entries(HOSTED_APP_URL_USES).map(([path, max]): Guard => ({
-    kind: "present",
-    audit: "O1",
-    what: `upstream's hosted app named in ${path} only where it already was`,
-    in: path,
-    pattern: /\bDEFAULT_HOSTED_APP_URL\b/g,
-    max,
-  })),
+  ...keptTo("O1", "upstream's hosted app", /\bDEFAULT_HOSTED_APP_URL\b/, HOSTED_APP_URL_USES),
+  ...keptTo(
+    "O1",
+    "a URL of upstream's hosted app",
+    /https?:\/\/([\w-]+\.)?app\.t3\.codes\b|\bapp\.t3\.codes\//,
+    HOSTED_APP_LITERAL_USES,
+  ),
   {
     kind: "absent",
     audit: "O3",
     what: "upstream's triage playbook or issue filing",
     in: /^(\.github\/triage\/|apps\/server\/src\/triage\/|apps\/server\/src\/cli\/triage\.ts$)/,
+    except: /\.test\.ts$/,
     pattern: /pingdotgg|raw\.githubusercontent\.com|gh issue create/,
   },
   {
@@ -844,7 +874,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O4",
     what: "a new Electron session where the preview browser's partition is handed on",
     in: /^apps\/desktop\/src\/(ipc\/methods\/preview|electron\/ElectronWindow)\.ts$/,
-    pattern: /\b(fromPartition|fromPath)\(/,
+    // A shorthand `partition` too: a webPreferences object the line-by-line checks see only one line of.
+    pattern: /\b(fromPartition|fromPath)\(|(?:^|[{,])\s*partition\s*(?:[,}]|$)/,
     code: true,
   },
   {
@@ -853,6 +884,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "spellchecker languages set, which fetches their dictionaries off macOS",
     pattern: /\bsetSpellCheckerLanguages\(/,
     in: /^apps\/desktop\/src\//,
+    except: /\.test\.ts$/,
     code: true,
   },
   {
@@ -915,7 +947,9 @@ export const BUNDLE_DENYLIST: ReadonlyArray<{ audit: string; what: string; patte
   {
     audit: "O9",
     what: "the font package's CDN or remote-font loaders",
-    pattern: /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css/,
+    // Google Fonts' first CSS API too; react-grab's `css2` import is O10's.
+    pattern:
+      /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css|fonts\.googleapis\.com\/css(?!\w)/,
   },
   {
     audit: "O10",
@@ -1076,27 +1110,38 @@ export function checkGuards(
         const files = patch
           ? patchFiles(tree.read("pnpm-workspace.yaml") ?? "", where.patchOf)
           : tree.paths.filter((p) => matchesPath(where, p));
-        const satisfies = (path: string) => {
+        const max = guard.max ?? Number.POSITIVE_INFINITY;
+        const countIn = (path: string) => {
           const text = withoutComments(path, tree.read(path) ?? "");
-          const count = guard.pattern.global
+          return guard.pattern.global
             ? (text.match(guard.pattern)?.length ?? 0)
             : guard.pattern.test(text)
               ? 1
               : 0;
-          return count >= (guard.count ?? 1) && count <= (guard.max ?? Number.POSITIVE_INFINITY);
+        };
+        const satisfies = (path: string) => {
+          const count = countIn(path);
+          return count >= (guard.count ?? 1) && count <= max;
         };
         // Every patch pnpm applies to the package must keep the setting; elsewhere one file is enough.
         const failing = patch ? files.find((path) => !satisfies(path)) : undefined;
-        const found = patch ? files.length > 0 && failing === undefined : files.some(satisfies);
+        // A cap with no minimum (`count: 0`) holds for a file that is gone too.
+        const found = patch
+          ? files.length > 0 && failing === undefined
+          : files.some(satisfies) || (files.length === 0 && guard.count === 0);
         if (!found) {
           const path = patch
             ? (failing ?? "pnpm-workspace.yaml")
             : typeof where === "string"
               ? where
               : files[0];
+          const count = path === undefined ? 0 : countIn(path);
           findings.push({
             audit: guard.audit,
-            message: `${guard.what}: no longer found`,
+            message:
+              count > max
+                ? `${guard.what}: found ${count} times, at most ${max} allowed`
+                : `${guard.what}: no longer found`,
             ...(path === undefined ? {} : { path }),
           });
         }

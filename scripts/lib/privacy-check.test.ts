@@ -8,6 +8,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   AUDIT_PATH,
   GUARDS,
+  HOSTED_APP_LITERAL_USES,
   HOSTED_APP_URL_USES,
   PREVIEW_WEB_PREFERENCES_USES,
   auditIds,
@@ -987,6 +988,28 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       add(path, `${readRepo(path)}\nhostedThreadLink(\n  ref,\n  DEFAULT_HOSTED_APP_URL,\n);\n`),
     ],
   })),
+  {
+    what: "a new Electron session where the preview browser's partition is handed on",
+    change: [
+      edit(
+        "apps/desktop/src/electron/ElectronWindow.ts",
+        "partition: webPreferences?.partition ?? null,",
+        "partition,",
+      ),
+    ],
+  },
+  ...Object.keys(HOSTED_APP_LITERAL_USES).map((path) => ({
+    what: `a URL of upstream's hosted app named in ${path} only where it already was`,
+    change: [add(path, `${readRepo(path)}\nconst link = "https://app.t3.codes/threads/a/b";\n`)],
+  })),
+  ...[
+    'copy(hostedThreadLink(ref, "https://app.t3.codes"));\n',
+    'const url = "https://app.t3.codes/new?prompt=secret";\n',
+    "const nightly = `https://nightly.app.t3.codes/threads/${id}`;\n",
+  ].map((text) => ({
+    what: "a URL of upstream's hosted app named outside the files that recognize its links or configure it",
+    change: [add("apps/web/src/privacyProbe.ts", text)],
+  })),
   ...Object.keys(PREVIEW_WEB_PREFERENCES_USES).map((path) => ({
     what: `webPreferences named in ${path} only where it already was`,
     change: [
@@ -1251,6 +1274,58 @@ describe("privacy guards", () => {
         [],
         pod,
       );
+  });
+
+  it("leave test files out of the desktop spellchecker and triage guards", () => {
+    const guards = [
+      guardFor("spellchecker languages set, which fetches their dictionaries off macOS"),
+      guardFor("upstream's triage playbook or issue filing"),
+    ];
+    assert.deepStrictEqual(
+      checkGuards(
+        treeWith(
+          add(
+            "apps/desktop/src/preview/Spellcheck.test.ts",
+            'session.setSpellCheckerLanguages(["en-US"]);\n',
+          ),
+          add(
+            "apps/server/src/triage/TriageService.test.ts",
+            'assert.notCalled(exec("gh issue create --title x"));\n',
+          ),
+        ),
+        guards,
+      ),
+      [],
+    );
+  });
+
+  it("say how many a capped guard found when there are too many", () => {
+    const path = "apps/desktop/src/electron/ElectronWindow.ts";
+    const findings = checkGuards(
+      treeWith(add(path, `${readRepo(path)}\nconst extra = { webPreferences: {} };\n`)),
+      [guardFor(`webPreferences named in ${path} only where it already was`)],
+    );
+    assert.deepStrictEqual(
+      findings.map((finding) => finding.message),
+      [
+        `webPreferences named in ${path} only where it already was: found 12 times, at most 11 allowed`,
+      ],
+    );
+  });
+
+  it("let a capped file go away", () => {
+    const path = "apps/web/vercel.ts";
+    const tree = treeWith();
+    const without: SourceTree = {
+      paths: tree.paths.filter((p) => p !== path),
+      read: (p) => (p === path ? undefined : tree.read(p)),
+    };
+    assert.deepStrictEqual(
+      checkGuards(without, [
+        guardFor(`a URL of upstream's hosted app named in ${path} only where it already was`),
+      ]),
+      [],
+    );
   });
 
   it("skip comment lines where a guard says so", () => {
@@ -1613,6 +1688,7 @@ describe("scanBundle", () => {
       { path: "dist/c.js", text: `const ingest = "https://ingest.t3.codes";` },
       { path: "dist/d.js", text: "nothing to see" },
       { path: "dist/e.js", text: 'const css = "https://fonts.bunny.net/css?family=inter";' },
+      { path: "dist/f.js", text: 'const google = "https://fonts.googleapis.com/css";' },
     ]);
     assert.deepStrictEqual(
       findings.map((finding) => [finding.path, finding.line, finding.audit]),
@@ -1621,6 +1697,7 @@ describe("scanBundle", () => {
         ["dist/b.css", 1, "O10"],
         ["dist/c.js", 1, "T1"],
         ["dist/e.js", 1, "O9"],
+        ["dist/f.js", 1, "O9"],
       ],
     );
   });
