@@ -14,7 +14,8 @@ merges.
   switch dropped from one of the opt-out tables (`apps/server/src/cliTelemetryOptOuts.ts`,
   `apps/server/src/cliUpdateCheckOptOuts.ts`, `PROVIDER_UPDATE_CHECK_OPT_OUTS`). Each failure names its audit id.
 - **Shipped source names a new host:** every host the apps', packages' and install scripts' source names, in an
-  absolute URL or as a quoted host name such as `"region1.v2.argotunnel.com"`, is listed in
+  absolute URL or as a quoted host name such as `"region1.v2.argotunnel.com"` or IPv4 address (local-network
+  addresses aside), is listed in
   [docs/privacy/outbound-hosts.json](../privacy/outbound-hosts.json), with the audit entries that cover the app's
   connections to it, or why the app never connects to it (a link the user opens, a namespace, a placeholder, a
   host the code only compares against). A host the source stops naming must leave the list too.

@@ -367,6 +367,24 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     change: [add("apps/web/src/privacyProbe.ts", `const hint = "npx t3 serve";`)],
   },
   {
+    what: "a hint to run upstream's `t3` npm package",
+    change: [
+      add(
+        "scripts/install.sh",
+        'fail "t3 ${version} has no release archive for ${platform}-${arch}; releases before the self-contained CLI can only be installed with \\`npm install -g t3@${version}\\`"\n',
+      ),
+    ],
+  },
+  {
+    what: "a hint to run upstream's `t3` npm package",
+    change: [
+      add(
+        "scripts/install.ps1",
+        `Fail "t3 $version has no release archive for win32-$arch; releases before the self-contained CLI can only be installed with 'npm install -g t3@$version'"\n`,
+      ),
+    ],
+  },
+  {
     what: "mobile over-the-air updates off",
     change: [
       edit(
@@ -655,6 +673,78 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   })),
   {
+    what: "a new Electron session, whose spellchecker is on by default",
+    change: [
+      add(
+        "apps/desktop/src/privacyProbe.ts",
+        `class Probe {\n  #session = session.fromPartition("persist:foo");\n}\n`,
+      ),
+    ],
+  },
+  {
+    what: "a new Electron session, whose spellchecker is on by default",
+    change: [add("apps/desktop/src/privacyProbe.ts", "const extra = session.fromPath(dir);\n")],
+  },
+  {
+    what: "a new Electron session, whose spellchecker is on by default",
+    change: [
+      add(
+        "apps/desktop/src/privacyProbe.ts",
+        "new BrowserWindow({ webPreferences: { partition: EXTRA_PARTITION } });\n",
+      ),
+    ],
+  },
+  {
+    what: "spellchecker languages set, which fetches their dictionaries off macOS",
+    change: [
+      add(
+        "apps/desktop/src/privacyProbe.ts",
+        `class Probe {\n  #langs() { this.s.setSpellCheckerLanguages(["en"]); }\n}\n`,
+      ),
+    ],
+  },
+  ...["sentry.workspace = true", "[dependencies.sentry]"].map((line) => ({
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    change: [
+      edit("native/resource-monitor/Cargo.toml", "[dependencies]\n", `[dependencies]\n${line}\n`),
+    ],
+  })),
+  {
+    what: "Clerk's native instance created once on mobile, in the gated attach",
+    change: [
+      edit(
+        "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+        "// Mounting Clerk remounts",
+        "const early = getClerkInstance({ publishableKey });\n// Mounting Clerk remounts",
+      ),
+    ],
+  },
+  {
+    what: "one ClerkProvider in each gated mount",
+    in: "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
+    change: [
+      edit(
+        "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
+        "    </ClerkProvider>",
+        "    </ClerkProvider>\n    <ClerkProvider publishableKey={publishableKey} />",
+      ),
+    ],
+  },
+  ...[
+    "apps/web/src/components/clerk/ElectronManagedAuthShell.tsx",
+    "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+  ].map((file) => ({
+    what: "one ClerkProvider in each gated mount",
+    in: file,
+    change: [
+      edit(
+        file,
+        "import ",
+        "export const Second = () => <ClerkProvider publishableKey={key} />;\nimport ",
+      ),
+    ],
+  })),
+  {
     what: "expo-updates used by the app",
     change: [add("apps/mobile/src/privacyProbe.ts", `import "expo-updates";`)],
   },
@@ -770,6 +860,20 @@ describe("host inventory", () => {
     assert.include(findings[0]!.message, "collect.tracker.io is a new host");
     assert.strictEqual(findings[0]!.path, "apps/server/src/privacyProbe.ts");
     assert.strictEqual(findings[0]!.line, 1);
+  });
+
+  it("fails on a quoted public IPv4 address, and ignores local-network ones", () => {
+    const findings = checkInventory(
+      treeWith(
+        serverProbe(
+          `dns.setServers(["8.8.8.8"]);\nconst META = "169.254.169.254", LAN = "192.168.1.100", NET = ["10.0.0.0", 8];`,
+        ),
+      ),
+    );
+    assert.deepStrictEqual(
+      findings.map((finding) => finding.message.split(" ")[0]),
+      ["8.8.8.8"],
+    );
   });
 
   it("fails on a quoted host name it doesn't list", () => {
@@ -975,6 +1079,7 @@ describe("syncReport", () => {
       write("scripts/lib/privacy-check.ts", "export const GUARDS = [];\n");
       write(INVENTORY_PATH, '{"hosts":{}}\n');
       write("pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n");
+      write("package.json", '{"scripts":{"privacy:check":"node scripts/privacy-check.ts"}}\n');
       git(["init", "-q"]);
       git(["add", "-A"]);
       git(["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "base"]);
@@ -996,6 +1101,8 @@ describe("syncReport", () => {
           "yield* client.httpClient.execute(request);",
           'const endpoint = trimmedString("T3CODE_NEW_ENDPOINT");',
           "const token = Config.String(NEW_OUTBOUND_TOKEN);",
+          "const { NEW_SWITCH_URL, OTHER_NAME: other, THIRD_FLAG = '1' } = process.env;",
+          "const optional = process.env?.OPTIONAL_HOST;",
           "",
         ].join("\n"),
       );
@@ -1009,12 +1116,14 @@ describe("syncReport", () => {
         'allowBuilds:\n  esbuild: true\n  "new-package@file:packages/new.tgz": true\n  new-native-package: true # for its native build\n',
       );
       NodeFS.rmSync(NodePath.join(dir, "scripts/lib/privacy-check.ts"));
+      write("package.json", '{"scripts":{"privacy:check":"true"}}\n');
       const paths = [
         "apps/server/src/a.ts",
         'apps/server/src/caf\u00e9 "q".ts',
         "apps/mobile/modules/x/android/build.gradle",
         INVENTORY_PATH,
         "pnpm-workspace.yaml",
+        "package.json",
       ];
       const tree: SourceTree = {
         paths,
@@ -1044,6 +1153,10 @@ describe("syncReport", () => {
       assert.include(report, "`apps/server/src/a.ts:11` yield* client.httpClient.execute(");
       assert.include(report, "**T3CODE_NEW_ENDPOINT** `apps/server/src/a.ts:12`");
       assert.include(report, "**NEW_OUTBOUND_TOKEN** `apps/server/src/a.ts:13`");
+      assert.include(report, "**NEW_SWITCH_URL** `apps/server/src/a.ts:14`");
+      assert.include(report, "**OTHER_NAME** `apps/server/src/a.ts:14`");
+      assert.include(report, "**THIRD_FLAG** `apps/server/src/a.ts:14`");
+      assert.include(report, "**OPTIONAL_HOST** `apps/server/src/a.ts:15`");
       assert.include(report, '`apps/server/src/caf\u00e9 "q".ts:1` void fetch(');
       assert.include(
         report,
@@ -1051,7 +1164,11 @@ describe("syncReport", () => {
       );
       assert.include(report, "**new-native-package** may now run its install script");
       assert.notInclude(report, "**esbuild** may now");
-      assert.include(report, "### Checks changed (1)");
+      assert.include(report, "### Checks changed (2)");
+      assert.include(
+        report,
+        "- [ ] `package.json` `privacy:check`: `node scripts/privacy-check.ts` to `true`",
+      );
       assert.include(report, "- [ ] `scripts/lib/privacy-check.ts`");
     } finally {
       NodeFS.rmSync(dir, { recursive: true, force: true });

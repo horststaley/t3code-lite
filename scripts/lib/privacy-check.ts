@@ -71,6 +71,8 @@ const HOST_IN_URL =
 const BARE_HOST =
   /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse))(?::\d+)?(?=["'`/])/gi;
 const REVERSE_DNS = /^(com|org|net|io)\./;
+// A whole quoted string that is an IPv4 address, such as `"8.8.8.8"` or `"9.9.9.9:53"`.
+const BARE_ADDRESS = /["'`](\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?=["'`/])/g;
 
 /** Each host named in `text`, lowercased, with where it starts: absolute URLs' hosts and quoted bare host names. */
 function hostMatches(text: string): Array<{ host: string; index: number }> {
@@ -82,7 +84,11 @@ function hostMatches(text: string): Array<{ host: string; index: number }> {
     host: match[1]!.toLowerCase(),
     index: match.index,
   })).filter(({ host }) => !REVERSE_DNS.test(host));
-  return [...urls, ...bare].sort((a, b) => a.index - b.index);
+  const addresses = Array.from(text.matchAll(BARE_ADDRESS), (match) => ({
+    host: match[1]!,
+    index: match.index,
+  }));
+  return [...urls, ...bare, ...addresses].sort((a, b) => a.index - b.index);
 }
 
 /** The hosts `text` names, lowercased, in order of appearance: absolute URLs' hosts and quoted bare host names. */
@@ -90,14 +96,39 @@ export function hostsIn(text: string): Array<string> {
   return hostMatches(text).map((match) => match.host);
 }
 
-/** Names that can't reach a third party: loopback, and the reserved example and test names. */
+/**
+ * IPv4 addresses that aren't a third party's host: loopback, private, link-local (the cloud metadata address
+ * included) and shared address space, which the audit leaves out as local-network probes; the documentation,
+ * benchmarking and multicast ranges; and network addresses such as `10.0.0.0`, written as range bounds.
+ */
+function isLocalAddress(host: string): boolean {
+  const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)?.slice(1).map(Number);
+  if (octets === undefined) return false;
+  const [a, b, c, d] = octets as [number, number, number, number];
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    a >= 224 ||
+    d === 0 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
+  );
+}
+
+/** Names that can't reach a third party: local addresses, and the reserved example and test names. */
 export function isReservedHost(host: string): boolean {
   return (
     host === "localhost" ||
     /\.(localhost|invalid|test|example|local)$/.test(host) ||
     /(^|\.)example\.(com|net|org)$/.test(host) ||
-    /^127\.\d+\.\d+\.\d+$/.test(host) ||
-    host === "0.0.0.0"
+    isLocalAddress(host)
   );
 }
 
@@ -125,6 +156,8 @@ interface Present {
   readonly in: PathMatch | { readonly patchOf: string };
   readonly pattern: RegExp;
   readonly count?: number;
+  /** At most this many matches: no second, ungated copy beside the gated one. */
+  readonly max?: number;
 }
 
 interface NoFiles {
@@ -253,7 +286,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "an analytics or crash-reporting SDK in a native module or crate",
     in: NATIVE_MANIFEST,
     pattern:
-      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|["'](Sentry|PostHog|Mixpanel|Amplitude\w*|Bugsnag|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase\/(Analytics|Crashlytics|Performance))["'/]|^\s*(sentry|posthog|bugsnag|datadog|mixpanel|amplitude)[\w-]*\s*=/,
+      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|["'](Sentry|PostHog|Mixpanel|Amplitude\w*|Bugsnag|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase\/(Analytics|Crashlytics|Performance))["'/]|^\s*(\[[\w.-]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude)[\w.-]*\]?\s*(=|$)/,
     code: true,
   },
   {
@@ -386,6 +419,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
     code: true,
   },
   {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's native instance created once on mobile, in the gated attach",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern: /\bgetClerkInstance\(/g,
+    max: 1,
+  },
+  ...CLERK_MOUNTS.map((file): Present => ({
+    kind: "present",
+    audit: "C2",
+    what: "one ClerkProvider in each gated mount",
+    in: file,
+    pattern: /<ClerkProvider\b/g,
+    max: 1,
+  })),
+  {
     kind: "absent",
     audit: "C2",
     what: "a ClerkProvider outside the gated mounts",
@@ -444,7 +493,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "I1",
     what: "a hint to run upstream's `t3` npm package",
-    pattern: /\b(npx|bunx|pnpm dlx|yarn dlx) t3\b/,
+    pattern:
+      /\b(npx|bunx|pnpm dlx|yarn dlx) t3\b|\b(npm (install|i|add)|pnpm (add|install|i)|bun (add|install|i)|yarn (global )?add)( (-g|--global))* t3\b/,
     code: true,
   },
   {
@@ -523,10 +573,12 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "O4",
     what: "a new Electron session, whose spellchecker is on by default",
-    pattern: /\bfromPartition\(|\bpartition:\s*["'`]/,
+    pattern: /\b(fromPartition|fromPath)\(|\bpartition:\s*(?!null\b|string\b|Schema\.)\S/,
     in: /^apps\/desktop\/src\//,
-    // The preview browser's session, which turns its spellchecker off; and tests.
-    except: /^apps\/desktop\/src\/preview\/BrowserSession\.ts$|\.test\.ts$/,
+    // The preview browser's session, which turns its spellchecker off, and the IPC method that hands its
+    // partition to the renderer; a diagnostics field; and tests.
+    except:
+      /^apps\/desktop\/src\/(preview\/BrowserSession|ipc\/methods\/preview|electron\/ElectronWindow)\.ts$|\.test\.ts$/,
     code: true,
   },
   {
@@ -599,7 +651,11 @@ const matchesPath = (match: PathMatch, path: string) =>
     : match.test(path);
 
 // A patch's added lines start with `+`, so a commented-out line there is a comment too.
-const COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
+// `#` starts a comment in shell, YAML, Ruby, TOML and Gradle's neighbours, but a private member in JS and TS.
+const C_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*)/;
+const HASH_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
+const commentLine = (path: string) =>
+  /\.([cm]?[jt]sx?|kt|kts|swift|java|patch|css)$/.test(path) ? C_COMMENT_LINE : HASH_COMMENT_LINE;
 
 /** A line up to a trailing `// comment`: a `//` after whitespace, outside any quotes (so not a URL's). */
 function withoutTrailingComment(line: string): string {
@@ -613,11 +669,11 @@ function withoutTrailingComment(line: string): string {
 // Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks, then comment lines and
 // trailing `//` comments go. A `/*` inside a string can blank too much, which makes a required setting look
 // missing: a loud failure, never a silent pass.
-const withoutComments = (text: string) =>
+const withoutComments = (path: string, text: string) =>
   text
     .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
     .split("\n")
-    .filter((line) => !COMMENT_LINE.test(line))
+    .filter((line) => !commentLine(path).test(line))
     .map(withoutTrailingComment)
     .join("\n");
 
@@ -702,7 +758,7 @@ export function checkGuards(
           if (text === undefined) continue;
           const lines = text.split("\n");
           lines.forEach((line, index) => {
-            if (guard.code && COMMENT_LINE.test(line)) return;
+            if (guard.code && commentLine(path).test(line)) return;
             if (guard.pattern.test(line)) {
               findings.push({
                 audit: guard.audit,
@@ -722,13 +778,13 @@ export function checkGuards(
           ? patchFiles(tree.read("pnpm-workspace.yaml") ?? "", where.patchOf)
           : tree.paths.filter((p) => matchesPath(where, p));
         const satisfies = (path: string) => {
-          const text = withoutComments(tree.read(path) ?? "");
+          const text = withoutComments(path, tree.read(path) ?? "");
           const count = guard.pattern.global
             ? (text.match(guard.pattern)?.length ?? 0)
             : guard.pattern.test(text)
               ? 1
               : 0;
-          return count >= (guard.count ?? 1);
+          return count >= (guard.count ?? 1) && count <= (guard.max ?? Number.POSITIVE_INFINITY);
         };
         // Every patch pnpm applies to the package must keep the setting; elsewhere one file is enough.
         const failing = patch ? files.find((path) => !satisfies(path)) : undefined;

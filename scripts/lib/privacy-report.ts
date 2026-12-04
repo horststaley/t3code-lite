@@ -71,7 +71,23 @@ const NETWORK_CALL =
 const TELEMETRY_WORD =
   /telemetry|analytics|tracking|\btracker|beacon|crash.?report|sentry|posthog|statsig|amplitude|mixpanel|segment\.io|otlp|opentelemetry|metrics?\b|\bingest\b|phone.?home|usage.?(data|event)|device.?id|install.?id|fingerprint/i;
 const ENV_READ =
-  /process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|import\.meta\.env\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\[["']([A-Z][A-Z0-9_]+)["']\]|\bConfig\.\w+\(([A-Z][A-Z0-9_]+)\)|\b\w+\(["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/g;
+  /process\.env\??\.([A-Z][A-Z0-9_]+)|process\.env\[["']([A-Z][A-Z0-9_]+)["']\]|Config\.\w+\((?:[^"'()]*,\s*)?["']([A-Z][A-Z0-9_]+)["']|import\.meta\.env\??\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\??\.([A-Z][A-Z0-9_]+)|\b(?:env|environment|\w*Env)\[["']([A-Z][A-Z0-9_]+)["']\]|\bConfig\.\w+\(([A-Z][A-Z0-9_]+)\)|\b\w+\(["']([A-Z][A-Z0-9]*_[A-Z0-9_]+)["']/g;
+// `const { A, B: b, C = "x" } = process.env`, and the same from import.meta.env or an `env` object.
+const ENV_DESTRUCTURE =
+  /\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|env|environment|\w*Env)\b/g;
+
+/** The environment variables `text` reads. */
+function envNames(text: string): Array<string> {
+  return [
+    ...Array.from(text.matchAll(ENV_READ), (match) => match.slice(1).find(Boolean)!),
+    ...Array.from(text.matchAll(ENV_DESTRUCTURE), (match) => match[1]!).flatMap((names) =>
+      names
+        .split(",")
+        .map((name) => name.trim().split(/[:=\s]/)[0]!)
+        .filter((name) => /^[A-Z][A-Z0-9_]+$/.test(name)),
+    ),
+  ];
+}
 
 function allowedBuilds(workspace: string): Set<string> {
   const block = /^allowBuilds:\n((?: {2}.*\n|\s*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
@@ -172,7 +188,7 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
       "-i",
       "-o",
       "-E",
-      "(https?|wss?)://[a-z0-9.-]+|[\"'`(=]//[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]",
+      "(https?|wss?)://[a-z0-9.-]+|[\"'`(=]//[a-z0-9.-]+|[\"'`][a-z0-9.-]+\\.[a-z]+(:[0-9]+)?[\"'`/]|[\"'`][0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]+)?[\"'`/]",
       base,
       "--",
     ]);
@@ -221,14 +237,11 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
 
   // A name on a removed line too was moved, not added.
   const seenEnv = new Set(
-    Array.from(diff.matchAll(/^-.*$/gm), (line) => line[0]).flatMap((text) =>
-      Array.from(text.matchAll(ENV_READ), (match) => match.slice(1).find(Boolean)!),
-    ),
+    Array.from(diff.matchAll(/^-.*$/gm), (line) => line[0]).flatMap(envNames),
   );
   const envItems: Array<string> = [];
   for (const entry of shippedAdded) {
-    for (const match of entry.text.matchAll(ENV_READ)) {
-      const name = match.slice(1).find(Boolean)!;
+    for (const name of envNames(entry.text)) {
       if (seenEnv.has(name)) continue;
       seenEnv.add(name);
       envItems.push(`- [ ] **${name}** \`${entry.path}:${entry.line}\``);
@@ -287,13 +300,24 @@ export function syncReport({ since, tree, git: run }: ReportInput): string {
     "scripts/lib/privacy-report.ts",
     ".github/workflows/fork-ci.yml",
   ]);
+  const checkItems = git(["diff", "--name-only", "--no-renames", base, "--"])
+    .split("\n")
+    .filter((path) => checkFiles.has(path))
+    .map((path) => `- [ ] \`${path}\``);
+  // The documented local command; root package.json changes for many other reasons.
+  const command = (text: string | undefined) =>
+    JSON.parse(text ?? "{}").scripts?.["privacy:check"] as string | undefined;
+  const commandBefore = command(readBase("package.json"));
+  const commandAfter = command(tree.read("package.json"));
+  if (commandAfter !== commandBefore) {
+    checkItems.push(
+      `- [ ] \`package.json\` \`privacy:check\`: ${commandBefore === undefined ? "none" : `\`${commandBefore}\``} to ${commandAfter === undefined ? "none" : `\`${commandAfter}\``}`,
+    );
+  }
   section(
     "Checks changed",
     "The sync changed, or deleted, the checks, their lists or the CI that runs them. Say why for each.",
-    git(["diff", "--name-only", "--no-renames", base, "--"])
-      .split("\n")
-      .filter((path) => checkFiles.has(path))
-      .map((path) => `- [ ] \`${path}\``),
+    checkItems,
   );
   return `${out.join("\n")}\n`;
 }

@@ -1,11 +1,8 @@
 {
-  "description": "Every host t3-lite's shipped source names in an absolute URL or as a quoted host name (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
+  "description": "Every host t3-lite's shipped source names in an absolute URL or as a quoted host name or IPv4 address, other than local-network addresses and reserved example names (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
   "hosts": {
     "1.1.1.1": {
       "audit": ["C1"]
-    },
-    "100.82.16.5": {
-      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
     },
     "a.dev": {
       "notContacted": "a source comment or generated doc string"
@@ -269,7 +266,7 @@
       "audit": ["C9"]
     },
     "latest.app.t3.codes": {
-      "notContacted": "a route target in the hosted web app's Vercel config: a browser opening the hosted app is sent there, the app itself never calls it"
+      "audit": ["C1"]
     },
     "linear.app": {
       "notContacted": "a page the user opens from a link or button"
