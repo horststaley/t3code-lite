@@ -57,7 +57,11 @@ describe("identityLines", () => {
       line("apps/server/src/config.ts", 'NodePath.join(home, ".t3")'),
       line("docs/user/install.md", "Data lives in ~/.t3/userdata."),
       line("scripts/install.sh", "systemctl --user stop t3code.service"),
+      line("apps/desktop/src/app/userData.ts", 'const profile = "t3code-v2";'),
+      line("apps/desktop/package.json", '"productName": "T3 Code (Beta)"'),
+      line("apps/server/src/cloud/names.ts", 'nightly: "T3 Code (Nightly)",'),
       line("apps/web/src/brand.ts", 'export const PRODUCT_NAME = "V3 Studio";'),
+      line("apps/web/src/c.ts", 'const tool = "t3code-lint";'),
     ]);
     assert.deepStrictEqual(
       found.map(({ path }) => path),
@@ -68,6 +72,9 @@ describe("identityLines", () => {
         "apps/server/src/config.ts",
         "docs/user/install.md",
         "scripts/install.sh",
+        "apps/desktop/src/app/userData.ts",
+        "apps/desktop/package.json",
+        "apps/server/src/cloud/names.ts",
       ],
     );
   });

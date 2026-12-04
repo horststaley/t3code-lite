@@ -40,14 +40,15 @@ export function startsByHandOnly(text: string): boolean {
   );
 }
 
-// Upstream's app ids, URL scheme, home folder and service names: the fork has its own (packages/shared/src/brand.ts).
+// Upstream's app ids, URL scheme, home folder, Electron profiles, service names and release-channel app names: the
+// fork has its own (packages/shared/src/brand.ts).
 const UPSTREAM_IDENTITY: ReadonlyArray<RegExp> = [
   /\bcom\.t3tools\b/i,
   /\bt3code(?:-[a-z]+)?:\/\//,
-  /["'`]t3code["'`]/,
+  /["'`]t3code(?:-v\d+)?["'`]/,
   /(?<![\w.-])\.t3(?=[\\/"'`]|$)/,
   /\bt3code[.-](?:service|server)\b/,
-  /T3 Code \(Alpha\)/,
+  /T3 Code \((?:Alpha|Beta|Dev|Nightly)\)/,
 ];
 
 // The lockfile names packages, `.repos` holds upstream sources for reference, and the test is this check's own cases.
@@ -206,7 +207,7 @@ export function syncSection(summary: SyncSummary): string {
   if (summary.identity.length === 0) out.push("None.");
   else {
     out.push(
-      "Upstream's app ids, URL scheme, home folder or service names, where the fork has its own. Say for each why it stays, or use the fork's.",
+      "Upstream's app ids, URL scheme, home folder, Electron profile, service or app names, where the fork has its own. Say for each why it stays, or use the fork's.",
       "",
     );
     for (const { path, line, text } of summary.identity)

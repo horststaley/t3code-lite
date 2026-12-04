@@ -122,19 +122,21 @@ function merge(target: string | undefined) {
   if (count === "0") return;
   // Upstream's history stays out of the fork: its messages name upstream's PRs, which GitHub links from here.
   const { tree, output } = mergeTree(previous, "HEAD", upstream);
-  // read-tree --reset -u writes over an untracked file where the merge has one at that path.
-  const untracked = new Set(
-    git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean),
-  );
-  if (untracked.size > 0) {
-    const clash = git("ls-tree", "-r", "-z", "--name-only", tree)
-      .split("\0")
-      .filter((path) => untracked.has(path));
-    if (clash.length > 0)
-      fail(
-        `The merge would write over these untracked files; move them first:\n${clash.join("\n")}`,
-      );
-  }
+  // read-tree --reset -u writes over any file git doesn't track where the merge has one at that path, an ignored
+  // file included, so look on disk rather than at what `git status` would show.
+  const tracked = new Set(git("ls-files", "-z").split("\0"));
+  const clash = git("ls-tree", "-r", "-z", "--name-only", tree)
+    .split("\0")
+    .filter(
+      (path) =>
+        path !== "" &&
+        !tracked.has(path) &&
+        NodeFS.lstatSync(NodePath.join(root, path), { throwIfNoEntry: false }) !== undefined,
+    );
+  if (clash.length > 0)
+    fail(
+      `The merge would write over these files git doesn't track (untracked or ignored); move them first:\n${clash.join("\n")}`,
+    );
   git("read-tree", "--reset", "-u", tree);
   const found = conflicts(output);
   if (found.length > 0) {

@@ -48,7 +48,7 @@ the PR merges. Done when the PR passes Fork CI, the Privacy job and Build's bund
 4. `node scripts/upstream-sync.ts report > report.md` prints the PR's report: the upstream range, each conflict,
    what the fork keeps out that came back, branch commits that are upstream's, merges, or have a `#` number in their
    message, any workflow that would start on its own, added lines that name upstream's app ids, URL scheme, home
-   folder or service names, and then the privacy report. It runs the privacy checks and fails when they or any of
+   folder, Electron profile, service or app names, and then the privacy report. It runs the privacy checks and fails when they or any of
    its own checks fail. Answer each item as 06's step 4 says, and say how you resolved each conflict. A report
    longer than a PR description allows (65,536 characters) goes in a file under `docs/` that the PR links.
 5. Fixes after review go in commits of their own on top of the sync commit, each with a message that has no `#`
@@ -80,8 +80,9 @@ Most conflicts are upstream changing what the fork removed, renamed or switched 
   them.
 - **Upstream's workflows start by hand only:** a workflow upstream adds or changes keeps `on: workflow_dispatch`
   (and `workflow_call` where it has it), or Fork CI's Workflows job fails.
-- **Translation catalogs** keep the fork's removals and take the keys upstream added; `vp run i18n:check` says what
-  doesn't match. **`pnpm-lock.yaml`:** take upstream's and rerun `vp install`, which writes the fork's changes back
+- **Translation catalogs** keep the fork's removals and take the keys upstream added, each once: where upstream's side
+  of a conflict repeats keys the fork's catalog already has elsewhere, leave those out. `vp run i18n:check` says what
+  doesn't match, though not a key that's there twice. **`pnpm-lock.yaml`:** take upstream's and rerun `vp install`, which writes the fork's changes back
   from the `package.json` files.
 - **Upstream's new code** can use what the fork removed without conflicting: typecheck and the privacy check find
   it. A new app or package that only upstream's hosted services use (its sites, its docs) needs the same answer as
