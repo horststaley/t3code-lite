@@ -257,6 +257,9 @@ describe("rebrandCatalog", () => {
     expect(rebrand("Create T3 threads on the T3 server", "T3-Threads über T3-Connections")).toBe(
       "T3-Threads über T3-Connections",
     );
+    expect(
+      rebrand("Create T3 threads on the T3 server", "T3-Threads über das T3-Relay erstellen"),
+    ).toBe("T3-Threads über das T3-Relay erstellen");
     // Upstream's full name kept with a no-break space is neither counted nor renamed.
     expect(rebrand("Create T3 threads", "Create T3 threads; based on T3\u00a0Code")).toBe(
       "Create V3 Studio threads; based on T3\u00a0Code",

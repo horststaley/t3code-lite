@@ -86,11 +86,16 @@ export const KEPT_T3_NAME = new RegExp(
 );
 
 /**
- * Any of `KEPT_T3` as a translation may write it: inflected ("T3 Connects") or joined
- * ("T3-Connections"), and so also any longer word it starts.
+ * Any of `KEPT_T3` as a translation may write it: inflected ("T3 Connects"), joined
+ * ("T3-Connections") or capitalised ("T3-Relay"), and so also any longer word it starts.
  */
 export const KEPT_T3_STEM = new RegExp(
-  KEPT_T3.map((kept) => escapeRegExp(kept).replace(/^T3 /, "T3[ -]")).join("|"),
+  KEPT_T3.map((kept) =>
+    escapeRegExp(kept).replace(
+      /^T3 (\w)/,
+      (_, first: string) => `T3[ -][${first.toUpperCase()}${first.toLowerCase()}]`,
+    ),
+  ).join("|"),
   "g",
 );
 

@@ -14,7 +14,11 @@ const SHIPPED = [
   "apps/{server,web,desktop,mobile}/src/**/*.{ts,tsx,js,mjs}",
   "apps/desktop/gnome-extension/**/*.js",
   "packages/*/src/**/*.{ts,tsx,js,mjs}",
+  // The mobile app's name and the permission prompts the OS shows, renamed by `rebrandConfig`.
+  "apps/mobile/app.config.ts",
 ];
+// The page shell, which the build renames whole.
+const PAGE_SHELL = "apps/web/index.html";
 const NOT_SHIPPED = /\.test\.|\/test\/|\/__tests__\/|testkit|\/fixtures\//;
 const UNCHECKED = new Set([
   // The swap itself, which spells the names it replaces.
@@ -58,6 +62,10 @@ function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: s
     };
     visit(file);
   }
+  strings.push({
+    at: PAGE_SHELL,
+    text: NodeFS.readFileSync(NodePath.join(ROOT, PAGE_SHELL), "utf8"),
+  });
   const bundle: { files: ReadonlyArray<string> } = JSON.parse(
     NodeFS.readFileSync(NodePath.join(ROOT, GNOME_BUNDLE), "utf8"),
   );
