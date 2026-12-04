@@ -19,12 +19,12 @@ const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
 // Printable ASCII except ">", plus HTML whitespace.
 const PLAIN = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e]`;
-// The same plus non-ASCII bytes, which no supported encoding decodes together with "-" or ">".
-const COMMENT = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e\x80-\xff]`;
+// Any byte but ">" and ESC: no supported decoder joins one with the "-" or ">" that follows.
+const COMMENT = String.raw`[^>\x1b]`;
 /**
  * Leading whitespace, comments, `<?xml ...?>` and doctype, which the policy follows: that keeps
- * standards mode and an XML declaration at byte 0, where the browser reads its encoding. No control
- * bytes (an ISO-2022-JP escape would garble the policy), no ">" in a comment (`<!-->` ends early).
+ * standards mode and an XML declaration at byte 0, where the browser reads its encoding. No ESC
+ * (an ISO-2022-JP escape would garble the policy), no ">" in a comment (`<!-->` ends early).
  */
 const LEADING_PROLOG = new RegExp(
   String.raw`^(?:[\t\n\f\r ]|<!--${COMMENT}*-->|<\?${COMMENT}*>)*(?:<!doctype${PLAIN}*>)?`,
@@ -46,7 +46,8 @@ const REPLACEMENT_LABELS = new Set([
 
 /** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */
 function encodingFor(label: string): string | null {
-  if (REPLACEMENT_LABELS.has(asciiLower(label.trim()))) return "replacement";
+  const trimmed = label.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+  if (REPLACEMENT_LABELS.has(asciiLower(trimmed))) return "replacement";
   try {
     const encoding = new TextDecoder(label).encoding;
     if (encoding.startsWith("utf-16")) return "utf-8";
@@ -117,10 +118,10 @@ function contentCharset(content: string): string | null {
 }
 
 /**
- * The encoding the page's `<meta>` declares, found as the browser's prescan finds it (HTML's
- * "prescan a byte stream to determine its encoding"), over one character per byte.
+ * The encoding the page's `<meta>` declares and where that tag ends, found as HTML's "prescan a
+ * byte stream to determine its encoding" finds it, over one character per byte.
  */
-function declaredCharset(head: string): string | null {
+function declaredCharset(head: string): { charset: string; end: number } | null {
   let at = 0;
   while (at < head.length) {
     if (head.startsWith("<!--", at)) {
@@ -163,7 +164,7 @@ function declaredCharset(head: string): string | null {
         typeof charset === "string" &&
         (needPragma === false || (needPragma === true && gotPragma))
       ) {
-        return charset;
+        return { charset, end: head.indexOf(">", at) + 1 };
       }
     } else if (/^<\/?[a-z]/i.test(head.slice(at, at + 3))) {
       // Another tag: its name, then its attributes, so a "<meta" inside a value doesn't count.
@@ -205,12 +206,15 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   // One character per byte, so a match's length is its length in bytes.
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
   const at = start + (LEADING_PROLOG.exec(head)?.[0].length ?? 0);
-  // The browser looks for a declared encoding only in the first 1024 bytes, which the policy could
-  // push it out of, so a copy of it goes ahead of the policy. The first declaration wins.
+  const policy = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
+  // The browser looks for a declared encoding only in the first 1024 bytes. If the policy pushes
+  // the page's declaration out of them, a copy goes ahead of it; otherwise the page is left as is.
   const declared = declaredCharset(head);
-  const meta = new TextEncoder().encode(
-    `${declared === null ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
-  );
+  const copy =
+    declared !== null && start + declared.end + policy.length > 1024
+      ? `<meta charset="${declared.charset}">`
+      : "";
+  const meta = new TextEncoder().encode(`${copy}${policy}`);
   const page = new Uint8Array(bytes.length + meta.length);
   page.set(bytes.subarray(0, at));
   page.set(meta, at);

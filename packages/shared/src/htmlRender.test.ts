@@ -324,10 +324,14 @@ describe("withHtmlLocalContentPolicy", () => {
   });
 
   it("keeps the page's own bytes, so its declared encoding still applies", () => {
-    const page = '<meta charset="windows-1252"><p>caf\xe9</p>';
-    expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(
-      `<meta charset="windows-1252">${meta}${page}`,
-    );
+    // An early declaration stays in the first 1024 bytes, so nothing is copied: Chromium finds it
+    // with its tokenizer, which a copy from the spec's simpler prescan could disagree with.
+    for (const page of [
+      '<meta charset="windows-1252"><p>caf\xe9</p>',
+      '<script>var s="<meta charset=koi8-r>"</script><meta charset="windows-1251"><p>\xe0</p>',
+    ]) {
+      expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(`${meta}${page}`);
+    }
     expect(text(withHtmlLocalContentPolicy(bytes(`\xef\xbb\xbf<!doctype html><p>Hi</p>`)))).toBe(
       `\xef\xbb\xbf<!doctype html>${meta}<p>Hi</p>`,
     );
@@ -343,59 +347,59 @@ describe("withHtmlLocalContentPolicy", () => {
     ).toBe(`${meta}<!-- <meta charset="koi8-r"> --><p>Hi</p>`);
   });
 
+  // The charset copied ahead of the policy when the page declares it near the end of its first
+  // 1024 bytes, which the filler before it arranges.
+  const copied = (page: string) =>
+    /^(<meta charset="[^"]*">)?/.exec(
+      text(withHtmlLocalContentPolicy(bytes(`<p>${"x".repeat(880)}</p>${page}`))),
+    )?.[1];
+
   it("copies only a charset the browser would use", () => {
     const description = '<meta name="description" content="Set charset=koi8-r in Apache">';
-    expect(text(withHtmlLocalContentPolicy(bytes(`${description}<meta charset="utf-8">`)))).toBe(
-      `<meta charset="utf-8">${meta}${description}<meta charset="utf-8">`,
-    );
-    const pragma = "<meta content='text/html; charset=koi8-r' http-equiv=Content-Type>";
-    expect(text(withHtmlLocalContentPolicy(bytes(pragma)))).toBe(
-      `<meta charset="koi8-r">${meta}${pragma}`,
+    expect(copied(`${description}<meta charset="utf-8">`)).toBe('<meta charset="utf-8">');
+    expect(copied("<meta content='text/html; charset=koi8-r' http-equiv=Content-Type>")).toBe(
+      '<meta charset="koi8-r">',
     );
   });
 
   it("reads the declaration the browser would use", () => {
-    const first = (page: string) =>
-      /^(?:<!doctype html>)?(<meta charset="[^"]*">)?/.exec(
-        text(withHtmlLocalContentPolicy(bytes(page))),
-      )?.[1];
     // A "<meta" inside another tag's attribute value isn't a tag.
-    expect(
-      first('<!doctype html><p title="<meta charset=koi8-r>">x</p><meta charset="shift_jis">'),
-    ).toBe('<meta charset="shift_jis">');
-    // `<!-->` ends at once, so the declaration after it counts.
-    expect(
-      first(
-        '<!doctype html><!--><meta charset="windows-1251"><title>x</title><!-- n --><meta charset="utf-8">',
-      ),
-    ).toBe('<meta charset="windows-1251">');
-    expect(first(`<!-->${"a".repeat(900)}<meta charset="shift_jis">`)).toBe(
+    expect(copied('<p title="<meta charset=koi8-r>">x</p><meta charset="shift_jis">')).toBe(
       '<meta charset="shift_jis">',
     );
+    // `<!-->` ends at once, so the declaration after it counts.
+    expect(
+      copied('<!--><meta charset="windows-1251"><title>x</title><!-- n --><meta charset="utf-8">'),
+    ).toBe('<meta charset="windows-1251">');
     // An unknown label is skipped, and a label is copied as its encoding's name.
-    expect(first('<meta charset="bogus"><meta charset="latin1">')).toBe(
+    expect(copied('<meta charset="bogus"><meta charset="latin1">')).toBe(
       '<meta charset="windows-1252">',
     );
-    expect(first('<meta data-charset="shift_jis"><p>Hi</p>')).toBeUndefined();
+    expect(copied('<meta data-charset="shift_jis"><p>Hi</p>')).toBeUndefined();
     // A failed charset label skips the whole <meta>, content included.
     expect(
-      first(
+      copied(
         '<meta charset="bogus" content="text/html; charset=shift_jis" http-equiv="content-type"><meta charset="windows-1252">',
       ),
     ).toBe('<meta charset="windows-1252">');
     // A tag the bytes end inside of ends the prescan with nothing.
-    expect(first('<p>caf\xe9</p><meta charset="shift_jis" data-x="unterminated')).toBeUndefined();
+    expect(copied('<p>caf\xe9</p><meta charset="shift_jis" data-x="unterminated')).toBeUndefined();
     // A label for the replacement encoding stops the prescan, which then shows nothing.
-    expect(first('<meta charset="ISO-2022-KR"><meta charset="utf-8"><script>x()</script>')).toBe(
+    expect(copied('<meta charset="ISO-2022-KR"><meta charset="utf-8"><script>x()</script>')).toBe(
       '<meta charset="replacement">',
     );
 
-    expect(first('<meta charset="utf-16le">')).toBe('<meta charset="utf-8">');
+    expect(copied('<meta charset="utf-16le">')).toBe('<meta charset="utf-8">');
+    // Only HTML whitespace is trimmed from a label, so this one is unknown and skipped.
+    expect(copied('<meta charset="iso-2022-kr\xa0"><meta charset="windows-1251">')).toBe(
+      '<meta charset="windows-1251">',
+    );
   });
 
   it("keeps a leading XML declaration at byte 0, where the browser reads its encoding", () => {
     for (const declaration of [
       `<?xml version="1.0" encoding='Shift_JIS'?>`,
+      '<?xml version="1.0"\x00 encoding="shift_jis"?>',
       '<?xml version="1.0" encoding="x-user-defined"?>\n<!-- c -->',
     ]) {
       expect(text(withHtmlLocalContentPolicy(bytes(`${declaration}<p>Hi</p>`)))).toBe(
@@ -426,8 +430,10 @@ describe("withHtmlLocalContentPolicy", () => {
     const page =
       '<!doctype html \x1b$B>\x1b(B<meta charset="iso-2022-jp"><img src="https://t/p.png">';
     const result = withHtmlLocalContentPolicy(bytes(page));
-    expect(text(result).startsWith(`<meta charset="iso-2022-jp">${meta}<!doctype`)).toBe(true);
+    expect(text(result).startsWith(`${meta}<!doctype`)).toBe(true);
     expect(new TextDecoder("iso-2022-jp").decode(result)).toContain(meta);
+    const comment = '<!-- \x1b$B --><meta charset="iso-2022-jp"><p>Hi</p>';
+    expect(text(withHtmlLocalContentPolicy(bytes(comment)))).toBe(`${meta}${comment}`);
   });
 
   it("re-encodes a UTF-16 XML page that has no BOM", () => {
