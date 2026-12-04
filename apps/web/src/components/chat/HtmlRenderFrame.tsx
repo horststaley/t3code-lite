@@ -1,7 +1,6 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
-  htmlRemoteContentUrl,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   type HtmlRenderReference,
@@ -14,6 +13,7 @@ import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
+import { useHtmlRemoteContentUrl } from "../files/useHtmlRemoteContentUrl";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { HtmlRenderDialog } from "./HtmlRenderDialog";
@@ -76,7 +76,36 @@ export function HtmlRenderFrame(props: {
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
   const [remoteContent, setRemoteContent] = useState(() => remoteContentRenders.has(attachmentId));
-  const withRemoteContent = (url: string) => (remoteContent ? htmlRemoteContentUrl(url) : url);
+  const blockRemoteContent = () => {
+    remoteContentRenders.delete(attachmentId);
+    setRemoteContent(false);
+    toastManager.add({
+      type: "error",
+      title: gt`Could not load remote content`,
+      description: gt`Reconnect to the environment and try again.`,
+    });
+  };
+  // The server grants each served URL its remote content; until it does, the page waits for it.
+  const remoteFrame = useHtmlRemoteContentUrl({
+    environmentId: props.environmentId,
+    url: src,
+    wanted: remoteContent,
+    page: attachmentId,
+    documentKey: attachmentId,
+    onFailure: blockRemoteContent,
+  });
+  const remoteDialog = useHtmlRemoteContentUrl({
+    environmentId: props.environmentId,
+    url: expandedSrc,
+    wanted: remoteContent && expandedSrc !== null,
+    page: attachmentId,
+    documentKey: attachmentId,
+    onFailure: blockRemoteContent,
+  });
+  const shown = (url: string | null, granted: typeof remoteFrame) =>
+    !remoteContent ? url : granted !== null && granted.for === url ? granted.src : null;
+  const frameSrc = shown(src, remoteFrame);
+  const dialogSrc = shown(expandedSrc, remoteDialog);
   const { onFullscreenChange } = props;
   // Tied to the viewer's lifetime: unmounting while expanded must still release
   // the timeline's follow pin, which a close handler alone never reaches.
@@ -92,20 +121,22 @@ export function HtmlRenderFrame(props: {
     <div ref={observeBox} className="group/html-render relative" style={{ height }}>
       {src !== null ? (
         <>
-          <HtmlRenderDocument
-            // The document keeps its first URL, so allowing remote content needs a new one.
-            key={remoteContent ? "remote" : "blocked"}
-            src={withRemoteContent(src)}
-            title={title}
-            threadRef={props.threadRef}
-            className="block size-full"
-            containScroll
-            onContentHeight={(height) => {
-              rememberContentHeight(attachmentId, height);
-              setContentHeight(height);
-            }}
-            onFullscreenChange={onFullscreenChange}
-          />
+          {frameSrc !== null ? (
+            <HtmlRenderDocument
+              // The document keeps its first URL, so allowing remote content needs a new one.
+              key={remoteContent ? "remote" : "blocked"}
+              src={frameSrc}
+              title={title}
+              threadRef={props.threadRef}
+              className="block size-full"
+              containScroll
+              onContentHeight={(height) => {
+                rememberContentHeight(attachmentId, height);
+                setContentHeight(height);
+              }}
+              onFullscreenChange={onFullscreenChange}
+            />
+          ) : null}
           <div className="absolute end-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100">
             {remoteContent ? null : (
               <SharedTooltipTrigger
@@ -157,9 +188,9 @@ export function HtmlRenderFrame(props: {
               <Maximize2Icon className="size-3.5" />
             </SharedTooltipTrigger>
           </div>
-          {expandedSrc !== null ? (
+          {dialogSrc !== null ? (
             <HtmlRenderDialog
-              src={withRemoteContent(expandedSrc)}
+              src={dialogSrc}
               htmlRender={props.htmlRender}
               threadRef={props.threadRef}
               onClose={() => setExpandedSrc(null)}

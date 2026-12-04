@@ -136,6 +136,9 @@ import {
 } from "./agentSessions.ts";
 import {
   AssetAccessError,
+  AssetHtmlRemoteContentKeyError,
+  AssetHtmlRemoteContentKeyInput,
+  AssetHtmlRemoteContentKeyResult,
   AssetCreateUrlInput,
   AssetCreateUrlResult,
   AttachmentCreateUploadUrlInput,
@@ -529,6 +532,7 @@ export const WS_METHODS = {
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
   assetsCreateUrl: "assets.createUrl",
+  assetsHtmlRemoteContentKey: "assets.htmlRemoteContentKey",
   assetsPersistChatAttachments: "assets.persistChatAttachments",
   attachmentsCreateUploadUrl: "attachments.createUploadUrl",
   attachmentsDelete: "attachments.delete",
@@ -1865,6 +1869,12 @@ const WsAssetsCreateUrlRpc = Rpc.make(WS_METHODS.assetsCreateUrl, {
   error: Schema.Union([AssetAccessError, EnvironmentAuthorizationError]),
 });
 
+const WsAssetsHtmlRemoteContentKeyRpc = Rpc.make(WS_METHODS.assetsHtmlRemoteContentKey, {
+  payload: AssetHtmlRemoteContentKeyInput,
+  success: AssetHtmlRemoteContentKeyResult,
+  error: Schema.Union([AssetHtmlRemoteContentKeyError, EnvironmentAuthorizationError]),
+});
+
 const WsAssetsPersistChatAttachmentsRpc = Rpc.make(WS_METHODS.assetsPersistChatAttachments, {
   payload: PersistChatAttachmentsInput,
   success: PersistChatAttachmentsResult,
@@ -2769,6 +2779,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
   WsAssetsCreateUrlRpc,
+  WsAssetsHtmlRemoteContentKeyRpc,
   WsAssetsPersistChatAttachmentsRpc,
   WsAttachmentsCreateUploadUrlRpc,
   WsAttachmentsDeleteRpc,

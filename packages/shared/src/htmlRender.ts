@@ -8,15 +8,36 @@ import { EVENT_CODE_SHORTCUT_KEYS } from "./keybindings.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
 
+/**
+ * What an agent's or a previewed HTML page may load until the viewer allows remote content: its
+ * inline content and its own origin's files.
+ */
+export const HTML_LOCAL_CONTENT_POLICY =
+  "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'";
+
+/** Puts the local-content policy into a page the client shows from a Blob, which no server header covers. */
+export function withHtmlLocalContentPolicy(html: string): string {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
+  // After the doctype, so the page keeps its standards mode.
+  const doctype = /^\uFEFF?\s*<!doctype[^>]*>/i.exec(html);
+  return doctype === null
+    ? `${meta}${html}`
+    : `${doctype[0]}${meta}${html.slice(doctype[0].length)}`;
+}
+
 /** Query parameter that asks the server to serve an HTML page without its remote-content block. */
 export const HTML_REMOTE_CONTENT_PARAM = "remote";
 
-/** The same page URL, served so it may load remote scripts, styles, fonts and images. */
-export function htmlRemoteContentUrl(src: string): string {
+/**
+ * The same page URL, served so it may load remote scripts, styles, fonts and images. `key` is the
+ * value the server signed for this URL (`assets.htmlRemoteContentKey`); guest pages pass "1".
+ */
+export function htmlRemoteContentUrl(src: string, key: string): string {
   const hash = src.indexOf("#");
   const base = hash === -1 ? src : src.slice(0, hash);
   const fragment = hash === -1 ? "" : src.slice(hash);
-  return `${base}${base.includes("?") ? "&" : "?"}${HTML_REMOTE_CONTENT_PARAM}=1${fragment}`;
+  const value = encodeURIComponent(key);
+  return `${base}${base.includes("?") ? "&" : "?"}${HTML_REMOTE_CONTENT_PARAM}=${value}${fragment}`;
 }
 export const HTML_RENDER_MIN_HEIGHT = 80;
 export const HTML_RENDER_MAX_HEIGHT = 2000;

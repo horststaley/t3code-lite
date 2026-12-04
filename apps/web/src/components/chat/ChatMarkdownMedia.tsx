@@ -18,6 +18,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
+import { RemoteImageGate } from "./RemoteImageGate";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { markdownImageGallery, markdownImageItems } from "./markdownImageGallery";
@@ -483,8 +484,8 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
     pending: props.pending,
   });
 
-  if (props.kind === "video") {
-    return (
+  const media =
+    props.kind === "video" ? (
       <ChatMarkdownVideo
         src={src}
         sourceFailed={unavailable}
@@ -498,28 +499,33 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
         onRetry={missingFileAccess ? undefined : refreshAssetUrl}
         actionsSource={actionsSource}
       />
+    ) : (
+      <ChatMarkdownImage
+        key={JSON.stringify([props.environmentId, props.resource, props.srcFragment])}
+        src={src}
+        sourceFailed={unavailable}
+        unavailableDetail={unavailableDetail}
+        alt={props.alt}
+        copyMarkdown={props.copyMarkdown}
+        standalone={props.standalone ?? true}
+        className={cn(
+          props.framed === false ? undefined : CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME,
+          props.className,
+        )}
+        style={style}
+        frameStyle={frameStyle}
+        imageProps={props.imageProps}
+        actionsSource={actionsSource}
+        originalUrl={props.originalUrl}
+        onImageExpand={props.onImageExpand}
+      />
     );
-  }
-
-  return (
-    <ChatMarkdownImage
-      key={JSON.stringify([props.environmentId, props.resource, props.srcFragment])}
-      src={src}
-      sourceFailed={unavailable}
-      unavailableDetail={unavailableDetail}
-      alt={props.alt}
-      copyMarkdown={props.copyMarkdown}
-      standalone={props.standalone ?? true}
-      className={cn(
-        props.framed === false ? undefined : CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME,
-        props.className,
-      )}
-      style={style}
-      frameStyle={frameStyle}
-      imageProps={props.imageProps}
-      actionsSource={actionsSource}
-      originalUrl={props.originalUrl}
-      onImageExpand={props.onImageExpand}
-    />
+  // The fallback loads straight from the forge's site, so it waits for the user like any remote image.
+  return fallbackSrc === undefined ? (
+    media
+  ) : (
+    <RemoteImageGate src={fallbackSrc} alt={props.alt} copyMarkdown={props.copyMarkdown}>
+      {media}
+    </RemoteImageGate>
   );
 });

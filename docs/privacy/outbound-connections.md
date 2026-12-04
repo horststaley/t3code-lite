@@ -1629,8 +1629,9 @@ its destination; entries don't repeat that.
   navigations (`headlessChrome.ts:470`); clients show renders and HTML file previews under a
   sandbox CSP that, since #10, allows only inline content and the server's own resources
   (`default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:`) unless the viewer presses
-  "Load remote content", which reloads that page with the old CSP (`?remote=1`,
-  `apps/server/src/http.ts:79`, `:142`), in
+  "Load remote content", which reloads that page with the old CSP (a `remote` key the server
+  signs for that page's URL through `assets.htmlRemoteContentKey`, so a page can't grant itself
+  remote content; `apps/server/src/assets/AssetAccess.ts`, `apps/server/src/http.ts:79`), in
   `apps/web/src/components/files/BrowserDocumentFrame.tsx:270`,
   `apps/web/src/components/chat/HtmlRenderDialog.tsx` and
   `apps/mobile/src/features/threads/HtmlRenderWebView.tsx:97`, and the mobile HTML file preview
@@ -1639,7 +1640,12 @@ its destination; entries don't repeat that.
 - **Trigger:** an agent calls `html_preview` or `html_render`, or the user opens an HTML file;
   since #10 the server loads remote content only with "Agent HTML may load remote content"
   on, and the web and desktop clients only for a page whose "Load remote content" button the user
-  presses. The mobile app still loads it (GEN-13's mobile PR).
+  presses (a draft HTML attachment carries the same policy in a `<meta>` tag, since no server
+  serves it). The policy can't stop everything: a page can still navigate its own frame to another
+  site (a link, a script or a meta refresh), and the client's browser may still resolve or connect
+  to hosts named in `dns-prefetch` or `preconnect` hints, or reach a STUN server through WebRTC,
+  which no CSP directive covers. The server's render refuses all of these at its proxy. The mobile
+  app still loads remote content (GEN-13's mobile PR).
 - **Data sent:** GETs from the server's IP and from each viewing client's IP.
 - **User's control:** the "Agent HTML may load remote content" setting (default off) and each
   page's "Load remote content" button.

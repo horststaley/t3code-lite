@@ -25,7 +25,7 @@ import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { request } from "../rpc/client.ts";
 import type { ProjectFaviconCache, ProjectFaviconTarget } from "../projectFaviconCache.ts";
-import { createEnvironmentQueryAtomFamily } from "./runtime.ts";
+import { createEnvironmentQueryAtomFamily, createEnvironmentRpcCommand } from "./runtime.ts";
 
 const ASSET_URL_REFRESH_INTERVAL_MS = 30 * 60_000;
 const ASSET_URL_IDLE_TTL_MS = 60 * 60_000;
@@ -316,6 +316,11 @@ export function createAssetEnvironmentAtoms<R, E>(
 
   return {
     createUrl,
+    /** The signed `remote` value that lets one served HTML page load remote content. */
+    htmlRemoteContentKey: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:assets:html-remote-content-key",
+      tag: WS_METHODS.assetsHtmlRemoteContentKey,
+    }),
     createUrls: (target: {
       readonly environmentId: EnvironmentId;
       readonly resources: ReadonlyArray<AssetResource>;

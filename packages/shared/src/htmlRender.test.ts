@@ -7,6 +7,8 @@ import {
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
   htmlRenderTheme,
+  htmlRemoteContentUrl,
+  withHtmlLocalContentPolicy,
 } from "./htmlRender.ts";
 import { T3_CODE_DARK_THEME_COLORS } from "./themePalettes.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
@@ -278,5 +280,29 @@ describe("htmlRenderTheme", () => {
     for (const name of ["--chart-1", "--accent"]) {
       expect(contrastRatio(variables[name]!, variables["--background"]!)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("withHtmlLocalContentPolicy", () => {
+  const meta =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'\">";
+
+  it("puts the policy after the doctype, so the page keeps standards mode", () => {
+    expect(withHtmlLocalContentPolicy("<!DOCTYPE html><html><body>Hi</body></html>")).toBe(
+      `<!DOCTYPE html>${meta}<html><body>Hi</body></html>`,
+    );
+  });
+
+  it("puts the policy first in a page without a doctype", () => {
+    expect(withHtmlLocalContentPolicy("<p>Hi</p>")).toBe(`${meta}<p>Hi</p>`);
+  });
+});
+
+describe("htmlRemoteContentUrl", () => {
+  it("adds the parameter before any fragment", () => {
+    expect(htmlRemoteContentUrl("https://h/a/b.html", "1")).toBe("https://h/a/b.html?remote=1");
+    expect(htmlRemoteContentUrl("https://h/a?x=1#top", "k-_")).toBe(
+      "https://h/a?x=1&remote=k-_#top",
+    );
   });
 });

@@ -1,7 +1,7 @@
 import { remoteImageAllowed, remoteImageHost } from "@t3tools/shared/favicon";
 import { T, useGT, Var } from "gt-react";
 import { ImageIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useReducer, type ReactNode } from "react";
 
 import { getClientSettings, updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 
@@ -23,11 +23,12 @@ export function RemoteImageGate(props: {
   const gt = useGT();
   const host = remoteImageHost(props.src);
   const allowed = useClientSettings((settings) => remoteImageAllowed(props.src, settings));
-  const [loaded, setLoaded] = useState(() => loadedRemoteImages.has(props.src));
-  if (host === null || allowed || loaded) return props.children;
+  // The set decides, so a gate reused for another image does not carry over this one's load.
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  if (host === null || allowed || loadedRemoteImages.has(props.src)) return props.children;
   const load = () => {
     loadedRemoteImages.add(props.src);
-    setLoaded(true);
+    rerender();
   };
   const alwaysLoad = () => {
     const allowedHosts = getClientSettings().remoteImageAllowedHosts;

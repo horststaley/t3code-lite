@@ -40,6 +40,7 @@ import { cn } from "~/lib/utils";
 import { BinaryFilePreview } from "./BinaryFilePreview";
 import { PreviewImage } from "./PreviewImage";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
+import { withHtmlLocalContentPolicy } from "@t3tools/shared/htmlRender";
 import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import {
@@ -172,12 +173,30 @@ export function AttachmentFilePreview(props: {
   const authorizedAt = useRef(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates an object URL for the local file and revokes it on cleanup
   useEffect(() => {
-    if (!props.file) return;
-    const url = URL.createObjectURL(props.file);
-    // oxlint-disable-next-line react/set-state-in-effect -- Publish an object URL only after its cleanup is registered for this Blob.
-    setLocalUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [props.file]);
+    const file = props.file;
+    if (!file) return;
+    let url: string | null = null;
+    let cancelled = false;
+    const publish = (blob: Blob) => {
+      if (cancelled) return;
+      url = URL.createObjectURL(blob);
+      setLocalUrl(url);
+    };
+    // No server serves a draft, so its page carries the remote-content block itself.
+    if (kind === "html") {
+      void file
+        .text()
+        .then((html) =>
+          publish(new Blob([withHtmlLocalContentPolicy(html)], { type: "text/html" })),
+        );
+    } else {
+      publish(file);
+    }
+    return () => {
+      cancelled = true;
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [props.file, kind]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server and ignores the result after cleanup
   useEffect(() => {
     if (props.file) return;
@@ -366,6 +385,7 @@ export function AttachmentFilePreview(props: {
       pdf={kind === "pdf"}
       htmlRender={props.htmlRender === true}
       threadRef={props.threadRef}
+      environmentId={props.file ? undefined : props.asset?.environmentId}
       // Each mount signs or creates a new URL, so the URL cannot identify the file across visits.
       // A draft keeps its Blob key after upload, so finishing the upload does not reload the PDF.
       documentKey={

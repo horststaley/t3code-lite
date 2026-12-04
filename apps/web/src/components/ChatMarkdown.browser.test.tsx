@@ -468,6 +468,26 @@ describe("ChatMarkdown remote images", () => {
       expect(screen.container.textContent).not.toContain("Always load from this site"),
     );
   });
+
+  it("holds back a different image that replaces a loaded one", async () => {
+    setup();
+    const markdown = (name: string) => (
+      <ChatMarkdown cwd="/tmp/project" text={`![Chart](https://images.example.com/${name}.png)`} />
+    );
+    await using screen = await render(markdown("first"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load image from images.example.com" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).not.toContain("Chart from images.example.com"),
+    );
+
+    await screen.rerender(markdown("second"));
+    await vi.waitFor(() =>
+      expect(screen.container.textContent).toContain("Chart from images.example.com"),
+    );
+    expect(screen.container.querySelector("img")).toBeNull();
+  });
 });
 
 describe("ChatMarkdown external link labels", () => {

@@ -371,6 +371,7 @@ export function WorkspaceBrowserPreview(props: {
       title={props.title}
       pdf={pdf}
       threadRef={props.threadRef}
+      environmentId={props.environmentId}
       pdfActions={
         <WorkspacePdfSaveAction
           environmentId={props.environmentId}

@@ -76,16 +76,24 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
  * data: and blob: URLs, relative paths, and this machine's own servers.
  */
 export function remoteImageHost(src: string): string | null {
-  if (src.length > 4096) return null;
-  try {
-    const url = new URL(src.startsWith("//") ? `https:${src}` : src);
+  // Skips parsing inline data, which can run to megabytes.
+  if (/^\s*(?:data|blob):/i.test(src)) return null;
+  // Resolved the way the page resolves it, so forms like `\\host/a.png` count as remote. The app
+  // may be served over http or https, and `https:host/a.png` is only relative under https.
+  for (const base of RELATIVE_IMAGE_BASES) {
+    if (!URL.canParse(src, base)) continue;
+    const url = new URL(src, base);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.origin === base) continue;
     const host = url.hostname.toLowerCase();
     return LOOPBACK_HOSTS.has(host) || host.endsWith(".localhost") ? null : host;
-  } catch {
-    return null;
   }
+  // A URL the parser rejects is one the page cannot fetch either.
+  return null;
 }
+
+// Stand in for the app's own origin, where a relative image path resolves.
+const RELATIVE_IMAGE_BASES = ["http://relative.invalid", "https://relative.invalid"];
 
 /** Whether a remote image may load without the user asking first. */
 export function remoteImageAllowed(

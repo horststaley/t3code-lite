@@ -87,11 +87,16 @@ const sessionToken = Effect.map(HttpServerRequest.HttpServerRequest, (request) =
   sessionFor(request, requestedShareId(request)),
 );
 
-/** Whether the viewer asked to load the page's remote content. */
+/**
+ * Whether the viewer asked to load the page's remote content. The guest page sets the frame's
+ * address from this origin. A page that navigates its own sandboxed frame does so from an opaque
+ * origin, which browsers report as cross-site, and its request lacks the strict session cookie.
+ */
 const remoteContentParam = Effect.map(
   HttpServerRequest.HttpServerRequest,
   (request) =>
-    new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(HTML_REMOTE_CONTENT_PARAM) === "1",
+    new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(HTML_REMOTE_CONTENT_PARAM) ===
+      "1" && request.headers["sec-fetch-site"] === "same-origin",
 );
 
 /** The `?item=` a per-item route names. */

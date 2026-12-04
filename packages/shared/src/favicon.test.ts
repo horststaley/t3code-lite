@@ -43,6 +43,17 @@ describe("remoteImageHost", () => {
     expect(remoteImageHost("http://127.0.0.1/a.png")).toBeNull();
     expect(remoteImageHost("http://[::1]:3000/a.png")).toBeNull();
     expect(remoteImageHost("http://app.localhost/a.png")).toBeNull();
+    expect(remoteImageHost("/a.png")).toBeNull();
+  });
+
+  it("finds the host of forms a page resolves to another site", () => {
+    expect(remoteImageHost("\\\\cdn.example.com/a.png")).toBe("cdn.example.com");
+    expect(remoteImageHost("https:cdn.example.com/a.png")).toBe("cdn.example.com");
+    expect(remoteImageHost(` https://cdn.example.com/${"a".repeat(10_000)}.png`)).toBe(
+      "cdn.example.com",
+    );
+    expect(remoteImageHost("http:cdn.example.com/a.png")).toBe("cdn.example.com");
+    expect(remoteImageHost("https://example.com/a.png".padStart(5000, " "))).toBe("example.com");
   });
 });
 

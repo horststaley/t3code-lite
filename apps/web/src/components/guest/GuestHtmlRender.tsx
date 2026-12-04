@@ -92,7 +92,7 @@ export function GuestHtmlRender({
     >
       <iframe
         ref={frameRef}
-        src={remoteContent ? htmlRemoteContentUrl(src) : src}
+        src={remoteContent ? htmlRemoteContentUrl(src, "1") : src}
         title={reference.title}
         sandbox="allow-scripts allow-forms allow-popups allow-downloads"
         className="block size-full rounded-lg border border-border"

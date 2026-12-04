@@ -35,7 +35,14 @@ import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { assetFileResponse } from "../http.ts";
-import { ASSET_ROUTE_PREFIX, issueAssetUrl, readMcpAppHtml, resolveAsset } from "./AssetAccess.ts";
+import {
+  ASSET_ROUTE_PREFIX,
+  issueAssetUrl,
+  issueHtmlRemoteContentKey,
+  readMcpAppHtml,
+  resolveAsset,
+  verifyHtmlRemoteContentKey,
+} from "./AssetAccess.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
@@ -241,6 +248,36 @@ describe("AssetAccess", () => {
         resource: { ...resource, itemId: oversizedScreenshotItem.id },
       }).pipe(Effect.flip);
       expect(oversized._tag).toBe("AssetWorkspaceAssetNotFoundError");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("signs the remote-content key for a URL it issued, and for nothing else", () =>
+    Effect.gen(function* () {
+      const { relativeUrl } = yield* issueAssetUrl({
+        resource: {
+          _tag: "tool-output-image",
+          threadId: screenshotItem.threadId,
+          itemId: screenshotItem.id,
+          index: 0,
+        },
+      });
+      const token = relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length).split("/", 1)[0]!;
+      const key = yield* issueHtmlRemoteContentKey(`http://host:3773${relativeUrl}?x=1#top`);
+      expect(yield* verifyHtmlRemoteContentKey(token, key)).toBe(true);
+      // A page knows its own URL, so the parameter alone, or another URL's key, grants nothing.
+      expect(yield* verifyHtmlRemoteContentKey(token, "1")).toBe(false);
+      const [payload, signature] = token.split(".");
+      expect(yield* verifyHtmlRemoteContentKey(token, signature!)).toBe(false);
+      expect(yield* verifyHtmlRemoteContentKey(`${payload}.x`, key)).toBe(false);
+
+      const forged = yield* issueHtmlRemoteContentKey(
+        `${ASSET_ROUTE_PREFIX}/${payload}.${signature!.slice(1)}A/page.html`,
+      ).pipe(Effect.flip);
+      expect(forged.reason).toBe("unknown-url");
+      const elsewhere = yield* issueHtmlRemoteContentKey("https://example.com/page.html").pipe(
+        Effect.flip,
+      );
+      expect(elsewhere.reason).toBe("unknown-url");
     }).pipe(Effect.provide(layerTest)),
   );
 

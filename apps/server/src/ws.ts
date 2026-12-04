@@ -215,7 +215,7 @@ import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
-import { issueAssetUrl } from "./assets/AssetAccess.ts";
+import { issueAssetUrl, issueHtmlRemoteContentKey } from "./assets/AssetAccess.ts";
 import {
   attachmentRelativePath,
   chatAttachmentStableKey,
@@ -3307,6 +3307,8 @@ export const layerWsRpc = (
               workspaceRoot: thread.thread.worktreePath ?? project.value.workspaceRoot,
             });
           }),
+        [WS_METHODS.assetsHtmlRemoteContentKey]: (input) =>
+          issueHtmlRemoteContentKey(input.url).pipe(Effect.map((key) => ({ key }))),
         [WS_METHODS.assetsPersistChatAttachments]: (input) =>
           persistChatAttachments(input).pipe(Effect.map((attachments) => ({ attachments }))),
         [WS_METHODS.subscribeVcsBranch]: (input) => vcsStatusBroadcaster.streamBranchStatus(input),

@@ -10,7 +10,11 @@ import {
   injectMcpAppDocumentBootstrap,
   injectMcpAppThemeBootstrap,
 } from "@t3tools/shared/mcpApp";
-import { FILE_PREVIEW_SCROLL_SCRIPT, HTML_REMOTE_CONTENT_PARAM } from "@t3tools/shared/htmlRender";
+import {
+  FILE_PREVIEW_SCROLL_SCRIPT,
+  HTML_LOCAL_CONTENT_POLICY,
+  HTML_REMOTE_CONTENT_PARAM,
+} from "@t3tools/shared/htmlRender";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import {
   DESKTOP_READINESS_CHALLENGE_MAX_LENGTH,
@@ -45,7 +49,12 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { OtlpTracer, OtlpSerialization } from "effect/observability";
 
 import * as ServerConfig from "./config.ts";
-import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
+import {
+  ASSET_ROUTE_PREFIX,
+  readMcpAppHtml,
+  resolveAsset,
+  verifyHtmlRemoteContentKey,
+} from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
 import {
@@ -78,7 +87,7 @@ const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inlin
 const HTML_SANDBOX_POLICY = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
 // Pages load only inline content and this server's files until the viewer allows remote content.
 // 'self' is the response URL's origin, so it still matches under the sandbox's opaque origin.
-const HTML_CONTENT_SECURITY_POLICY = `${HTML_SANDBOX_POLICY}; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'`;
+const HTML_CONTENT_SECURITY_POLICY = `${HTML_SANDBOX_POLICY}; ${HTML_LOCAL_CONTENT_POLICY}`;
 
 const XML_DOCUMENT_MIME_TYPE_PATTERN = /(?:\/xml(?:$|-)|\+xml$)/i;
 // Proxies may strip disposition; force document-capable downloads to octet-stream.
@@ -542,10 +551,8 @@ export const layerAssetRoute = HttpRouter.add(
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
 
-    const asset = yield* resolveAsset(
-      suffix.slice(0, separatorIndex),
-      suffix.slice(separatorIndex + 1),
-    );
+    const token = suffix.slice(0, separatorIndex);
+    const asset = yield* resolveAsset(token, suffix.slice(separatorIndex + 1));
     if (!asset) {
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
@@ -576,7 +583,14 @@ export const layerAssetRoute = HttpRouter.add(
     return yield* assetFileResponse(
       {
         ...asset,
-        remoteContent: url.value.searchParams.get(HTML_REMOTE_CONTENT_PARAM) === "1",
+        // Signed, since the page knows its own URL and could otherwise add the parameter itself.
+        remoteContent: yield* Option.match(
+          Option.fromNullishOr(url.value.searchParams.get(HTML_REMOTE_CONTENT_PARAM)),
+          {
+            onNone: () => Effect.succeed(false),
+            onSome: (key) => verifyHtmlRemoteContentKey(token, key),
+          },
+        ),
       },
       request.method === "GET" ? request.headers.range : undefined,
       request.headers["if-range"],
