@@ -97,6 +97,9 @@ describe("rebrandText", () => {
       "const { workflow } = T3;",
       "VT3 thread",
       "X-T3 home",
+      "X\u2011T3 thread",
+      "ÄT3 home",
+      "9T3 server",
     ]) {
       expect(rebrandText(text)).toBe(text);
     }
@@ -267,6 +270,7 @@ describe("rebrandCatalog", () => {
       "T3\u2011Threads: T3\u2011Mode\u2011Limit",
       "T3\u2011Threads: [!T3\u2011INSIGHT\u2011",
       "T3-Threads: \u2011Namespace T3",
+      "T3-Threads, const { workflow } = T3 ;",
     ]) {
       expect(rebrand("Create T3 threads on the T3 server", translation)).toBe(translation);
     }

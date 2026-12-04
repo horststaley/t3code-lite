@@ -39,9 +39,10 @@ const UPSTREAM_SHORTHAND = [
   "Run {T3} as",
   "run {T3} with",
 ];
+const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_\p{Pd}\u00ad`;
 const SHORTHAND = new RegExp(
-  `(?<![\\w-])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
-  "g",
+  `(?<![${JOINS_T3}])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+  "gu",
 );
 
 // A bare `t3` names an id, except as JSX text, where it is the command shown.

@@ -2,6 +2,7 @@ import { hashContent } from "gt-i18n/internal";
 
 import {
   CLI_NAME,
+  JOINS_T3,
   KEPT_T3_STEM,
   NOT_COMMAND,
   PRODUCT_NAME,
@@ -25,10 +26,10 @@ const rebrandTranslation = (text: string) => {
   return NOT_COMMAND.test(renamed) ? renamed : renamed.replace(TRANSLATED_COMMAND, CLI_NAME);
 };
 
-const SHORTHAND_COMPOUND = new RegExp(String.raw`(?<![\w${DASH}])T3([${DASH}])(?=\p{L})`, "gu");
-const SHORTHAND_GENITIVE = new RegExp(String.raw`(?<![\w${DASH}])T3:s(?!\w)`, "gu");
+const SHORTHAND_COMPOUND = new RegExp(String.raw`(?<![${JOINS_T3}])T3([${DASH}])(?=\p{L})`, "gu");
+const SHORTHAND_GENITIVE = new RegExp(String.raw`(?<![${JOINS_T3}])T3:s(?!\w)`, "gu");
 const SHORTHAND_WORD = new RegExp(
-  String.raw`(?<![\w${DASH}])T3(?![\w${DASH}]|:s|\u00a0Code)`,
+  String.raw`(?<![${JOINS_T3}])T3(?![\w${DASH}]|:s|\u00a0Code)`,
   "gu",
 );
 
@@ -53,7 +54,7 @@ const namesShorthand = (source: unknown) => countIn(source, SHORTHAND) > 0;
 const keepsT3 = (renamedSource: unknown) => countIn(renamedSource, /\bT3\b/g) > 0;
 // A "T3" in a translation as written that `renameShorthand` would rename: not upstream's full name,
 // which is renamed first, inflected too ("T3 Codes"), or kept with a no-break space.
-const TRANSLATED_T3 = new RegExp(String.raw`(?<![\w${DASH}])T3(?!\w|[ \u00a0${DASH}]Code)`, "gu");
+const TRANSLATED_T3 = new RegExp(String.raw`(?<![${JOINS_T3}])T3(?!\w|[ \u00a0${DASH}]Code)`, "gu");
 
 /**
  * Whether a translation's every "T3" names the app: its English names the app by the shorthand

@@ -54,10 +54,16 @@ export const UPSTREAM_SHORTHAND = [
   "run {T3} with",
 ];
 
+/**
+ * What, just before "T3", makes it part of a longer word or a compound: a letter of an alphabet that
+ * spaces its words, a digit, an underscore or any dash.
+ */
+export const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_\p{Pd}\u00ad`;
+
 /** Any phrase of `UPSTREAM_SHORTHAND`, never inside a word or a compound. */
 export const SHORTHAND = new RegExp(
-  `(?<![\\w-])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
-  "g",
+  `(?<![${JOINS_T3}])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+  "gu",
 );
 
 /** "T3" that stays wherever text says it: T3 Tools' services and names code reads. */
@@ -86,19 +92,20 @@ export const KEPT_T3_NAME = new RegExp(
 );
 
 /**
- * Any of `KEPT_T3` as a translation may write it: each space or hyphen of its spelling as any run
- * of spaces, dashes or soft hyphens, or none ("T3-Connections", "T3\u00a0Connect", "}=T3;",
- * "T3\u2011Head\u2011Moved\u2011At"); the word after "T3" in either case ("T3-Relay"); and so
- * any longer word it starts ("T3 Connects").
+ * Any of `KEPT_T3` as a translation may write it: its words and marks with any run of spaces,
+ * dashes or soft hyphens between them, or none ("T3-Connections", "T3\u00a0Connect", "}=T3 ;",
+ * "T3\u2011Head\u2011Moved\u2011At"); each word but "T3" with its first letter in either case
+ * ("T3-Relay"); and so any longer word it starts ("T3 Connects").
  */
 export const KEPT_T3_STEM = new RegExp(
   KEPT_T3.map((kept) =>
-    escapeRegExp(kept)
-      .replace(
-        /^T3([ -])(\w)/,
-        (_, gap: string, first: string) => `T3${gap}[${first.toUpperCase()}${first.toLowerCase()}]`,
+    (kept.match(/\w+|[^\s\w-]/g) ?? [])
+      .map((token) =>
+        token === "T3" || !/^\w/.test(token)
+          ? escapeRegExp(token)
+          : `[${token[0]?.toUpperCase()}${token[0]?.toLowerCase()}]${escapeRegExp(token.slice(1))}`,
       )
-      .replaceAll(/[ -]/g, String.raw`[\s\p{Pd}\u00ad]*`),
+      .join(String.raw`[\s\p{Pd}\u00ad]*`),
   ).join("|"),
   "gu",
 );
