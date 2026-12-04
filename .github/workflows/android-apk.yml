@@ -84,14 +84,15 @@ jobs:
       artifact: ${{ steps.apk.outputs.artifact }}
     env:
       APP_VARIANT: ${{ inputs.variant }}
-      T3CODE_MOBILE_VERSION: ${{ inputs.version }}
       NODE_OPTIONS: --max-old-space-size=8192
       EXPO_NO_GIT_STATUS: "1"
       EXPO_NO_TELEMETRY: "1"
     steps:
+      # app.config.ts reads T3CODE_MOBILE_VERSION with `??`, so it's set only when given.
       - name: Check inputs
         env:
           ABIS: ${{ inputs.abis }}
+          VERSION: ${{ inputs.version }}
         run: |
           case "$APP_VARIANT" in production | preview) ;; *)
             echo "::error::variant must be production or preview, not $APP_VARIANT."
@@ -101,9 +102,12 @@ jobs:
             echo "::error::abis must be a comma-separated list of Android ABIs, not $ABIS."
             exit 1
           fi
-          if [ -n "$T3CODE_MOBILE_VERSION" ] && ! printf '%s' "$T3CODE_MOBILE_VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'; then
-            echo "::error::version must be a semver version such as 1.2.3, not $T3CODE_MOBILE_VERSION."
-            exit 1
+          if [ -n "$VERSION" ]; then
+            if ! printf '%s' "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'; then
+              echo "::error::version must be a semver version such as 1.2.3, not $VERSION."
+              exit 1
+            fi
+            echo "T3CODE_MOBILE_VERSION=$VERSION" >> "$GITHUB_ENV"
           fi
 
       - name: Checkout
@@ -143,11 +147,12 @@ jobs:
 
       # Sideloaded APKs update only to a higher versionCode. The commit's time in minutes rises
       # with every release from main, and stays below Android's limit until the year 5900.
+      - name: Set the Android versionCode
+        run: echo "T3CODE_ANDROID_VERSION_CODE=$(( $(git log -1 --format=%ct) / 60 ))" >> "$GITHUB_ENV"
+
       - name: Generate the native project
         working-directory: apps/mobile
-        run: |
-          echo "T3CODE_ANDROID_VERSION_CODE=$(( $(git log -1 --format=%ct) / 60 ))" >> "$GITHUB_ENV"
-          vp exec expo prebuild --clean --platform android --no-install
+        run: vp exec expo prebuild --clean --platform android --no-install
 
       - name: Build release APK
         working-directory: apps/mobile/android
@@ -164,7 +169,7 @@ jobs:
         shell: bash
         run: |
           dependencies="$(./gradlew -q app:dependencies --no-daemon --configuration releaseRuntimeClasspath)"
-          google="$(grep -oE 'com\.google\.(mlkit|android\.gms|firebase)[^ ]*' <<<"$dependencies" | sort -u || true)"
+          google="$(grep -oE 'com\.google\.(mlkit|android\.gms|firebase):[A-Za-z0-9._-]+' <<<"$dependencies" | sort -u || true)"
           manifest="$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml -path '*merged_manifest*' -print -quit)"
           test -n "$manifest"
           hosts="$(grep -oE 'android:host="[^"]*"' "$manifest" | sort -u || true)"
@@ -185,6 +190,9 @@ jobs:
         name: Collect APK
         run: |
           src=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)"
+          # The package, versionCode and versionName the APK really carries.
+          "$aapt2" dump badging "$src" | head -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
           name="v3studio-android-${APP_VARIANT}-${T3CODE_ANDROID_VERSION_CODE}"
           mkdir -p "$RUNNER_TEMP/apk"
           cp "$src" "$RUNNER_TEMP/apk/$name-unsigned.apk"

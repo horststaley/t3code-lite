@@ -561,10 +561,11 @@ jobs:
             cargo test --locked --manifest-path "native/$crate/Cargo.toml"
           done
 
-  # Swift and Kotlin lint, on macOS for SwiftLint, which also runs on GitHub's own runners.
+  # Swift and Kotlin lint. On Linux, from the runner's Homebrew: GitHub's macOS arm64 runners
+  # may never pick a job up when short of capacity.
   mobile_lint:
     name: Mobile Lint
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -583,7 +584,16 @@ jobs:
         env:
           HOMEBREW_NO_ANALYTICS: "1"
           HOMEBREW_NO_AUTO_UPDATE: "1"
-        run: brew bundle install --file apps/mobile/Brewfile
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew bundle install --file apps/mobile/Brewfile
+          echo "$HOMEBREW_PREFIX/bin" >> "$GITHUB_PATH"
+          # SwiftLint loads SourceKit from the runner's Swift toolchain.
+          sourcekit="$(find /usr /opt -name libsourcekitdInProc.so -print -quit 2>/dev/null || true)"
+          test -n "$sourcekit"
+          echo "LINUX_SOURCEKIT_LIB_PATH=$(dirname "$sourcekit")" >> "$GITHUB_ENV"
+          # lint:mobile only warns when SwiftLint is missing, so check all three are here.
+          swiftlint version && ktlint --version && detekt --version
 
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
