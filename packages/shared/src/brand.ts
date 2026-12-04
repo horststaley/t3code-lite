@@ -1,0 +1,38 @@
+/** The fork's own name. Builds put it wherever upstream's product name shows. */
+export const PRODUCT_NAME = "V3 Studio";
+
+/**
+ * Where the fork differs from T3 Code to the OS, so both install side by side: app ids, URL
+ * schemes, the home folder and background service names.
+ */
+export const APP_ID = "io.github.horststaley.v3studio";
+export const APP_SCHEME = "v3studio";
+export const HOME_DIRECTORY_NAME = ".v3studio";
+
+/**
+ * Upstream's name as builds replace it: with a plain space. Where it must stay, as in the
+ * attribution below, write it with a no-break space (`T3\u00a0Code`).
+ */
+export const UPSTREAM_NAME = /T3\x20Code/g;
+
+/** Upstream's name where it must stay, as in the notice below. */
+export const UPSTREAM_DISPLAY_NAME = "T3\u00a0Code";
+
+/** Shown wherever the fork introduces itself, so nobody takes it for T3 Code. */
+export const UNOFFICIAL_NOTICE = `${PRODUCT_NAME} is an unofficial fork based on the ${UPSTREAM_DISPLAY_NAME} source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.`;
+
+export function rebrandText(text: string): string {
+  return text.replace(UPSTREAM_NAME, PRODUCT_NAME);
+}
+
+/** A JSON-like value with the product renamed in every string. */
+export function rebrandValue<T>(value: T): T {
+  if (typeof value === "string") return rebrandText(value) as T;
+  if (Array.isArray(value)) return value.map(rebrandValue) as T;
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, rebrandValue(entry)]),
+    ) as T;
+  }
+  return value;
+}

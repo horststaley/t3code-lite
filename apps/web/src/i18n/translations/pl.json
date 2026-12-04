@@ -18075,6 +18075,13 @@
   "6a328224de0502b9": "domyślna",
   "3a6db4ed8fb7bb53": "Szukaj czcionek…",
   "ea08337bcadd35b4": "Nie znaleziono czcionek.",
+  "cb0d652b9dbe7e33": "Nieoficjalny fork",
+  "7576f2fd5d559be5": [
+    ["product"],
+    " to nieoficjalny fork oparty na kodzie źródłowym ",
+    ["upstream"],
+    ". Nie jest powiązany z T3 Tools, Inc. ani przez nią wspierany czy utrzymywany."
+  ],
   "552e844450a93349": "Brak danych profilu przeglądarki do wyczyszczenia.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Jasny",
@@ -18582,10 +18589,7 @@
   "0be6b2546df12f66": "Zatrzymaj",
   "7dbd7e8943e8931f": "Otwieranie mikrofonu…",
   "efa31f38b611e912": "Nie udało się odtworzyć tego nagrania. Spróbuj nagrać ponownie.",
-  "5e863511e8af63b1": "iPhone i iPad",
-  "9c44d877725e13a7": "Połącz się ze swoim serwerem z telefonu lub tabletu.",
-  "a70037f5ab490816": ["Link ", ["store"]],
-  "cdcdc54a444a3636": "Zeskanuj aparatem telefonu.",
+  "2831eecd750b333e": "Nie ma jeszcze aplikacji T3 Code na telefon.",
   "3f2d35c74165d3fb": [
     "Nie zalecamy zarządzania wieloma kontami ",
     {

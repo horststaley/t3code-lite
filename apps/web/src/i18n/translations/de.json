@@ -16770,6 +16770,13 @@
   "6a328224de0502b9": "Standard",
   "3a6db4ed8fb7bb53": "Schriften suchen…",
   "ea08337bcadd35b4": "Keine Schriften gefunden.",
+  "cb0d652b9dbe7e33": "Inoffizieller Fork",
+  "7576f2fd5d559be5": [
+    ["product"],
+    " ist ein inoffizieller Fork auf Grundlage des Quellcodes von ",
+    ["upstream"],
+    ". Er ist nicht mit T3 Tools, Inc. verbunden und wird von T3 Tools, Inc. weder unterstützt noch gepflegt."
+  ],
   "552e844450a93349": "Es sind keine Browser-Profildaten zum Löschen verfügbar.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Hell",
@@ -17265,10 +17272,7 @@
   "0be6b2546df12f66": "Stoppen",
   "7dbd7e8943e8931f": "Mikrofon wird geöffnet…",
   "efa31f38b611e912": "Diese Aufnahme konnte nicht abgespielt werden. Versuch erneut aufzunehmen.",
-  "5e863511e8af63b1": "iPhone und iPad",
-  "9c44d877725e13a7": "Verbinde dich von deinem Smartphone oder Tablet mit deinem Server.",
-  "a70037f5ab490816": [["store"], "-Link"],
-  "cdcdc54a444a3636": "Mit der Kamera deines Smartphones scannen.",
+  "2831eecd750b333e": "Es gibt noch keine Smartphone-App von T3 Code.",
   "3f2d35c74165d3fb": [
     "Wir raten davon ab, mehrere ",
     {

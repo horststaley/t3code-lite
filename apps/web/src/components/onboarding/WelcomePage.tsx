@@ -114,6 +114,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { useForkNotice } from "../settings/ForkNoticeSettingsRow";
 import { cn } from "../../lib/utils";
 import { formatRelativeTime } from "../../timestampFormat";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -138,6 +139,7 @@ export function WelcomePage({
 }) {
   const { environments } = useEnvironments();
   const gt = useGT();
+  const forkNotice = useForkNotice();
   const label =
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
     gt`this computer`;
@@ -301,6 +303,7 @@ export function WelcomePage({
                 .
               </T>
             </p>
+            <p className="mt-3 text-xs text-muted-foreground">{forkNotice}</p>
             <div className="mt-10 border-t border-border/60">
               <AgentsSection
                 environmentId={environmentId}
@@ -1075,25 +1078,29 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
         <CollapsiblePanel>
           <div className="flex items-center gap-8 pt-2 pb-3 pl-8">
             <ol className="min-w-0 flex-1 space-y-5">
-              <PhoneStep step={1}>
-                <p className="text-sm text-foreground">
-                  <T>Scan with your phone to get the app.</T>
-                </p>
-              </PhoneStep>
-              <PhoneStep step={2}>
+              {MOBILE_APP_URL ? (
+                <PhoneStep step={1}>
+                  <p className="text-sm text-foreground">
+                    <T>Scan with your phone to get the app.</T>
+                  </p>
+                </PhoneStep>
+              ) : null}
+              <PhoneStep step={MOBILE_APP_URL ? 2 : 1}>
                 <PhoneConnectLink environmentId={environmentId} />
               </PhoneStep>
             </ol>
             {/* One code for both stores: the link opens the store that matches the phone. */}
-            <div className="shrink-0 rounded-lg bg-white p-1.5">
-              <QRCodeSvg
-                value={MOBILE_APP_URL}
-                size={124}
-                level="M"
-                marginSize={2}
-                title={gt`T3 Code app for iPhone and Android`}
-              />
-            </div>
+            {MOBILE_APP_URL ? (
+              <div className="shrink-0 rounded-lg bg-white p-1.5">
+                <QRCodeSvg
+                  value={MOBILE_APP_URL}
+                  size={124}
+                  level="M"
+                  marginSize={2}
+                  title={gt`T3 Code app for iPhone and Android`}
+                />
+              </div>
+            ) : null}
           </div>
         </CollapsiblePanel>
       </Collapsible>

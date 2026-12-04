@@ -16491,6 +16491,13 @@
   "6a328224de0502b9": "default",
   "3a6db4ed8fb7bb53": "Search fonts…",
   "ea08337bcadd35b4": "No fonts found.",
+  "cb0d652b9dbe7e33": "Unofficial fork",
+  "7576f2fd5d559be5": [
+    ["product"],
+    " is an unofficial fork based on the ",
+    ["upstream"],
+    " source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc."
+  ],
   "552e844450a93349": "Browser profile data is not available to clear.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Light",
@@ -16982,10 +16989,7 @@
   "0be6b2546df12f66": "Stop",
   "7dbd7e8943e8931f": "Opening microphone…",
   "efa31f38b611e912": "Could not play this recording. Try recording again.",
-  "5e863511e8af63b1": "iPhone and iPad",
-  "9c44d877725e13a7": "Connect to your server from your phone or tablet.",
-  "a70037f5ab490816": [["store"], " link"],
-  "cdcdc54a444a3636": "Scan with your phone camera.",
+  "2831eecd750b333e": "There are no phone app builds of T3 Code yet.",
   "3f2d35c74165d3fb": [
     "We do not recommend managing multiple ",
     {

@@ -16685,6 +16685,13 @@
   "6a328224de0502b9": "predeterminada",
   "3a6db4ed8fb7bb53": "Buscar fuentes…",
   "ea08337bcadd35b4": "No se encontraron fuentes.",
+  "cb0d652b9dbe7e33": "Fork no oficial",
+  "7576f2fd5d559be5": [
+    ["product"],
+    " es un fork no oficial basado en el código fuente de ",
+    ["upstream"],
+    ". No está afiliado a T3 Tools, Inc., ni cuenta con su respaldo ni con su mantenimiento."
+  ],
   "552e844450a93349": "No hay datos del perfil del navegador que borrar.",
   "80015361e96c9fa9": "Sistema",
   "a5e20701f9d2dcdd": "Claro",
@@ -17188,10 +17195,7 @@
   "0be6b2546df12f66": "Detener",
   "7dbd7e8943e8931f": "Abriendo micrófono…",
   "efa31f38b611e912": "No se pudo reproducir esta grabación. Vuelve a grabar.",
-  "5e863511e8af63b1": "iPhone y iPad",
-  "9c44d877725e13a7": "Conéctate a tu servidor desde el teléfono o la tableta.",
-  "a70037f5ab490816": ["Enlace de ", ["store"]],
-  "cdcdc54a444a3636": "Escanéalo con la cámara del teléfono.",
+  "2831eecd750b333e": "Todavía no hay versiones de la app móvil de T3 Code.",
   "3f2d35c74165d3fb": [
     "No recomendamos gestionar varias cuentas de ",
     {

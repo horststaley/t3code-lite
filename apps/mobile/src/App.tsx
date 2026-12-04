@@ -20,6 +20,7 @@ import {
   type NavigationState,
 } from "@react-navigation/native";
 import { pipe } from "effect/Function";
+import { APP_SCHEME } from "@t3tools/shared/brand";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -140,9 +141,9 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
 const appLinking = {
   prefixes: [
     Linking.createURL("/"),
-    "t3code://",
-    "t3code-dev://",
-    "t3code-preview://",
+    `${APP_SCHEME}://`,
+    `${APP_SCHEME}-dev://`,
+    `${APP_SCHEME}-preview://`,
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },

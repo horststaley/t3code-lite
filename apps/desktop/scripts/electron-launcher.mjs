@@ -13,12 +13,13 @@ const repoRoot = NodePath.resolve(desktopDir, "..", "..");
 const devBundleIdSuffix = NodePath.basename(repoRoot)
   .toLowerCase()
   .replaceAll(/[^a-z0-9]+/g, "");
-const APP_DISPLAY_NAME = isDevelopment ? "T3 Code (Dev)" : "T3 Code (Beta)";
+// The name, app id and schemes from packages/shared/src/brand.ts, which plain Node cannot import.
+const APP_DISPLAY_NAME = isDevelopment ? "V3 Studio (Dev)" : "V3 Studio (Beta)";
 const APP_BUNDLE_ID = isDevelopment
-  ? `com.t3tools.t3code.dev.${devBundleIdSuffix || "local"}`
-  : "com.t3tools.t3code";
-const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
-const LAUNCHER_VERSION = 20;
+  ? `io.github.horststaley.v3studio.dev.${devBundleIdSuffix || "local"}`
+  : "io.github.horststaley.v3studio";
+const APP_PROTOCOL_SCHEMES = isDevelopment ? ["v3studio-dev"] : ["v3studio"];
+const LAUNCHER_VERSION = 21;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,
   "assets",
