@@ -65,6 +65,11 @@ vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
     })) as never,
   };
 });
+// This fork has no phone app; these tests cover the phone flow as if it had one.
+vi.mock(import("../../branding"), async (original) => ({
+  ...(await original()),
+  MOBILE_APP_URL: "https://example.com/app",
+}));
 vi.mock(import("../../cloud/publicConfig"), async (original) => ({
   ...(await original()),
   hasCloudPublicConfig: () => state.cloud,

@@ -149,16 +149,13 @@ export function WelcomePage({
   // The same access Settings → Sharing & access checks.
   const canReadRelay = useEnvironmentScope(environmentId, AuthRelayReadScope);
   const canWriteRelay = useEnvironmentScope(environmentId, AuthRelayWriteScope);
-  const policy = useManagedPolicy(environmentId);
-  // Without a phone app to install, setting up the phone leads nowhere.
-  const showPhone =
-    MOBILE_APP_URL !== null &&
-    welcomeOffersPhone({
-      isPrimary,
-      cloud: hasCloudPublicConfig(),
-      canShare: canReadRelay && canWriteRelay,
-      policy,
-    });
+  const showPhone = welcomeOffersPhone({
+    hasApp: MOBILE_APP_URL !== null,
+    isPrimary,
+    cloud: hasCloudPublicConfig(),
+    canShare: canReadRelay && canWriteRelay,
+    policy: useManagedPolicy(environmentId),
+  });
   const [storedSelection, storeSelection] = useLocalStorage(
     welcomeImportSelectionKey(environmentId),
     null,
