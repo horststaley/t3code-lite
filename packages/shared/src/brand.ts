@@ -17,6 +17,48 @@ export const CLI_NAME = "v3studio";
  */
 export const UPSTREAM_NAME = /T3\x20Code/g;
 
+/**
+ * Upstream's shorthand "T3" as text names the app with it, phrase by phrase. A bare "T3" is never
+ * renamed: it is also code (`T3.workflow`, `-Namespace T3`) and T3 Tools' services (T3 Connect).
+ */
+export const UPSTREAM_SHORTHAND = [
+  "T3 thread",
+  "T3 home",
+  "T3 server",
+  "T3 Server",
+  "T3's",
+  "T3 process",
+  "T3 system footprint",
+  "T3 operations",
+  "T3 runtime",
+  "T3 environment",
+  "T3 backend",
+  "T3 tool",
+  "T3 MCP",
+  "T3 turn",
+  "T3 project file",
+  "T3 releases",
+  "T3 could",
+  "T3 cannot",
+  "T3 fetches",
+  "T3 shows",
+  "T3 wakes",
+  "T3 stops",
+  "T3 adds",
+  "Restart T3 to",
+  "Restart T3 and",
+  "Start T3 to",
+  "Start T3 once",
+  "Run T3 as",
+  "run T3 with",
+];
+
+/** Any phrase of `UPSTREAM_SHORTHAND`, never inside a word or a compound. */
+export const SHORTHAND = new RegExp(
+  `(?<![\\w-])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+  "g",
+);
+
 /** Upstream's name where it must stay, as in the notice below. */
 export const UPSTREAM_DISPLAY_NAME = "T3\u00a0Code";
 
@@ -53,7 +95,11 @@ function rebrandCommand(text: string): string {
 }
 
 export function rebrandText(text: string): string {
-  return rebrandCommand(text.replace(UPSTREAM_NAME, PRODUCT_NAME));
+  return rebrandCommand(
+    text
+      .replace(UPSTREAM_NAME, PRODUCT_NAME)
+      .replace(SHORTHAND, (phrase) => phrase.replace("T3", PRODUCT_NAME)),
+  );
 }
 
 /** A JSON-like value with `rename` applied to every string. */

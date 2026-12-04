@@ -8,6 +8,7 @@ import {
   rebrandValue,
   UNOFFICIAL_NOTICE,
   UPSTREAM_DISPLAY_NAME,
+  UPSTREAM_SHORTHAND,
 } from "./brand.ts";
 import { rebrandCatalog } from "./brandCatalog.ts";
 
@@ -55,6 +56,45 @@ describe("rebrandText", () => {
       "For example, t3 or t3/ produces t3/add-search.",
       "remote tunnels limit t3 chat",
       `data:font/woff2;base64,${"AAAA/t3+".repeat(10)}`,
+    ]) {
+      expect(rebrandText(text)).toBe(text);
+    }
+  });
+
+  it("renames the app's shorthand in every listed phrase", () => {
+    for (const phrase of UPSTREAM_SHORTHAND) {
+      expect(rebrandText(`(${phrase}s.)`)).toBe(`(${phrase.replace("T3", "V3 Studio")}s.)`);
+    }
+    expect(rebrandText("This MCP client is not running inside a T3 thread.")).toBe(
+      "This MCP client is not running inside a V3 Studio thread.",
+    );
+    expect(
+      rebrandText("T3's browser is missing. Restart T3 to finish, then Restart T3 and retry."),
+    ).toBe(
+      "V3 Studio's browser is missing. Restart V3 Studio to finish, then Restart V3 Studio and retry.",
+    );
+    expect(rebrandText("Another T3 Code server is using this T3 home.")).toBe(
+      "Another V3 Studio server is using this V3 Studio home.",
+    );
+  });
+
+  it("keeps T3 Tools' services and code that only contains the shorthand", () => {
+    for (const text of [
+      "T3",
+      "Sign in to T3 Connect.",
+      "Link your T3 Chat account",
+      "T3 Tools, Inc.",
+      "T3 Account",
+      "your T3 account",
+      "The T3 relay client is required",
+      "Call T3.workflow(…), or export what it returned.",
+      "Add-Type -Name Power -Namespace T3 -PassThru",
+      "T3-Head-Moved-At",
+      "T3-Mode-Limit must be <runtimeMode>/<interactionMode>",
+      "> [!T3-INSIGHT-",
+      "const { workflow } = T3;",
+      "VT3 thread",
+      "X-T3 home",
     ]) {
       expect(rebrandText(text)).toBe(text);
     }
@@ -150,6 +190,45 @@ describe("rebrandCatalog", () => {
   it("renames the compound some translations write", () => {
     const renamed = rebrandCatalog({ [textKey]: "Den T3-Code-Server öffnen" }, english);
     expect(renamed[textKey]).toBe("Den V3-Studio-Server öffnen");
+  });
+
+  it("renames the shorthand in translations of messages whose English names the app with it", () => {
+    const sources = [
+      "Create T3 threads",
+      "T3 system footprint",
+      "T3 could not ask for approval here.",
+      "Resume agent-owned conversations as T3 threads.",
+      "Restart the T3 server, or sign in to T3 Connect.",
+      "The T3 home is offline, so the T3 Connect tunnel was removed.",
+      "T3 Account",
+    ];
+    const translations = [
+      "T3-Threads erstellen",
+      "T3:s systemavtryck",
+      "T3는 여기서 승인을 요청할 수 없습니다.",
+      "Reprenez les conversations sous forme de fils T3.",
+      "Starte den T3-Server neu oder melde dich bei T3 Connect an.",
+      "Das T3-Home ist offline, daher wurde der T3-Connect-Tunnel entfernt.",
+      "T3-Konto",
+    ];
+    const keys = sources.map((text) => hashContent(text as never, { $format: "MESSAGE_TREE" }));
+    const renamed = rebrandCatalog(
+      Object.fromEntries(keys.map((key, index) => [key, translations[index]])),
+      Object.fromEntries(keys.map((key, index) => [key, sources[index]])),
+    );
+    expect(keys.map((key) => renamed[key])).toEqual([
+      "V3-Studio-Threads erstellen",
+      "V3 Studios systemavtryck",
+      "V3 Studio는 여기서 승인을 요청할 수 없습니다.",
+      "Reprenez les conversations sous forme de fils V3 Studio.",
+      "Starte den V3-Studio-Server neu oder melde dich bei T3 Connect an.",
+      "Das V3-Studio-Home ist offline, daher wurde der T3-Connect-Tunnel entfernt.",
+      "T3-Konto",
+    ]);
+    const renamedKey = hashContent("Create V3 Studio threads" as never, {
+      $format: "MESSAGE_TREE",
+    });
+    expect(renamed[renamedKey]).toBe("V3-Studio-Threads erstellen");
   });
 
   it("skips messages a locale has not translated", () => {

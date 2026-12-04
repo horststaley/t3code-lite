@@ -59,6 +59,23 @@ describe("rebrandPlugin", () => {
     expect(chunk.code).toContain('"Run\\nv3studio up"');
   });
 
+  it("renames the app's shorthand in listed phrases, never bare T3 or code", async () => {
+    const chunk = await bundle(
+      [
+        "const T3 = { workflow: (name) => name };",
+        'console.log(T3.workflow("Create T3 threads"), `T3\'s browser ${T3.workflow("x")} on the T3 server`);',
+        'console.log("T3", "Sign in to T3 Connect", "T3-Head-Moved-At", "Call T3.workflow(…)");',
+      ].join("\n"),
+    );
+    expect(chunk.code).toContain('T3.workflow("Create V3 Studio threads")');
+    expect(chunk.code).toContain(
+      '`V3 Studio\'s browser ${T3.workflow("x")} on the V3 Studio server`',
+    );
+    expect(chunk.code).toContain(
+      '"T3", "Sign in to T3 Connect", "T3-Head-Moved-At", "Call T3.workflow(…)"',
+    );
+  });
+
   it("renames a bare t3 only as an element's child", async () => {
     const chunk = await bundle(
       'const jsx = (type, props) => [type, props];\nconsole.log(jsx("code", { children: "t3" }), { owner: "t3" });',
