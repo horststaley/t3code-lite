@@ -146,6 +146,11 @@ function merge(target: string | undefined) {
     const found = inTheWay(path);
     if (found !== undefined && !tracked.has(found)) clash.add(found);
   }
+  // The record is written below, and the first sync's merged tree doesn't have it yet.
+  if (!tracked.has(UPSTREAM_COMMIT_FILE)) {
+    const found = inTheWay(UPSTREAM_COMMIT_FILE);
+    if (found !== undefined && !tracked.has(found)) clash.add(found);
+  }
   if (clash.size > 0)
     fail(
       `The merge would write over these files git doesn't track (untracked or ignored); move them first:\n${[...clash].join("\n")}`,
@@ -199,6 +204,9 @@ function report(base: string | undefined) {
   const parent = git("rev-parse", `${sync}^`);
   const upstream = git("show", `${sync}:${UPSTREAM_COMMIT_FILE}`);
   const previous = syncedUpstream(parent, upstream);
+  // A fix after the sync commit that drops or changes the record would make the next sync merge from the wrong base.
+  const recorded = run("git", ["show", `HEAD:${UPSTREAM_COMMIT_FILE}`]);
+  const record = recorded.status === 0 ? recorded.stdout.trim() : undefined;
   const workflows = NodeFS.readdirSync(NodePath.join(root, WORKFLOWS))
     .filter((name) => name !== "fork-ci.yml")
     .map((name) => `${WORKFLOWS}/${name}`)
@@ -244,7 +252,12 @@ function report(base: string | undefined) {
     );
   if (summary.branch.length > 0)
     console.error(`\n${summary.branch.length} problem(s) with the branch's commits: see above.`);
+  if (record !== upstream)
+    console.error(
+      `\n${UPSTREAM_COMMIT_FILE} at HEAD is ${record === undefined ? "missing" : record}, not ${upstream}, the sync commit's: restore it.`,
+    );
   const failed =
+    record !== upstream ||
     workflows.length > 0 ||
     summary.keptOut.length > 0 ||
     summary.branch.length > 0 ||
