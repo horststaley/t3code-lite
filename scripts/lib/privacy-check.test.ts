@@ -903,6 +903,10 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       "const origin = input.origin ?? DEFAULT_HOSTED_APP_URL;",
     ],
     [
+      "apps/mobile/src/privacyProbe.ts",
+      "export const threadLinkOrigin = (configured: string | undefined) => configured || DEFAULT_HOSTED_APP_URL;",
+    ],
+    [
       "packages/shared/src/privacyProbe.ts",
       "export const hostedThreadLink = (ref: ThreadRef, origin = DEFAULT_HOSTED_APP_URL) => ref;",
     ],
@@ -1045,6 +1049,22 @@ describe("host inventory", () => {
 
   it("lists every host shipped source names, and no other", () => {
     assert.deepStrictEqual(checkInventory(treeWith()), []);
+  });
+
+  it("fails on a host a bundled license notice newly names", () => {
+    const findings = checkInventory(
+      treeWith(
+        edit(
+          "third-party-licenses.config.json",
+          `"sourceUrl": "https://github.com/callstackincubator/ai",`,
+          `"sourceUrl": "https://git.newvendor.io/callstackincubator/ai",`,
+        ),
+      ),
+    );
+    assert.include(
+      findings.map((finding) => finding.message).join("\n"),
+      "git.newvendor.io is a new host",
+    );
   });
 
   it("fails on a host it doesn't list", () => {
@@ -1256,6 +1276,10 @@ describe("isShippedSource", () => {
     assert.isTrue(isShippedSource("apps/mobile/clerk-theme.json"));
     assert.isFalse(isShippedSource("apps/mobile/src/features/cloud/dpop.testing.ts"));
     assert.isFalse(isShippedSource("apps/mobile/src/lib/highlights.testing.ts"));
+    assert.isTrue(isShippedSource("third-party-licenses.config.json"));
+    assert.isTrue(isShippedSource("third-party-licenses/spdx/v3.28.0/Unlicense.json"));
+    assert.isTrue(isShippedSource("apps/mobile/modules/t3-highlights/Vendor/wasm2c/LICENSE"));
+    assert.isFalse(isShippedSource("apps/mobile/modules/t3-highlights/Vendor/wasm2c/wasm-rt.h"));
     assert.isTrue(isShippedSource(".github/triage/PLAYBOOK.md"));
     assert.isFalse(isShippedSource("apps/mobile/modules/t3-terminal/README.md"));
     assert.isFalse(isShippedSource("apps/mobile/assets/fonts/THIRD_PARTY_NOTICES.md"));

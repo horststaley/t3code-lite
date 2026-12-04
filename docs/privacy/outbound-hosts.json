@@ -196,6 +196,9 @@
     "forgejopullrequestprovider.page": {
       "notContacted": "a span name in code, not a host"
     },
+    "freesound.org": {
+      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+    },
     "gateway.example.ts.net": {
       "notContacted": "a placeholder in an input field"
     },
@@ -379,6 +382,9 @@
     "res.cloudinary.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
+    "rsms.me": {
+      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+    },
     "schemas.android.com": {
       "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
     },
@@ -390,6 +396,9 @@
     },
     "search.brave.com": {
       "audit": ["C9"]
+    },
+    "sindresorhus.com": {
+      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
     },
     "sonarsource.github.io": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
@@ -442,6 +451,9 @@
     "type.googleapis.com": {
       "notContacted": "a type URL and error domain in a provider's error payload, matched, never fetched"
     },
+    "unlicense.org": {
+      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+    },
     "user-images.githubusercontent.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
@@ -459,6 +471,9 @@
     },
     "workers.cloudflare.com": {
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
+    },
+    "www.apache.org": {
+      "notContacted": "a source or license link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
     },
     "www.apple.com": {
       "notContacted": "plist DTD identifiers, and the source URLs of the bundled device models, recorded at build time"

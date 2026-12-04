@@ -48,6 +48,8 @@ const SHIPPED = [
   // Theme data the app imports, and the Clerk theme app.config.ts passes to Clerk.
   /^apps\/mobile\/(generated-uniwind-default-theme-variables|clerk-theme)\.json$/,
   /^\.github\/triage\//,
+  // The license notices the web, desktop and mobile builds bundle: their config and SPDX texts.
+  /^third-party-licenses(\.config\.json$|\/)/,
 ];
 const NOT_SHIPPED = [
   /\.(test|spec|browser\.test)\.[cm]?[jt]sx?$/,
@@ -72,8 +74,14 @@ const NOT_SHIPPED = [
 export const NATIVE_MANIFEST =
   /^(apps|native|packages)\/(.+\.gradle(\.kts)?|.+\.podspec|(.+\/)?(Podfile|Package\.swift|Cargo\.toml))$/;
 
+// A vendored library's license is bundled as its notice even though its code is left out.
+const LICENSE_FILE = /(^|\/)(LICENSE|LICENCE|NOTICE|COPYING)(\.[\w.-]+)?$/;
+
 export function isShippedSource(path: string): boolean {
-  return SHIPPED.some((re) => re.test(path)) && !NOT_SHIPPED.some((re) => re.test(path));
+  return (
+    SHIPPED.some((re) => re.test(path)) &&
+    (LICENSE_FILE.test(path) || !NOT_SHIPPED.some((re) => re.test(path)))
+  );
 }
 
 // An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one, with or
@@ -664,7 +672,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "thread, prompt or outside-MCP links falling back to the hosted app",
     except: "apps/web/src/hostedPairing.ts",
     pattern:
-      /\?\?\s*DEFAULT_HOSTED_APP_URL\b|\borigin\??(?::\s*string)?\s*=\s*DEFAULT_HOSTED_APP_URL\b|Effect\.as\(DEFAULT_HOSTED_APP_URL\)|\bhostedThreadLink\([^,()]*\)|\bconfiguredHostedAppUrl\(\)/,
+      /(\?\?|\|\|)\s*DEFAULT_HOSTED_APP_URL\b|\borigin\??(?::\s*string)?\s*=\s*DEFAULT_HOSTED_APP_URL\b|Effect\.as\(DEFAULT_HOSTED_APP_URL\)|\bhostedThreadLink\([^,()]*\)|\bconfiguredHostedAppUrl\(\)/,
     code: true,
   },
   {
