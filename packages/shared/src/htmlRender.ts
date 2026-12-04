@@ -22,20 +22,31 @@ const PLAIN = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e]`;
 // The same plus non-ASCII bytes, which no supported encoding decodes together with "-" or ">".
 const COMMENT = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e\x80-\xff]`;
 /**
- * A doctype and the whitespace, comments and `<?xml ...?>` allowed before it; the policy follows it
- * to keep standards mode. No control bytes (an ISO-2022-JP escape would garble the policy) and no
- * ">" in a comment (`<!-->` and `--!>` end early); anything else puts the policy first.
+ * Leading whitespace, comments, `<?xml ...?>` and doctype, which the policy follows: that keeps
+ * standards mode and an XML declaration at byte 0, where the browser reads its encoding. No control
+ * bytes (an ISO-2022-JP escape would garble the policy), no ">" in a comment (`<!-->` ends early).
  */
-const LEADING_DOCTYPE = new RegExp(
-  String.raw`^(?:[\t\n\f\r ]|<!--${COMMENT}*-->|<\?${COMMENT}*>)*<!doctype${PLAIN}*>`,
+const LEADING_PROLOG = new RegExp(
+  String.raw`^(?:[\t\n\f\r ]|<!--${COMMENT}*-->|<\?${COMMENT}*>)*(?:<!doctype${PLAIN}*>)?`,
   "i",
 );
 
 const isSpace = (char: string | undefined) => char !== undefined && "\t\n\f\r ".includes(char);
 const asciiLower = (text: string) => text.replace(/[A-Z]/g, (char) => char.toLowerCase());
 
+// Labels of the encoding that decodes a whole page as one U+FFFD; TextDecoder refuses them.
+const REPLACEMENT_LABELS = new Set([
+  "csiso2022kr",
+  "hz-gb-2312",
+  "iso-2022-cn",
+  "iso-2022-cn-ext",
+  "iso-2022-kr",
+  "replacement",
+]);
+
 /** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */
 function encodingFor(label: string): string | null {
+  if (REPLACEMENT_LABELS.has(asciiLower(label.trim()))) return "replacement";
   try {
     const encoding = new TextDecoder(label).encoding;
     if (encoding.startsWith("utf-16")) return "utf-8";
@@ -146,6 +157,8 @@ function declaredCharset(head: string): string | null {
         }
         attribute = prescanAttribute(head, at);
       }
+      // A tag cut off by the end of the bytes ends the prescan with nothing.
+      if (at >= head.length) return null;
       if (
         typeof charset === "string" &&
         (needPragma === false || (needPragma === true && gotPragma))
@@ -159,6 +172,7 @@ function declaredCharset(head: string): string | null {
         at = attribute.end;
         attribute = prescanAttribute(head, at);
       }
+      if (at >= head.length) return null;
     } else if (/^<[!/?]/.test(head.slice(at, at + 2))) {
       const close = head.indexOf(">", at);
       if (close === -1) return null;
@@ -167,19 +181,6 @@ function declaredCharset(head: string): string | null {
     at += 1;
   }
   return null;
-}
-
-/** HTML's "get an XML encoding": the encoding a leading `<?xml ...?>` names, or null. */
-function xmlEncoding(head: string): string | null {
-  if (!head.startsWith("<?xml")) return null;
-  const declaration = head.slice(0, head.indexOf(">") + 1);
-  const found = declaration.indexOf("encoding");
-  if (found === -1) return null;
-  const quoted = /^[\x00-\x20]*=[\x00-\x20]*(?:"([^"]*)"|'([^']*)')/.exec(
-    declaration.slice(found + "encoding".length),
-  );
-  const label = quoted?.[1] ?? quoted?.[2];
-  return label === undefined || /[\x00-\x20]/.test(label) ? null : encodingFor(label);
 }
 
 /**
@@ -203,11 +204,10 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
   // One character per byte, so a match's length is its length in bytes.
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
-  const at = start + (LEADING_DOCTYPE.exec(head)?.[0].length ?? 0);
+  const at = start + (LEADING_PROLOG.exec(head)?.[0].length ?? 0);
   // The browser looks for a declared encoding only in the first 1024 bytes, which the policy could
   // push it out of, so a copy of it goes ahead of the policy. The first declaration wins.
-  // An `<?xml encoding>` counts only at the very start, where the policy may go, so it is copied too.
-  const declared = declaredCharset(head) ?? (start === 0 ? xmlEncoding(head) : null);
+  const declared = declaredCharset(head);
   const meta = new TextEncoder().encode(
     `${declared === null ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
   );

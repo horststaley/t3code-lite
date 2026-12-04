@@ -383,12 +383,25 @@ describe("withHtmlLocalContentPolicy", () => {
         '<meta charset="bogus" content="text/html; charset=shift_jis" http-equiv="content-type"><meta charset="windows-1252">',
       ),
     ).toBe('<meta charset="windows-1252">');
-    // With no <meta>, a leading XML declaration's encoding counts.
-    expect(first(`<?xml version="1.0" encoding='Shift_JIS'?><p>Hi</p>`)).toBe(
-      '<meta charset="shift_jis">',
+    // A tag the bytes end inside of ends the prescan with nothing.
+    expect(first('<p>caf\xe9</p><meta charset="shift_jis" data-x="unterminated')).toBeUndefined();
+    // A label for the replacement encoding stops the prescan, which then shows nothing.
+    expect(first('<meta charset="ISO-2022-KR"><meta charset="utf-8"><script>x()</script>')).toBe(
+      '<meta charset="replacement">',
     );
-    expect(first('<p>Hi</p><?xml version="1.0" encoding="shift_jis"?>')).toBeUndefined();
+
     expect(first('<meta charset="utf-16le">')).toBe('<meta charset="utf-8">');
+  });
+
+  it("keeps a leading XML declaration at byte 0, where the browser reads its encoding", () => {
+    for (const declaration of [
+      `<?xml version="1.0" encoding='Shift_JIS'?>`,
+      '<?xml version="1.0" encoding="x-user-defined"?>\n<!-- c -->',
+    ]) {
+      expect(text(withHtmlLocalContentPolicy(bytes(`${declaration}<p>Hi</p>`)))).toBe(
+        `${declaration}${meta}<p>Hi</p>`,
+      );
+    }
   });
 
   it("keeps comments and an XML declaration ahead of the doctype", () => {
@@ -418,14 +431,15 @@ describe("withHtmlLocalContentPolicy", () => {
   });
 
   it("re-encodes a UTF-16 XML page that has no BOM", () => {
-    const page = '<?xml version="1.0" encoding="UTF-16"?><p>é</p>';
+    const declaration = '<?xml version="1.0" encoding="UTF-16"?>';
+    const page = `${declaration}<p>é</p>`;
     const le = new Uint8Array([...page].flatMap((c) => [c.charCodeAt(0), 0]));
     const be = new Uint8Array([...page].flatMap((c) => [0, c.charCodeAt(0)]));
     for (const utf16 of [le, be]) {
       const result = withHtmlLocalContentPolicy(utf16);
       expect([...result.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
       // The BOM decides the encoding, so no charset is copied.
-      expect(new TextDecoder().decode(result)).toBe(`${meta}${page}`);
+      expect(new TextDecoder().decode(result)).toBe(`${declaration}${meta}<p>é</p>`);
     }
   });
 
