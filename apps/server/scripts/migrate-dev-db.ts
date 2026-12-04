@@ -5,6 +5,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";
+import { HOME_DIRECTORY_NAME } from "@t3tools/shared/brand";
 import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -36,7 +37,7 @@ export class MigrateDevDbSharedHomeError extends Schema.TaggedError<MigrateDevDb
   {},
 ) {
   override get message(): string {
-    return "Refusing to rebuild the shared ~/.t3 database. Use an isolated --base-dir.";
+    return `Refusing to rebuild a live database (~/.t3 or ~/${HOME_DIRECTORY_NAME}). Use an isolated --base-dir.`;
   }
 }
 
@@ -124,9 +125,16 @@ export interface RunMigrateDevDbInput {
 }
 
 export interface RunMigrateDevDbOptions {
-  /** Test override for the directory writes must never target. */
+  /** Test override for T3 Code's live home, the default source, which writes must never target. */
   readonly sharedHome?: string | undefined;
+  /** Test override for this app's own live home, which writes must never target either. */
+  readonly appHome?: string | undefined;
 }
+
+const liveHomes = (path: Path.Path, options: RunMigrateDevDbOptions): readonly [string, string] => [
+  path.resolve(options.sharedHome ?? path.join(NodeOS.homedir(), ".t3")),
+  path.resolve(options.appHome ?? path.join(NodeOS.homedir(), HOME_DIRECTORY_NAME)),
+];
 
 interface KeptProject {
   readonly title: string;
@@ -392,22 +400,24 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
       Effect.map((info) => Option.map(info.ino, (ino) => `${info.dev}:${ino}`)),
       Effect.orElseSucceed(() => Option.none<string>()),
     );
-  const sharedHome = path.resolve(options.sharedHome ?? path.join(NodeOS.homedir(), ".t3"));
-  const liveDatabase = path.join(sharedHome, "userdata", "statev2.sqlite");
-  const [target, live] = yield* Effect.all([resolve(databasePath), resolve(liveDatabase)]);
+  const target = yield* resolve(databasePath);
   const targetIdentity = yield* identity(target);
-  const liveIdentities = yield* Effect.forEach(
-    [liveDatabase, `${liveDatabase}-wal`, `${liveDatabase}-shm`],
-    identity,
-  );
-  if (
-    comparable(target) === comparable(live) ||
-    (Option.isSome(targetIdentity) &&
-      liveIdentities.some(
-        (candidate) => Option.isSome(candidate) && candidate.value === targetIdentity.value,
-      ))
-  ) {
-    return yield* new MigrateDevDbSharedHomeError();
+  for (const home of liveHomes(path, options)) {
+    const liveDatabase = path.join(home, "userdata", "statev2.sqlite");
+    const live = yield* resolve(liveDatabase);
+    const liveIdentities = yield* Effect.forEach(
+      [liveDatabase, `${liveDatabase}-wal`, `${liveDatabase}-shm`],
+      identity,
+    );
+    if (
+      comparable(target) === comparable(live) ||
+      (Option.isSome(targetIdentity) &&
+        liveIdentities.some(
+          (candidate) => Option.isSome(candidate) && candidate.value === targetIdentity.value,
+        ))
+    ) {
+      return yield* new MigrateDevDbSharedHomeError();
+    }
   }
   // Beside the real file, where a running server keeps its runtime state.
   yield* ensureNotInUse(target);
@@ -614,7 +624,7 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const sharedHome = path.resolve(options.sharedHome ?? path.join(NodeOS.homedir(), ".t3"));
+  const [sharedHome, appHome] = liveHomes(path, options);
   const sourcePath = path.resolve(
     input.source ?? path.join(sharedHome, "userdata", "statev2.sqlite"),
   );
@@ -633,11 +643,11 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
   if (!(yield* fs.exists(sourcePath))) {
     return yield* new MigrateDevDbSourceMissingError({ sourcePath });
   }
-  const [canonicalBaseDir, canonicalSharedHome] = yield* Effect.all([
-    fs.realPath(baseDir).pipe(Effect.orElseSucceed(() => baseDir)),
-    fs.realPath(sharedHome).pipe(Effect.orElseSucceed(() => sharedHome)),
-  ]);
-  if (canonicalBaseDir === canonicalSharedHome) {
+  const canonical = (directory: string) =>
+    fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory));
+  const canonicalBaseDir = yield* canonical(baseDir);
+  const canonicalLiveHomes = yield* Effect.forEach([sharedHome, appHome], canonical);
+  if (canonicalLiveHomes.includes(canonicalBaseDir)) {
     return yield* new MigrateDevDbSharedHomeError();
   }
   // Both destination and snapshot are deleted below; reject sources resolving to either.

@@ -359,9 +359,9 @@ export function showBootError(error: unknown) {
     ...(bridge
       ? [
           link(
-            nightly ? `${DOWNLOAD_URL}?channel=nightly` : DOWNLOAD_URL,
+            DOWNLOAD_URL,
             nightly
-              ? "Download and reinstall the latest nightly build"
+              ? "Download and reinstall the latest nightly build from the releases page"
               : "Download and reinstall T3 Code",
           ),
         ]

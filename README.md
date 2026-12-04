@@ -2,7 +2,7 @@
 
 **An unofficial fork based on the T3 Code source code.** It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. [T3 Code](https://github.com/pingdotgg/t3code) is T3 Tools' project; this repository changes its code so that the app sends no telemetry and no longer makes the calls to T3 Tools' services, Google and GitHub listed below. It still connects to some services by itself; [what still connects](#what-still-connects) says which.
 
-Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), and shares nothing with T3 Code's install. For now it keeps T3 Code's `t3` command, installed from `~/.v3studio/bin`, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says how to move your T3 Code data over.
+Built from this repository, the app calls itself V3 Studio and shows its own icons, and says in Settings and on its Welcome page that it is an unofficial fork. It installs beside T3 Code with its own app ids, URL scheme (`v3studio://`), background service and data folder (`~/.v3studio`), so its data stays apart from T3 Code's. For now it keeps T3 Code's `t3` command, and some docs still call it T3 Code or t3-lite. [Install](./docs/user/install.md#running-beside-t3-code) says what is still shared and how to move your T3 Code data over.
 
 ## What it is
 

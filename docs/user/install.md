@@ -62,12 +62,12 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Running beside T3 Code
 
-This fork installs beside T3 Code and shares nothing with it: its data lives in `~/.v3studio` (T3 Code's is in `~/.t3`), its desktop app has its own profile, app id and `v3studio://` links, and its background service has its own name (`v3studio.service` on Linux, `io.github.horststaley.v3studio.service` on macOS, a `v3studio-…` scheduled task on Windows). The `t3` command keeps its name for now; its launcher is `~/.v3studio/bin/t3`, and it never replaces a `t3` that T3 Code installed.
+This fork installs beside T3 Code and keeps its own state: its data lives in `~/.v3studio` (T3 Code's is in `~/.t3`), its desktop app has its own profile, app id and `v3studio://` links, and its background service has its own name (`v3studio.service` on Linux, `io.github.horststaley.v3studio.service` on macOS, a `v3studio-…` scheduled task on Windows). The `t3` command keeps its name for now. The desktop app's launcher is `~/.v3studio/bin/t3`. The install scripts put `t3` in `~/.local/bin`, and stop rather than replace a `t3` that T3 Code installed there; to install beside it, set `T3CODE_INSTALL_BIN_DIR` to another folder on your `PATH`, ahead of T3 Code's. Until a later change renames the command, a few things are still shared with T3 Code: the `t3` name itself, the managed-policy locations, and the Linux screen-capture helpers.
 
 Nothing moves over by itself. To start with your T3 Code threads and settings, quit both apps, then copy once:
 
 - **Server data**: copy `~/.t3/userdata` to `~/.v3studio/userdata` (on Windows, `%USERPROFILE%\.t3\userdata` to `%USERPROFILE%\.v3studio\userdata`).
-- **Desktop window state** (optional): in your app data folder (`~/Library/Application Support` on macOS, `~/.config` on Linux, `%APPDATA%` on Windows), copy `t3code-v2` to `v3studio`. On Windows, leave out `Local State` and sign in again: its saved keys don't carry over.
+- **Desktop app**: window size and position come over with `userdata`. The desktop app's own preferences, such as its sidebar layout, are kept per app and don't carry over; set them again.
 - **Background service**: run `t3 service install` from this fork. T3 Code's own service keeps running until you remove it from T3 Code.
 
 ## Mobile app
