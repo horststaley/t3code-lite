@@ -107,9 +107,11 @@ says what it removed.
 Removing T1–T7 does not touch reporting that dependencies carry themselves. GEN-14 (#15) checked
 each case below in the tool's current release. Confirmed in source: `cloudflared`'s Sentry crash
 reports while a T3 Connect tunnel runs ([C1](#c1-t3-connect)), and the bundled Cursor SDK's
-analytics, loaded only for a Cursor provider, whose Statsig client contacts no Statsig server (see
-Limits). Google's ML Kit logs usage during Android voice input ([C8](#c8-speech)) and in the Android
-pairing QR scanner (see Limits), by Google's documentation, with no switch. What the package managers
+analytics, loaded only for a Cursor provider, which #NN patches out; its Statsig client contacts no
+Statsig server (see Limits). Google's ML Kit logs usage during Android voice input
+([C8](#c8-speech)) and in the Android pairing QR scanner (see Limits), by Google's documentation,
+with no switch; the owner keeps it, to be looked at again once GEN-15 builds the app. What the
+package managers
 the server starts send by themselves was not audited. The forge CLIs' own telemetry was checked; the
 paragraph below says what was found, and anything else they send by themselves was not audited.
 
@@ -123,9 +125,10 @@ and `t3 triage --agent codex`, with `-c analytics.enabled=false`, unless the use
 `config.toml` or launch arguments set `analytics` (`apps/server/src/provider/codexLaunchArgs.ts`).
 Kiro gets `KIRO_DISABLE_TELEMETRY=1` the same way (#15): its docs name only a saved setting, and
 Kiro CLI 3.8.2's binary names the variable beside `Q_DISABLE_TELEMETRY`, which the Amazon Q Developer
-CLI it grew from reads as off when set. `cloudflared`, the Cursor SDK, Antigravity, and the fx, Muse
-and ACP registry agents have no switch the server can set; `docs/user/telemetry.md` lists them with
-what the user can do and the release each was checked at. Of the
+CLI it grew from reads as off when set. `cloudflared`, Antigravity, and the fx, Muse and ACP
+registry agents have no switch the server can set; `docs/user/telemetry.md` lists them with what
+the user can do and the release each was checked at. The Cursor SDK has none either, so #NN drops
+its analytics events in the patch the SDK is installed with (see Limits). Of the
 other forge CLIs, Cursor's `origin` gets `ORIGIN_NO_TELEMETRY=1` and Graphite's `gt`, which forge
 discovery starts when it's the `gt` on the PATH, gets `GRAPHITE_DISABLE_TELEMETRY=1`, set the same
 way. `fj` and the Gitea CLI's `gt` send no usage data, and `cafe` sends it only when the user sets
@@ -506,7 +509,13 @@ its destination; entries don't repeat that.
   (`downloads.claude.ai`), `apps/server/src/provider/antigravityCliRelease.ts:4`, `:43` (a Google
   Cloud Run manifest service and `storage.googleapis.com`),
   `packages/provider-fx/src/server/maintenance.ts:19` (`releases.fx.sh`),
-  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`). Install-state
+  `packages/provider-muse/src/server/maintenance.ts:104` (`api.meta.ai`; until #NN, the Muse driver
+  also asked it on every fresh maintenance lookup, a provider refresh at startup included, Muse
+  enabled and installed or not, as GEN-11's Connections job saw; since #NN only an enabled Muse
+  whose launcher was found, the one install with an update command, asks there,
+  `packages/provider-muse/src/server/driver.ts:155`). The other drivers' latest-version lookups
+  run only through the gated advisory, the update runner or the install-state subscriptions below.
+  Install-state
   subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
   `apps/server/src/ws.ts:2872`) runs `checkForUpdate`: for a T3-managed Codex install,
   `apps/server/src/provider/CodexInstallation.ts:355`, `:328` (npm's latest and the release's
@@ -539,17 +548,25 @@ its destination; entries don't repeat that.
   Forge CLIs the server starts (C7) check for their own updates too. Since #7, the server sets
   Gitea's `gt` switch, `GITEA_CLI_NO_UPDATE_NOTIFIER=1` (its gt-environment(1) page and the
   `gitea/cli` README), in its own environment at start (`apps/server/src/cliUpdateCheckOptOuts.ts`),
-  unless the user set it, so every command it runs, its terminals and agent shells inherit it.
+  unless the user set it, so every command it runs, its terminals and agent shells inherit it; in a
+  terminal, a value the user's shell profile sets wins (the owner kept the terminals in, #NN, with
+  a test in `apps/server/src/terminal/Manager.test.ts`).
   #15 adds GitHub's and GitLab's to the same table: `GH_NO_UPDATE_NOTIFIER=1` and
   `GH_NO_EXTENSION_UPDATE_NOTIFIER=1` (`gh help environment`; gh 2.106.1 checks github.com daily,
   only when both its outputs are a terminal, so the server's own runs never did, but agent shells
   and terminals could), and `GLAB_CHECK_UPDATE=0` (glab's configuration docs; glab 1.135.0 checks
   gitlab.com daily after any command but a few machine-run ones, terminal or not), kept unset when
   the user set its other name, `CHECK_UPDATE`. The Azure CLI has no switch: in az 2.94.0,
-  `az --version` asks `azcliprod.blob.core.windows.net` for the newest release on every run, its
-  help pages weekly and its first run after an install or update once. Discovery probed it with
-  `az --version`; #15 probes `az version --output yaml`, which reads only what's installed (an `az`
-  older than 2.9.0, which has no `az version`, now shows as failing its probe in discovery).
+  `az --version` asks `azcliprod.blob.core.windows.net` for the newest release on every run, and its
+  help pages weekly. Every `az` command, discovery's `az account show` included, also asks there (a
+  HEAD on `/cli` and the `pyproject.toml` of `azure-cli-core` and `azure-cli-telemetry`) when
+  `versionCheck.json` in its config directory holds no versions: once after an install or update, or
+  on every run if that file can't be saved. az calls `handle_version_update()` as it starts, with no
+  setting read on the way (`azure-cli-core/azure/cli/core/__init__.py:105`, `util.py:1516`, `:357`,
+  `:328`); `auto-upgrade.enable`, off by default, gates only its post-command upgrade. Discovery
+  probed it with `az --version`; #15 probes `az version --output yaml`, which reads only what's
+  installed (an `az` older than 2.9.0, which has no `az version`, now shows as failing its probe in
+  discovery).
   Graphite's `gt`, which forge discovery runs as `gt version` when it is the `gt` on the `PATH`,
   checks for upgrades in its command runner and documents no switch.
 
@@ -1129,9 +1146,15 @@ its destination; entries don't repeat that.
   Android; Apple, for the on-device speech model's assets on macOS and iOS
   (`native/apple-speech/AppleSpeechEngine.swift:54`,
   `apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift`). Transcription itself
-  runs on device with Apple's `SpeechAnalyzer`; ML Kit logs its own usage to Google (device and app
-  details and performance metrics, by Google's ML Kit data disclosure for Android), and Google
-  documents no switch for it; GEN-14 (#15) lists it in `docs/user/telemetry.md`.
+  runs on device with Apple's `SpeechAnalyzer`; ML Kit logs its own usage to Google, and Google
+  documents no switch for it; GEN-14 (#15) lists it in `docs/user/telemetry.md`. By Google's ML Kit
+  data disclosure for Android (last modified 14 May 2025), every ML Kit feature sends device
+  information (manufacturer, model, OS version and build, ML accelerators), the app's package name
+  and version, a per-installation identifier, performance metrics such as latency, the API
+  configuration, input and output sizes, the feature version, event types and error codes; GenAI
+  features such as `genai-speech-recognition` add user or device identifiers and the configured
+  languages. It lists no audio or transcript. The owner keeps it (#NN), to be looked at again once
+  GEN-15 builds the app.
 - **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or uses
   voice input on Android; opening OpenRouter's speech settings has the server fetch OpenRouter's
   public transcription catalog, cached 10 minutes, with or without a saved key
@@ -1867,8 +1890,12 @@ its destination; entries don't repeat that.
   barcode scanner (`com.google.mlkit:barcode-scanning` 17.3.0 and
   `com.google.android.gms:play-services-code-scanner` 16.1.0, per `expo-camera` 58.0.14's Android
   build file), whose usage logging, like C8's, is Google's documented SDK behaviour with no switch
-  (GEN-14, #15, lists it in `docs/user/telemetry.md`); iOS scans with Apple's AVFoundation, with no
-  Google SDK. The provider CLIs and SDKs the app runs
+  (GEN-14, #15, lists it in `docs/user/telemetry.md`): the data C8 lists for every ML Kit feature,
+  and no image or barcode contents; the barcode scanner's extra auto-zoom data (a session id, zoom
+  changes and a predicted barcode box) comes only with auto zoom, which `expo-camera`'s camera view
+  doesn't turn on, and the app doesn't call the code scanner's `launchScanner`. The owner keeps it
+  (#NN), to be looked at again once GEN-15 builds the app; iOS scans with Apple's AVFoundation,
+  with no Google SDK. The provider CLIs and SDKs the app runs
   (Codex, Claude Code, Cursor and the rest) send their own telemetry under their own settings, as
   can the forge CLIs C7 runs and the package managers U3 and C14 run; for those third-party CLIs the
   doc records which ones the app starts and when. The forge CLIs' own telemetry was checked
@@ -1888,7 +1915,10 @@ its destination; entries don't repeat that.
   `sdk.mcp.admin_tool_limit` and `sdk.request.pr_opened` events, with the SDK version, OS and
   architecture, the model, the prompt's length and SHA-256 hash, error codes and request ids, to
   `TrackEvents` on Cursor's backend (`CURSOR_BACKEND_URL`, or `api2.cursor.sh`), batched every 3
-  seconds with an access token for the user's API key; no setting turns it off. The Statsig client
+  seconds with an access token for the user's API key; no setting turns it off, so #NN empties the
+  function every event goes through (`tt` in the `require` and `import` builds, `e0e` in the Bun
+  build) in `patches/@cursor__sdk@1.5.3.patch`: no event is queued, batched or sent, and the
+  Privacy check guards all three. The Statsig client
   never reaches Statsig: the SDK builds it (`dist/cjs/931.js`) with
   `networkConfig.preventAllNetworkTraffic`, `disableLogging` and `disableStorage`, and hands it the
   configuration it fetches from Cursor's own `AnalyticsService/BootstrapStatsig`;

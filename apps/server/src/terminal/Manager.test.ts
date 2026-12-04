@@ -46,6 +46,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vite-plus/test";
 
+import { applyCliUpdateCheckOptOuts } from "../cliUpdateCheckOptOuts.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -3241,6 +3242,20 @@ it.layer(
       expect(spawnInput.env.ZELLIJ_SESSION_NAME).toBeUndefined();
       expect(spawnInput.env.ZELLIJ_CONFIG_DIR).toBe("/home/user/.config/zellij");
       expect(ptyAdapter.spawnInputs[1]?.env.TMUX_PANE).toBe("%9");
+    }),
+  );
+
+  it.effect("passes the forge CLIs' update-check switches on to terminal sessions", () =>
+    Effect.gen(function* () {
+      const env: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
+      applyCliUpdateCheckOptOuts(env);
+      const { manager, ptyAdapter } = yield* createManager(5, { env });
+      yield* manager.open(openInput());
+      const spawnEnv = ptyAdapter.spawnInputs[0]?.env;
+      expect(spawnEnv?.GITEA_CLI_NO_UPDATE_NOTIFIER).toBe("1");
+      expect(spawnEnv?.GH_NO_UPDATE_NOTIFIER).toBe("1");
+      expect(spawnEnv?.GH_NO_EXTENSION_UPDATE_NOTIFIER).toBe("1");
+      expect(spawnEnv?.GLAB_CHECK_UPDATE).toBe("0");
     }),
   );
 
