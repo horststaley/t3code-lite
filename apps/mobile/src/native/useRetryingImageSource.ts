@@ -24,7 +24,12 @@ export function useRetryingImageSource(resolve: MarkdownImageSourceResolver | un
     if (!enabled) return undefined;
     return (image: MarkdownImageOccurrence) =>
       new Promise<MarkdownImageSource | undefined>((settle) => {
-        const request = { href: image.url, alt: image.altText || null, title: image.title || null };
+        const request = {
+          href: image.url,
+          alt: image.altText || null,
+          title: image.title || null,
+          placement: image.placement,
+        };
         const attempt = () => {
           const current = latestRef.current;
           if (!current) return;

@@ -50,6 +50,19 @@ function decodeCodePoint(codePoint: number, entity: string): string {
   return String.fromCodePoint(codePoint);
 }
 
+/**
+ * The hrefs still written in `markdown`. The parser hands over image destinations with entities
+ * and backslash escapes decoded, so this matches either spelling.
+ */
+export function hrefsStillInMarkdown(
+  markdown: string,
+  hrefs: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  if (hrefs.length === 0) return hrefs;
+  const decoded = decodeHtmlEntities(markdown).replace(/\\([!-/:-@[-`{-~])/g, "$1");
+  return hrefs.filter((href) => markdown.includes(href) || decoded.includes(href));
+}
+
 export function decodeHtmlEntities(value: string): string {
   return value.replace(
     /&(?:#(\d+)|#x([0-9a-f]+)|amp|apos|gt|lt|nbsp|quot);/gi,
@@ -191,6 +204,55 @@ export function markdownHtmlTags(content: string): RegExpExecArray[] {
   return tags.filter(
     (tag) => !codeRanges.some((range) => tag.index >= range.start && tag.index < range.end),
   );
+}
+
+const HELD_BACK_VIDEO = "t3-held-back-video:";
+const VIDEO_SRC = /(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/iu;
+
+/**
+ * Makes held-back remote `<video>` sources inert, since a native player fetches its source
+ * wherever the tag sits. Outside lists and tables it becomes a block the renderer replaces;
+ * `nested` lists the others. Only the container matters: remark keeps `<video>` in paragraphs.
+ */
+export function markdownWithHeldBackVideos(
+  markdown: string,
+  mayLoad: (href: string) => boolean,
+): { readonly markdown: string; readonly nested: ReadonlyArray<string> } {
+  if (!/<video\b/iu.test(markdown)) return { markdown, nested: [] };
+  const nested = new Set<string>();
+  const edits: MarkdownEdit[] = [];
+  const visit = (node: MarkdownNode, inListOrTable: boolean) => {
+    if (node.type === "html") {
+      const offset = node.position?.start.offset;
+      if (offset === undefined) return;
+      for (const tag of markdownHtmlTags(node.value)) {
+        if (!/^<video\b/iu.test(tag[0])) continue;
+        const src = attribute(tag[0], "src");
+        const match = VIDEO_SRC.exec(tag[0]);
+        if (!src || !match || mayLoad(src)) continue;
+        if (inListOrTable) nested.add(src);
+        const start = offset + tag.index + match.index;
+        const content = `${match[1]}"${HELD_BACK_VIDEO}${encodeURIComponent(src)}"`;
+        edits.push({ start, end: start + match[0].length, content });
+      }
+      return;
+    }
+    if (!("children" in node)) return;
+    const nestedChildren = inListOrTable || node.type === "listItem" || node.type === "table";
+    for (const child of node.children) visit(child, nestedChildren);
+  };
+  visit(parser.parse(markdown), false);
+  return { markdown: applyMarkdownEdits(markdown, edits), nested: [...nested] };
+}
+
+/** The source a held-back `<video>` had, or null for any other URL. */
+export function heldBackVideoSource(url: string): string | null {
+  if (!url.startsWith(HELD_BACK_VIDEO)) return null;
+  try {
+    return decodeURIComponent(url.slice(HELD_BACK_VIDEO.length));
+  } catch {
+    return null;
+  }
 }
 
 /**

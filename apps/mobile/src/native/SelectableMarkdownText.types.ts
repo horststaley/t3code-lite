@@ -1,3 +1,5 @@
+import type { MarkdownImagePlacement } from "react-native-enriched-markdown";
+
 export interface NativeMarkdownTextStyle {
   readonly selectionColor?: string;
   readonly selectionHandleColor?: string;
@@ -40,6 +42,8 @@ export interface MarkdownImageRequest {
   readonly href: string;
   readonly alt: string | null;
   readonly title: string | null;
+  /** Where the image sits; "root", "blockquote" and "admonition" images are blocks. */
+  readonly placement?: MarkdownImagePlacement;
 }
 
 /** Host apps resolve workspace-relative images. Return null to retain Enriched's native media rendering. */

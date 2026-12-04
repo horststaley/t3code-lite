@@ -1,6 +1,9 @@
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
+  heldBackVideoSource,
+  hrefsStillInMarkdown,
   markdownForNativeRendering,
+  markdownWithHeldBackVideos,
   markdownWithFileEmbeds,
   markdownForNativeParsing,
   markdownWithInlineFileLinks,
@@ -15,6 +18,7 @@ import {
   type AccessibilityLabels,
   type MarkdownCodeBlock,
   type MarkdownImageBlock,
+  type MarkdownImagePlacement,
   type MarkdownVideoBlock,
   type MarkdownLinkOccurrence,
   type MarkdownStyle,
@@ -182,6 +186,13 @@ function enrichedStyle(
     },
   };
 }
+
+// Placements whose image is a block slot, which the image renderer draws.
+const BLOCK_IMAGE_PLACEMENTS: ReadonlySet<MarkdownImagePlacement> = new Set([
+  "root",
+  "blockquote",
+  "admonition",
+]);
 
 function heldBackVideo(href: string) {
   return <RemoteImagesBar kind="video" hrefs={[href]} />;
@@ -407,6 +418,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [baseMarkdownStyle, linkVariants],
   );
   const mayLoad = useRemoteImageMayLoad();
+  const videos = useMemo(() => markdownWithHeldBackVideos(markdown, mayLoad), [markdown, mayLoad]);
   // Every image the resolver refused; the bar lists those still in the text (a stream may drop one).
   const [heldBackImages, setHeldBackImages] = useState<ReadonlyArray<string>>([]);
   const renderers = {
@@ -422,8 +434,10 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       });
       return isValidElement(element) ? element : undefined;
     },
-    video: (block: MarkdownVideoBlock) =>
-      mayLoad(block.url) ? undefined : heldBackVideo(block.url),
+    video: (block: MarkdownVideoBlock) => {
+      const held = heldBackVideoSource(block.url);
+      return held === null ? undefined : heldBackVideo(held);
+    },
     code: (block: MarkdownCodeBlock) =>
       codeBlockElement(
         block,
@@ -436,18 +450,26 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       ),
   };
   // Refusing keeps an image's placeholder; the next resolver asks again once it may load.
-  // A server-fetched block shows through renderImage, so the bar does not list it.
+  // A server-fetched image standing as its own block shows through renderImage, so the bar does
+  // not list it; inline, in a list or a table, it stays native and waits like any other.
   const resolveAllowedImageSource = useMemo<MarkdownImageSourceResolver>(
     () => (image) => {
       if (mayLoad(image.href)) return resolveImageSource?.(image) ?? null;
-      if (!serverFetchesImage?.(image.href)) {
+      const rendered =
+        renderImage !== undefined &&
+        serverFetchesImage?.(image.href) === true &&
+        BLOCK_IMAGE_PLACEMENTS.has(image.placement ?? "inline");
+      if (!rendered) {
         setHeldBackImages((held) => (held.includes(image.href) ? held : [...held, image.href]));
       }
       return Promise.reject(new Error("Image held back until the user loads it"));
     },
-    [mayLoad, resolveImageSource, serverFetchesImage],
+    [mayLoad, renderImage, resolveImageSource, serverFetchesImage],
   );
   const resolveNativeImageSource = useRetryingImageSource(resolveAllowedImageSource);
+  const heldBackImagesShown = hrefsStillInMarkdown(markdown, heldBackImages).filter(
+    (href) => !mayLoad(href),
+  );
   const pressImage = props.onImagePress ?? props.onLinkPress;
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
@@ -476,7 +498,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         }}
       >
         <EnrichedMarkdownText
-          markdown={markdown}
+          markdown={videos.markdown}
           markdownStyle={markdownStyle}
           writingDirection={props.writingDirection}
           onLinksChange={onLinksChange}
@@ -529,8 +551,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           accessibilityLabels={accessibilityLabels}
         />
         <RemoteImagesBar
-          kind="images"
-          hrefs={heldBackImages.filter((href) => markdown.includes(href) && !mayLoad(href))}
+          kind={heldBackImagesShown.length > 0 ? "images" : "video"}
+          hrefs={[...heldBackImagesShown, ...videos.nested]}
         />
       </View>
     );
