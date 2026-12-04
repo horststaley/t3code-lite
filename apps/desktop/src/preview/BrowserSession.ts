@@ -377,6 +377,8 @@ export const make = Effect.gen(function* BrowserSessionMake() {
     locationRequestsEnabled = enabled;
     if (!enabled) for (const decisions of locationDecisions) decisions.clear();
   };
+  // Counts settings writes, so a request's read that a write overtook can't undo the write.
+  let locationSettingsWrites = 0;
   // One prompt at a time, so a page cannot stack dialogs by looping a deep link.
   let permissionPromptOpen = false;
   let mediaRecoveryOpen = false;
@@ -896,10 +898,12 @@ ${{ url: truncateForPrompt(url) }}`),
               if (permission === "geolocation") {
                 const requestingUrl =
                   "requestingUrl" in details ? details.requestingUrl : undefined;
+                const writes = locationSettingsWrites;
                 runFork(
                   readLocationRequestsEnabled.pipe(
-                    Effect.map((enabled) => {
-                      applyLocationRequestsEnabled(enabled);
+                    Effect.map((read) => {
+                      if (writes === locationSettingsWrites) applyLocationRequestsEnabled(read);
+                      const enabled = locationRequestsEnabled;
                       if (enabled) {
                         confirmOriginPermission(webContents, permission, requestingUrl, callback);
                         return;
@@ -1000,7 +1004,11 @@ ${{ url: truncateForPrompt(url) }}`),
       partition.startsWith(PREVIEW_EPHEMERAL_PARTITION_PREFIX),
     getSession,
     setLocationRequestsEnabled: Effect.fn("BrowserSession.setLocationRequestsEnabled")(
-      (enabled: boolean) => Effect.sync(() => applyLocationRequestsEnabled(enabled)),
+      (enabled: boolean) =>
+        Effect.sync(() => {
+          locationSettingsWrites += 1;
+          applyLocationRequestsEnabled(enabled);
+        }),
     ),
     clearCookies: Effect.fn("BrowserSession.clearCookies")(function* (partitions?) {
       const sessions = yield* SynchronizedRef.get(sessionsRef);

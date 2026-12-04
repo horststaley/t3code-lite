@@ -38,8 +38,13 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
   // After the doctype, so the page keeps its standards mode.
   const at = start + (/^[\t\n\f\r ]*<!doctype[^>]*>/i.exec(head)?.[0].length ?? 0);
+  // The browser looks for a declared encoding only in the first 1024 bytes, which the policy could
+  // push it out of, so a copy of it goes ahead of the policy. The first declaration wins.
+  const declared = /<meta\b[^>]*?charset\s*=\s*["']?([\w.:-]+)/i.exec(
+    head.replace(/<!--[\s\S]*?(?:-->|$)/g, ""),
+  )?.[1];
   const meta = new TextEncoder().encode(
-    `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
+    `${declared === undefined ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
   );
   const page = new Uint8Array(bytes.length + meta.length);
   page.set(bytes.subarray(0, at));

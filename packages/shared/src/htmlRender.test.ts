@@ -325,10 +325,22 @@ describe("withHtmlLocalContentPolicy", () => {
 
   it("keeps the page's own bytes, so its declared encoding still applies", () => {
     const page = '<meta charset="windows-1252"><p>caf\xe9</p>';
-    expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(`${meta}${page}`);
+    expect(text(withHtmlLocalContentPolicy(bytes(page)))).toBe(
+      `<meta charset="windows-1252">${meta}${page}`,
+    );
     expect(text(withHtmlLocalContentPolicy(bytes(`\xef\xbb\xbf<!doctype html><p>Hi</p>`)))).toBe(
       `\xef\xbb\xbf<!doctype html>${meta}<p>Hi</p>`,
     );
+  });
+
+  it("keeps a late encoding declaration within the first 1024 bytes", () => {
+    const filler = "x".repeat(900);
+    const page = `<!doctype html><title>${filler}</title><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">`;
+    const result = text(withHtmlLocalContentPolicy(bytes(page)));
+    expect(result.startsWith(`<!doctype html><meta charset="Shift_JIS">${meta}<title>`)).toBe(true);
+    expect(
+      text(withHtmlLocalContentPolicy(bytes('<!-- <meta charset="koi8-r"> --><p>Hi</p>'))),
+    ).toBe(`${meta}<!-- <meta charset="koi8-r"> --><p>Hi</p>`);
   });
 
   it("re-encodes a UTF-16 page as UTF-8 with a BOM", () => {
