@@ -429,6 +429,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     count: 2,
   },
   {
+    kind: "present",
+    audit: "T7",
+    what: "the native Clerk SDKs' telemetry turned on in a patch",
+    in: { patchOf: "@clerk/expo-native-components" },
+    pattern: /^\+.*telemetryEnabled\s*[:=]\s*true\b/gm,
+    count: 0,
+    max: 0,
+  },
+  {
     kind: "noPackage",
     audit: "T1",
     what: "an analytics or crash-reporting SDK",
@@ -817,6 +826,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: /if \(platform !== "darwin"\) browserSession\.setSpellCheckerEnabled\(false\)/,
   },
   {
+    kind: "absent",
+    audit: "O4",
+    what: "the spellchecker turned on, or set from a value, in a desktop session",
+    in: /^apps\/desktop\/src\//,
+    except: /\.test\.ts$/,
+    pattern: /\bsetSpellCheckerEnabled\((?!\s*false\s*\))/,
+    code: true,
+  },
+  {
     kind: "present",
     audit: "O4",
     what: "the spellchecker off in the startup-recovery window",
@@ -909,6 +927,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: /^configureFontCdn\(\{ baseUrl: false \}\);$/m,
   },
   {
+    kind: "present",
+    audit: "O9",
+    what: "Office previews' font CDN configured once, by the switch above",
+    in: "apps/web/src/components/files/office/fonts.ts",
+    pattern: /\bconfigureFontCdn\(/g,
+    count: 1,
+    max: 1,
+  },
+  {
     kind: "absent",
     audit: "O9",
     what: "an Office font load that skips fonts.ts and its CDN switch",
@@ -946,7 +973,8 @@ export const BUNDLE_DENYLIST: ReadonlyArray<{ audit: string; what: string; patte
   { audit: "O10", what: "react-grab's version check", pattern: /react-grab\.com\/api\/version/ },
   {
     audit: "O9",
-    what: "the font package's CDN or remote-font loaders",
+    what: "a jsDelivr URL naming the font package, or Bunny Fonts' or Google Fonts' CSS",
+    // The package's own loader builds its jsDelivr path at run time, so fonts.ts's guards hold that one.
     // Both Google Fonts CSS APIs; react-grab's `css2?family=Geist` import is O10's.
     pattern:
       /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css|fonts\.googleapis\.com\/css(?!\w)|fonts\.googleapis\.com\/css2(?!\?family=Geist\b)/,

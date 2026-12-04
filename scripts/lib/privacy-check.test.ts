@@ -145,6 +145,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the native Clerk SDKs' telemetry turned on in a patch",
+    change: [
+      edit(
+        "patches/@clerk__expo-native-components@0.4.8.patch",
+        "telemetryEnabled = false)\n",
+        "telemetryEnabled = false)\n+        if (BuildConfig.DEBUG) options.telemetryEnabled = true\n",
+      ),
+    ],
+  },
+  {
     what: "the native Clerk SDKs started with telemetry off (iOS)",
     change: [
       edit(
@@ -475,6 +485,25 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the spellchecker turned on, or set from a value, in a desktop session",
+    change: [
+      edit(
+        "apps/desktop/src/window/DesktopWindow.ts",
+        "window.webContents.session.setSpellCheckerEnabled(false);",
+        "window.webContents.session.setSpellCheckerEnabled(false);\n      window.webContents.session.setSpellCheckerEnabled(true);",
+      ),
+    ],
+  },
+  {
+    what: "the spellchecker turned on, or set from a value, in a desktop session",
+    change: [
+      add(
+        "apps/desktop/src/window/privacyProbe.ts",
+        "session.setSpellCheckerEnabled(\n  settings.spellcheck,\n);\n",
+      ),
+    ],
+  },
+  {
     what: "the spellchecker off in the preview browser off macOS",
     change: [
       drop(
@@ -535,6 +564,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       drop(
         "apps/web/src/components/files/office/fonts.ts",
         "configureFontCdn({ baseUrl: false });",
+      ),
+    ],
+  },
+  {
+    what: "Office previews' font CDN configured once, by the switch above",
+    change: [
+      edit(
+        "apps/web/src/components/files/office/fonts.ts",
+        "configureFontCdn({ baseUrl: false });",
+        "configureFontCdn({ baseUrl: false });\nconfigureFontCdn({ baseUrl: import.meta.env.VITE_FONT_CDN });",
       ),
     ],
   },
