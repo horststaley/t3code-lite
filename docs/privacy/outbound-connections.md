@@ -4,7 +4,8 @@ What v3studio sends to third parties, when, and where to. This audit describes `
 commit `71f2b6a06f036abc794cb0bc51529a3f382a80c1`; every `path:line` below refers to that commit.
 It changes no code. Telemetry is removed under GEN-4
 ([#2](https://github.com/horststaley/v3studio/pull/2) removed T1 to T7; each T entry ends with
-what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out:
+what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out, which
+GEN-22 extends to the defaults GEN-13 set (O2, O7, C9, C3):
 `vp run privacy:check` (`scripts/privacy-check.ts`), with every host shipped source names (other than local-network addresses) listed in
 `docs/privacy/outbound-hosts.json`, and the review for upstream syncs in
 `docs/operations/06_upstream-sync-privacy-review.md`.

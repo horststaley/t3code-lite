@@ -245,7 +245,10 @@ interface Present {
   readonly kind: "present";
   readonly audit: string;
   readonly what: string;
-  /** The files to look in, or the patch pnpm-workspace.yaml's patchedDependencies applies to a package. */
+  /**
+   * The file to look in; a pattern, for the shipped files it matches, counted together so the code may
+   * move among them; or the patch pnpm-workspace.yaml's patchedDependencies applies to a package.
+   */
   readonly in: PathMatch | { readonly patchOf: string };
   readonly pattern: RegExp;
   readonly count?: number;
@@ -352,6 +355,39 @@ export const PREVIEW_WEB_PREFERENCES_USES: Readonly<Record<string, number>> = {
   "apps/desktop/src/ipc/methods/preview.ts": 1,
   "apps/desktop/src/electron/ElectronWindow.ts": 11,
 };
+
+// Settings are wire contracts, so their schemas live in packages/contracts.
+const CONTRACTS = /^packages\/contracts\/src\//;
+
+/** Guards that keep a setting GEN-13 turned off off: its schema's default, and no code turning it on. */
+const offByDefault = (audit: string, setting: string, what: string): Array<Guard> => [
+  {
+    kind: "present",
+    audit,
+    what: `${what} off by default (${setting})`,
+    in: CONTRACTS,
+    pattern: new RegExp(
+      `\\b${setting}: Schema\\.Boolean\\.pipe\\(\\s*Schema\\.withDecodingDefault\\(Effect\\.succeed\\(false\\)\\),?\\s*\\)`,
+    ),
+  },
+  {
+    kind: "absent",
+    audit,
+    what: `${what} turned on in code (${setting})`,
+    pattern: new RegExp(
+      `\\b${setting}\\s*(:|=|\\?\\?|\\|\\|)\\s*true\\b|\\b${setting}\\s*!==?\\s*false\\b`,
+    ),
+    code: true,
+  },
+];
+
+// Where the web app and the mobile app ask the remote image gate, and how often: one fewer is a view that
+// may load remote images without asking. A new view needs its own call.
+const WEB_IMAGE_GATE_USES = /<RemoteImageGate\b|\bremoteImageMayLoad\(|\bremoteImageHost\(/g;
+export const WEB_IMAGE_GATE_USE_COUNT = 7;
+const MOBILE_IMAGE_GATE_USES =
+  /\buseRemoteImageMayLoad\(\)|<RemoteImagesBar\b|\bremoteImageHost\(/g;
+const MOBILE_IMAGE_GATE_USE_COUNT = 18;
 
 export const GUARDS: ReadonlyArray<Guard> = [
   // Telemetry, removed by #2.
@@ -1023,6 +1059,238 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: /["'`]react-grab(\/(?!primitives["'`])[^"'`]*)?["'`]/,
     code: true,
   },
+
+  // Defaults GEN-13 set (#10, #12): what third parties see waits for the user.
+  ...offByDefault("O2", "remoteImagesAutoLoad", "remote images loading without asking"),
+  {
+    kind: "present",
+    audit: "O2",
+    what: "no site's images allowed by default (remoteImageAllowedHosts)",
+    in: CONTRACTS,
+    pattern:
+      /\bremoteImageAllowedHosts: Schema\.Array\(Schema\.String\)\.pipe\(\s*Schema\.withDecodingDefault\(Effect\.succeed\(\[\]\)\),?\s*\)/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "a remote image loading without asking only when the setting is on or its host allowed",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bif \(settings\.remoteImagesAutoLoad\) return true;\s*const host = remoteImageHost\(src\);\s*return host === null \|\| settings\.remoteImageAllowedHosts\.includes\(host\);/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile app's remote images held back unless the user turned the setting on",
+    in: /^apps\/mobile\/src\//,
+    pattern: /\bstoredPreferences\?\.remoteImagesAutoLoad === true\b/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
+    in: /^apps\/web\/src\//,
+    pattern: WEB_IMAGE_GATE_USES,
+    count: WEB_IMAGE_GATE_USE_COUNT,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile Markdown views, PR views, viewer, composer and tool icons asking the remote image gate",
+    in: /^apps\/mobile\/src\//,
+    pattern: MOBILE_IMAGE_GATE_USES,
+    count: MOBILE_IMAGE_GATE_USE_COUNT,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "<source> dropped from chat Markdown, where it would load outside the remote image gate",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\btagNames: \(defaultSchema\.tagNames \?\? \[\]\)\.filter\(\(tagName\) => tagName !== "source"\)/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "agent HTML pages' local-content policy (inline content and the server's own files)",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bHTML_LOCAL_CONTENT_POLICY =\s*"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'";/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the server's HTML policy built from the sandbox and the local-content policy",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bHTML_CONTENT_SECURITY_POLICY = `\$\{HTML_SANDBOX_POLICY\}; \$\{HTML_LOCAL_CONTENT_POLICY\}`;/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "HTML pages served under the local-content policy unless the viewer asked for remote content",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /"Content-Security-Policy": options\?\.remoteContent\s*\?\s*HTML_SANDBOX_POLICY\s*:\s*HTML_CONTENT_SECURITY_POLICY\b/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "remote content served only for a key the server signed for the page",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bonNone: \(\) => Effect\.succeed\(false\),\s*onSome: \(key\) => verifyHtmlRemoteContentKey\(token, key\)/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a guest page's remote content served only to the guest page's own request",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\.get\(HTML_REMOTE_CONTENT_PARAM\) ===\s*"1" && request\.headers\["sec-fetch-site"\] === "same-origin"/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "draft HTML attachments previewed under the local-content policy",
+    in: /^apps\/web\/src\//,
+    pattern: /\bwithHtmlLocalContentPolicy\(/,
+  },
+  ...offByDefault(
+    "O7",
+    "allowAgentHtmlRemoteContent",
+    "the server's HTML render loading remote content",
+  ),
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the server's HTML render reading its remote-content setting, off when unreadable",
+    in: /^apps\/server\/src\//,
+    pattern: /\bsettings\.allowAgentHtmlRemoteContent\),\s*Effect\.orElseSucceed\(\(\) => false\)/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the headless render's proxy allowing remote hosts only with the setting",
+    in: /^apps\/server\/src\//,
+    pattern: /\bmakePublicProxy\(\{ allowRemote: input\.remoteContent \}\)/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the headless render's proxy refusing every remote host without the setting",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bif \(!options\.allowRemote\) \{\s*refusedHosts\.add\(request\.host\);\s*return refuse\(client, 2\);/,
+  },
+  {
+    kind: "absent",
+    audit: "O7",
+    what: "agent HTML's remote content turned on in code",
+    // The always-open proxy publicProxy.ts exports for its tests may stay, but nothing may render through it.
+    pattern:
+      /\bremoteContent:\s*true\b|(?<!export const publicProxy = makePublicProxy\(\{ )\ballowRemote:\s*true\b|\byield\* publicProxy\b/,
+    code: true,
+  },
+  ...offByDefault("C9", "allowHeadlessBrowserDownload", "the headless browser downloading unasked"),
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the preview browser's download gated on its setting, off when unreadable",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\ballowDownload: serverSettings\.getSettings\.pipe\(\s*Effect\.map\(\(settings\) => settings\.allowHeadlessBrowserDownload\),\s*Effect\.orElseSucceed\(\(\) => false\),?\s*\)/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    // Left out, allowDownload defaults to downloading.
+    what: "one preview browser made, the one given the download setting",
+    in: /^apps\/server\/src\//,
+    pattern: /\bmakePreviewBrowser\(\{/g,
+    max: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "a render or server preview downloading the headless browser only when allowed",
+    in: /^apps\/server\/src\//,
+    pattern: /\byield\* join\(release, yield\* allowDownload\)/,
+  },
+  ...offByDefault(
+    "C9",
+    "browserLocationRequestsEnabled",
+    "preview sites asking for the user's location",
+  ),
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the desktop preview reading its location setting, off when unreadable",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\bOption\.exists\(\(settings\) => settings\.browserLocationRequestsEnabled\)\),\s*Effect\.orElseSucceed\(\(\) => false\)/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "a preview site's location request refused without a prompt while the setting is off",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\bif \(enabled\) \{\s*confirmOriginPermission\(webContents, permission, requestingUrl, callback\);\s*return;\s*\}\s*callback\(false\);/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "a preview site's location check refused while the setting is off",
+    in: /^apps\/desktop\/src\//,
+    pattern: /\(permission !== "geolocation" \|\| locationRequestsEnabled\) &&/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "location among the permissions the desktop preview grants without asking",
+    in: /^apps\/desktop\/src\//,
+    pattern: /\bALLOWED_PREVIEW_PERMISSIONS\b[^=]*=\s*new Set\(\[[^\]]*["'`]geolocation["'`]/g,
+    count: 0,
+    max: 0,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Publish agent activity starting off in T3 Connect onboarding",
+    in: /^apps\/web\/src\//,
+    pattern: /\bconst \[publishAgentActivity, setPublishAgentActivity\] = useState\(false\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Publish agent activity set back to off when T3 Connect onboarding opens",
+    in: /^apps\/web\/src\//,
+    pattern: /\bsetPublishAgentActivity\(false\);/,
+  },
+  {
+    kind: "absent",
+    audit: "C3",
+    what: "Publish agent activity turned on by the onboarding's code",
+    pattern: /\bsetPublishAgentActivity\(\s*true\s*\)/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Android's Firebase auto-init off until the user turns on push",
+    in: /^apps\/mobile\/modules\/.*\/AndroidManifest\.xml$/,
+    pattern:
+      /<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" \/>/,
+  },
+  {
+    kind: "absent",
+    audit: "C3",
+    what: "Android's Firebase auto-init turned on",
+    pattern:
+      /\bsetAutoInitEnabled\(\s*true\b|\bisAutoInitEnabled\s*=\s*true\b|firebase_messaging_auto_init_enabled\b.*\btrue\b/,
+    code: true,
+  },
 ];
 
 // Hosts a built bundle must not contain, from shipped code or from a dependency. The source checks can't see
@@ -1061,8 +1329,13 @@ const matchesPath = (match: PathMatch, path: string) =>
 // `#` starts a comment in shell, YAML, Ruby, TOML and Gradle's neighbours, but a private member in JS and TS.
 const C_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*)/;
 const HASH_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
+const XML_COMMENT_LINE = /^\+?\s*<!--/;
 const commentLine = (path: string) =>
-  /\.([cm]?[jt]sx?|kt|kts|swift|java|patch|css)$/.test(path) ? C_COMMENT_LINE : HASH_COMMENT_LINE;
+  /\.([cm]?[jt]sx?|kt|kts|swift|java|patch|css)$/.test(path)
+    ? C_COMMENT_LINE
+    : path.endsWith(".xml")
+      ? XML_COMMENT_LINE
+      : HASH_COMMENT_LINE;
 
 /** A line up to a trailing `// comment`: a `//` after whitespace, outside any quotes (so not a URL's). */
 function withoutTrailingComment(line: string): string {
@@ -1078,7 +1351,9 @@ function withoutTrailingComment(line: string): string {
 // missing: a loud failure, never a silent pass.
 const withoutComments = (path: string, text: string) =>
   text
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
+    .replace(path.endsWith(".xml") ? /<!--[\s\S]*?-->/g : /\/\*[\s\S]*?\*\//g, (comment) =>
+      comment.replace(/[^\n]/g, ""),
+    )
     .split("\n")
     .filter((line) => !commentLine(path).test(line))
     .map(withoutTrailingComment)
@@ -1218,10 +1493,25 @@ export function checkGuards(
               ? 1
               : 0;
         };
-        const satisfies = (path: string) => {
-          const count = countIn(path);
-          return count >= (guard.count ?? 1) && count <= max;
-        };
+        const within = (count: number) => count >= (guard.count ?? 1) && count <= max;
+        if (where instanceof RegExp) {
+          const count = files
+            .filter(isShippedSource)
+            .reduce((total, path) => total + countIn(path), 0);
+          if (!within(count)) {
+            findings.push({
+              audit: guard.audit,
+              message:
+                count > max
+                  ? `${guard.what}: found ${count} times, at most ${max} allowed`
+                  : count > 0
+                    ? `${guard.what}: found ${count} times, at least ${guard.count ?? 1} needed`
+                    : `${guard.what}: no longer found`,
+            });
+          }
+          break;
+        }
+        const satisfies = (path: string) => within(countIn(path));
         // Every patch pnpm applies to the package must keep the setting; elsewhere one file is enough.
         const failing = patch ? files.find((path) => !satisfies(path)) : undefined;
         // A cap with no minimum (`count: 0`) holds for a file that is gone too.

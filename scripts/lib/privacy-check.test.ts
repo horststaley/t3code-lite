@@ -11,6 +11,7 @@ import {
   HOSTED_APP_LITERAL_USES,
   HOSTED_APP_URL_USES,
   PREVIEW_WEB_PREFERENCES_USES,
+  WEB_IMAGE_GATE_USE_COUNT,
   auditIds,
   INVENTORY_PATH,
   checkGuards,
@@ -77,6 +78,14 @@ const drop = (path: string, line: string): Change => edit(path, line, "");
 
 const PR_MARKDOWN = "apps/web/src/components/pullRequest/PullRequestMarkdown.tsx";
 const serverProbe = (text: string) => add("apps/server/src/privacyProbe.ts", text);
+
+const SETTINGS = "packages/contracts/src/settings.ts";
+const HTTP = "apps/server/src/http.ts";
+const PREVIEW_BROWSER = "apps/server/src/preview/PreviewBrowser.ts";
+const BROWSER_SESSION = "apps/desktop/src/preview/BrowserSession.ts";
+const CONNECT_ONBOARDING = "apps/web/src/components/cloud/ConnectOnboardingDialog.tsx";
+const ANDROID_MANIFEST =
+  "apps/mobile/modules/t3-agent-notifications/android/src/main/AndroidManifest.xml";
 const lockfileWith = (key: string) =>
   edit(
     "pnpm-lock.yaml",
@@ -1336,6 +1345,308 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   })),
+
+  // GEN-13's defaults.
+  ...(
+    [
+      ["O2", "remoteImagesAutoLoad", "remote images loading without asking"],
+      ["O7", "allowAgentHtmlRemoteContent", "the server's HTML render loading remote content"],
+      ["C9", "allowHeadlessBrowserDownload", "the headless browser downloading unasked"],
+      ["C9", "browserLocationRequestsEnabled", "preview sites asking for the user's location"],
+    ] as const
+  ).flatMap(([, setting, what]) => [
+    {
+      what: `${what} off by default (${setting})`,
+      change: [
+        edit(
+          SETTINGS,
+          new RegExp(
+            `${setting}: Schema\\.Boolean\\.pipe\\(\\s*Schema\\.withDecodingDefault\\(Effect\\.succeed\\(false\\)\\)`,
+          ).exec(readRepo(SETTINGS)!)![0],
+          `${setting}: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))`,
+        ),
+      ],
+    },
+    {
+      what: `${what} turned on in code (${setting})`,
+      change: [add("apps/web/src/privacyProbe.ts", `void updateSettings({ ${setting}: true });`)],
+    },
+  ]),
+  ...["?? true", "!== false", "|| true"].map((flip) => ({
+    what: "remote images loading without asking turned on in code (remoteImagesAutoLoad)",
+    change: [
+      add(
+        "apps/mobile/src/privacyProbe.ts",
+        `const on = preferences.remoteImagesAutoLoad ${flip};`,
+      ),
+    ],
+  })),
+  {
+    what: "no site's images allowed by default (remoteImageAllowedHosts)",
+    change: [
+      edit(
+        SETTINGS,
+        "remoteImageAllowedHosts: Schema.Array(Schema.String).pipe(\n    Schema.withDecodingDefault(Effect.succeed([])),",
+        `remoteImageAllowedHosts: Schema.Array(Schema.String).pipe(\n    Schema.withDecodingDefault(Effect.succeed(["github.com"])),`,
+      ),
+    ],
+  },
+  {
+    what: "a remote image loading without asking only when the setting is on or its host allowed",
+    change: [
+      edit(
+        "packages/shared/src/favicon.ts",
+        "return host === null || settings.remoteImageAllowedHosts.includes(host);",
+        "return true;",
+      ),
+    ],
+  },
+  {
+    what: "the mobile app's remote images held back unless the user turned the setting on",
+    change: [
+      edit(
+        "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx",
+        "storedPreferences?.remoteImagesAutoLoad === true",
+        "storedPreferences?.remoteImagesAutoLoad !== false",
+      ),
+    ],
+  },
+  {
+    what: "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
+    change: [
+      edit(
+        "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+        "<RemoteImageGate src={fallbackSrc} alt={props.alt} copyMarkdown={props.copyMarkdown}>\n      {media}\n    </RemoteImageGate>",
+        "<>{media}</>",
+      ),
+    ],
+  },
+  {
+    what: "the mobile Markdown views, PR views, viewer, composer and tool icons asking the remote image gate",
+    change: [
+      edit(
+        "apps/mobile/src/features/threads/ThreadFeed.tsx",
+        "const mayLoad = useRemoteImageMayLoad();",
+        "const mayLoad = (_href: string) => true;",
+      ),
+    ],
+  },
+  {
+    what: "<source> dropped from chat Markdown, where it would load outside the remote image gate",
+    change: [
+      edit(
+        "packages/shared/src/markdownHast.ts",
+        `tagNames: (defaultSchema.tagNames ?? []).filter((tagName) => tagName !== "source"),`,
+        "",
+      ),
+    ],
+  },
+  {
+    what: "agent HTML pages' local-content policy (inline content and the server's own files)",
+    change: [
+      edit(
+        "packages/shared/src/htmlRender.ts",
+        `"default-src 'self' 'unsafe-inline'`,
+        `"default-src 'self' https: 'unsafe-inline'`,
+      ),
+    ],
+  },
+  {
+    what: "the server's HTML policy built from the sandbox and the local-content policy",
+    change: [
+      edit(
+        HTTP,
+        "HTML_CONTENT_SECURITY_POLICY = `${HTML_SANDBOX_POLICY}; ${HTML_LOCAL_CONTENT_POLICY}`;",
+        "HTML_CONTENT_SECURITY_POLICY = HTML_SANDBOX_POLICY;",
+      ),
+    ],
+  },
+  {
+    what: "HTML pages served under the local-content policy unless the viewer asked for remote content",
+    change: [
+      edit(
+        HTTP,
+        `"Content-Security-Policy": options?.remoteContent`,
+        `"Content-Security-Policy": options?.remoteContent !== false`,
+      ),
+    ],
+  },
+  {
+    what: "remote content served only for a key the server signed for the page",
+    change: [
+      edit(
+        HTTP,
+        "onSome: (key) => verifyHtmlRemoteContentKey(token, key),",
+        "onSome: () => Effect.succeed(true),",
+      ),
+    ],
+  },
+  {
+    what: "a guest page's remote content served only to the guest page's own request",
+    change: [
+      edit(
+        "apps/server/src/guest/http.ts",
+        `"1" && request.headers["sec-fetch-site"] === "same-origin"`,
+        `"1"`,
+      ),
+    ],
+  },
+  {
+    what: "draft HTML attachments previewed under the local-content policy",
+    change: [
+      edit(
+        "apps/web/src/components/files/AttachmentFilePreview.tsx",
+        "withHtmlLocalContentPolicy(new Uint8Array(page))",
+        "new Uint8Array(page)",
+      ),
+    ],
+  },
+  {
+    what: "the server's HTML render reading its remote-content setting, off when unreadable",
+    change: [
+      edit(
+        "apps/server/src/htmlRender/HtmlRender.ts",
+        "settings.allowAgentHtmlRemoteContent),\n    Effect.orElseSucceed(() => false),",
+        "settings.allowAgentHtmlRemoteContent),\n    Effect.orElseSucceed(() => true),",
+      ),
+    ],
+  },
+  {
+    what: "the headless render's proxy allowing remote hosts only with the setting",
+    change: [
+      edit(
+        "apps/server/src/htmlRender/headlessChrome.ts",
+        "makePublicProxy({ allowRemote: input.remoteContent })",
+        "makePublicProxy({ allowRemote: input.remoteContent || input.html.length > 0 })",
+      ),
+    ],
+  },
+  {
+    what: "the headless render's proxy refusing every remote host without the setting",
+    change: [
+      edit(
+        "apps/server/src/htmlRender/publicProxy.ts",
+        "if (!options.allowRemote) {",
+        "if (!options.allowRemote && false) {",
+      ),
+    ],
+  },
+  ...[
+    "const page = serve({ remoteContent: true });",
+    "const proxy = yield* makePublicProxy({ allowRemote: true });",
+    "const proxy = yield* publicProxy;",
+  ].map((line) => ({
+    what: "agent HTML's remote content turned on in code",
+    change: [serverProbe(line)],
+  })),
+  {
+    what: "the preview browser's download gated on its setting, off when unreadable",
+    change: [
+      edit(
+        PREVIEW_BROWSER,
+        "Effect.map((settings) => settings.allowHeadlessBrowserDownload),\n        Effect.orElseSucceed(() => false),",
+        "Effect.map((settings) => settings.allowHeadlessBrowserDownload),\n        Effect.orElseSucceed(() => true),",
+      ),
+    ],
+  },
+  {
+    what: "one preview browser made, the one given the download setting",
+    change: [serverProbe(`const browser = yield* makePreviewBrowser({ baseDir });`)],
+  },
+  {
+    what: "a render or server preview downloading the headless browser only when allowed",
+    change: [edit(PREVIEW_BROWSER, "join(release, yield* allowDownload)", "join(release, true)")],
+  },
+  {
+    what: "the desktop preview reading its location setting, off when unreadable",
+    change: [
+      edit(
+        BROWSER_SESSION,
+        "settings.browserLocationRequestsEnabled)),\n    Effect.orElseSucceed(() => false),",
+        "settings.browserLocationRequestsEnabled)),\n    Effect.orElseSucceed(() => true),",
+      ),
+    ],
+  },
+  {
+    what: "a preview site's location request refused without a prompt while the setting is off",
+    change: [edit(BROWSER_SESSION, "if (enabled) {", "if (enabled || webContents.isFocused()) {")],
+  },
+  {
+    what: "a preview site's location check refused while the setting is off",
+    change: [
+      edit(
+        BROWSER_SESSION,
+        `(permission !== "geolocation" || locationRequestsEnabled) &&`,
+        `permission !== "media" &&`,
+      ),
+    ],
+  },
+  {
+    what: "location among the permissions the desktop preview grants without asking",
+    change: [edit(BROWSER_SESSION, `  "pointerLock",\n`, `  "pointerLock",\n  "geolocation",\n`)],
+  },
+  {
+    what: "Publish agent activity starting off in T3 Connect onboarding",
+    change: [
+      edit(
+        CONNECT_ONBOARDING,
+        "const [publishAgentActivity, setPublishAgentActivity] = useState(false);",
+        "const [publishAgentActivity, setPublishAgentActivity] = useState(true);",
+      ),
+    ],
+  },
+  {
+    what: "Publish agent activity set back to off when T3 Connect onboarding opens",
+    change: [
+      edit(
+        CONNECT_ONBOARDING,
+        "      setPublishAgentActivity(false);",
+        "      setPublishAgentActivity(canManageRelay);",
+      ),
+    ],
+  },
+  {
+    what: "Publish agent activity turned on by the onboarding's code",
+    change: [
+      edit(
+        CONNECT_ONBOARDING,
+        "      setPublishAgentActivity(false);",
+        "      setPublishAgentActivity(true);",
+      ),
+    ],
+  },
+  {
+    what: "Android's Firebase auto-init off until the user turns on push",
+    change: [
+      edit(
+        ANDROID_MANIFEST,
+        `android:name="firebase_messaging_auto_init_enabled" android:value="false"`,
+        `android:name="firebase_messaging_auto_init_enabled" android:value="true"`,
+      ),
+    ],
+  },
+  ...[
+    "FirebaseMessaging.getInstance().isAutoInitEnabled = true",
+    "FirebaseMessaging.getInstance().setAutoInitEnabled(true)",
+  ].map((line) => ({
+    what: "Android's Firebase auto-init turned on",
+    change: [
+      add(
+        "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/Push.kt",
+        `package expo.modules.t3agentnotifications\n\nfun start() {\n  ${line}\n}\n`,
+      ),
+    ],
+  })),
+  {
+    what: "Android's Firebase auto-init turned on",
+    change: [
+      edit(
+        "apps/mobile/app.config.ts",
+        "\n",
+        `\nconst autoInit = { name: "firebase_messaging_auto_init_enabled", value: "true" };\n`,
+      ),
+    ],
+  },
 ];
 
 const guardFor = (what: string, file?: string): Guard => {
@@ -1450,6 +1761,83 @@ describe("privacy guards", () => {
       ]),
       [],
     );
+  });
+
+  it("let GEN-13's defaults move within the code their guards read", () => {
+    const move = (from: string, to: string) => [
+      edit(from, readRepo(from)!, ""),
+      add(to, readRepo(from)!),
+    ];
+    const media = "apps/web/src/components/chat/ChatMarkdownMedia.tsx";
+    const gate =
+      "<RemoteImageGate src={fallbackSrc} alt={props.alt} copyMarkdown={props.copyMarkdown}>";
+    const setting =
+      "  remoteImagesAutoLoad: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),\n";
+    assert.deepStrictEqual(
+      checkGuards(
+        treeWith(
+          edit(media, gate, "<GatedMedia src={fallbackSrc} alt={props.alt}>"),
+          add(
+            "apps/web/src/components/chat/GatedMedia.tsx",
+            `export const GatedMedia = (props) => (\n  ${gate}\n);\n`,
+          ),
+          edit(SETTINGS, setting, ""),
+          add(
+            "packages/contracts/src/imageSettings.ts",
+            `export const ImageSettings = Schema.Struct({\n${setting}});\n`,
+          ),
+          ...move(
+            "apps/server/src/htmlRender/publicProxy.ts",
+            "apps/server/src/htmlRender/proxy/PublicProxy.ts",
+          ),
+          ...move(
+            ANDROID_MANIFEST,
+            "apps/mobile/modules/t3-push/android/src/main/AndroidManifest.xml",
+          ),
+        ),
+      ),
+      [],
+    );
+  });
+
+  it("count only shipped files toward a guard that reads a folder", () => {
+    const findings = checkGuards(
+      treeWith(
+        edit(
+          "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+          "<RemoteImageGate src={fallbackSrc} alt={props.alt} copyMarkdown={props.copyMarkdown}>\n      {media}\n    </RemoteImageGate>",
+          "<>{media}</>",
+        ),
+        add(
+          "apps/web/src/components/chat/ChatMarkdownMedia.browser.test.tsx",
+          "render(<RemoteImageGate src={src} alt={alt}>{media}</RemoteImageGate>);\n",
+        ),
+      ),
+      [
+        guardFor(
+          "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
+        ),
+      ],
+    );
+    assert.deepStrictEqual(
+      findings.map((finding) => finding.message),
+      [
+        `the web and desktop Markdown views, gallery and tool icons asking the remote image gate: found ${WEB_IMAGE_GATE_USE_COUNT - 1} times, at least ${WEB_IMAGE_GATE_USE_COUNT} needed`,
+      ],
+    );
+  });
+
+  it("skip a commented-out XML setting", () => {
+    const line = `<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />`;
+    for (const commented of [`<!-- ${line} -->`, `<!--\n    ${line}\n    -->`]) {
+      assert.lengthOf(
+        checkGuards(treeWith(edit(ANDROID_MANIFEST, line, commented)), [
+          guardFor("Android's Firebase auto-init off until the user turns on push"),
+        ]),
+        1,
+        commented,
+      );
+    }
   });
 
   it("skip comment lines where a guard says so", () => {

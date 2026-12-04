@@ -13,6 +13,13 @@ merges.
 - **Something removed comes back:** a host, SDK, package, code path or setting the audit says was removed, or a
   switch dropped from one of the opt-out tables (`apps/server/src/cliTelemetryOptOuts.ts`,
   `apps/server/src/cliUpdateCheckOptOuts.ts`, `PROVIDER_UPDATE_CHECK_OPT_OUTS`). Each failure names its audit id.
+- **A privacy default is turned back on:** the ones GEN-13 set wait for the user. Remote Markdown images
+  stay behind the remote image gate on web, desktop and mobile (O2); agent HTML pages load only inline content
+  and the server's own files until the viewer presses Load remote content, and the server's render loads
+  remote content only with its setting on (O7); the headless browser downloads only when the user asks, and
+  the desktop preview refuses location requests without a prompt (C9); Publish agent activity starts off in
+  T3 Connect onboarding, and Android's Firebase auto-init stays off (C3). These guards read a folder rather
+  than a file where they can, so the code may move within it.
 - **Shipped source names a new host:** every host the apps', packages' and install scripts' source names, in an
   absolute URL or as a quoted host name such as `"region1.v2.argotunnel.com"` or IP address (local-network
   addresses aside), is listed in
@@ -53,7 +60,10 @@ bundles for removed hosts that only a dependency would bring in. That scan runs 
    files that may name upstream's hosted app, by its constant or its address (`HOSTED_APP_URL_USES`,
    `HOSTED_APP_LITERAL_USES`), and `webPreferences` in the preview browser's files, fail on one more mention.
    Raise a count only once the new mention sends nothing to upstream, or makes no session with its
-   spellchecker on, and say which in the description.
+   spellchecker on, and say which in the description. The web and mobile apps' calls to the remote image
+   gate (`WEB_IMAGE_GATE_USE_COUNT`, `MOBILE_IMAGE_GATE_USE_COUNT`) fail on one fewer: lower a count only once
+   no view that showed remote images lost its gate. A view the sync adds needs its own call, which no count
+   catches; the report's new lines are where to look for one.
 4. **For each item in the report,** say in the sync PR's description, on its line, one of:
    - **removed:** it sent data nobody asked for; the sync takes it out, with a check (below);
    - **kept, `<audit id>`:** the user asks for it, or it's needed; the audit entry describes it (add an entry, or
