@@ -19,41 +19,150 @@ const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
 // Printable ASCII except ">", plus HTML whitespace.
 const PLAIN = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e]`;
+// The same plus non-ASCII bytes, which no supported encoding decodes together with "-" or ">".
+const COMMENT = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e\x80-\xff]`;
 /**
- * A doctype and the whitespace, comments and `<?xml ...?>` the parser allows before it. The policy
- * goes after it, so the page keeps its standards mode. Only printable ASCII counts, since an
- * ISO-2022-JP escape would make the browser decode the policy as other characters, and a comment
- * holding ">" may end earlier in the browser (`<!-->`, `--!>`); anything else puts the policy first.
+ * A doctype and the whitespace, comments and `<?xml ...?>` allowed before it; the policy follows it
+ * to keep standards mode. No control bytes (an ISO-2022-JP escape would garble the policy) and no
+ * ">" in a comment (`<!-->` and `--!>` end early); anything else puts the policy first.
  */
 const LEADING_DOCTYPE = new RegExp(
-  String.raw`^(?:[\t\n\f\r ]|<!--${PLAIN}*-->|<\?${PLAIN}*>)*<!doctype${PLAIN}*>`,
+  String.raw`^(?:[\t\n\f\r ]|<!--${COMMENT}*-->|<\?${COMMENT}*>)*<!doctype${PLAIN}*>`,
   "i",
 );
 
-/** The encoding a `<meta>` declares, read the way the browser's prescan reads it. */
-function declaredCharset(head: string): string | undefined {
-  const tags = head
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-    .matchAll(/<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi);
-  for (const [, attributes = ""] of tags) {
-    const values = new Map<string, string>();
-    const pairs = attributes.matchAll(
-      /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g,
-    );
-    for (const [, name = "", double, single, bare] of pairs) {
-      const key = name.toLowerCase();
-      if (!values.has(key)) values.set(key, double ?? single ?? bare ?? "");
-    }
-    // A `content` charset counts only with http-equiv="content-type".
-    const charset =
-      values.get("charset") ??
-      (values.get("http-equiv")?.toLowerCase() === "content-type"
-        ? /charset\s*=\s*["']?([^\s"';]*)/i.exec(values.get("content") ?? "")?.[1]
-        : undefined);
-    const label = /^\s*([\w.:-]+)/.exec(charset ?? "")?.[1];
-    if (label !== undefined) return label;
+const isSpace = (char: string | undefined) => char !== undefined && "\t\n\f\r ".includes(char);
+const asciiLower = (text: string) => text.replace(/[A-Z]/g, (char) => char.toLowerCase());
+
+/** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */
+function encodingFor(label: string): string | null {
+  try {
+    const encoding = new TextDecoder(label).encoding;
+    if (encoding.startsWith("utf-16")) return "utf-8";
+    return encoding === "x-user-defined" ? "windows-1252" : encoding;
+  } catch {
+    return null;
   }
-  return undefined;
+}
+
+/** The prescan's "get an attribute": null at a tag's end; past the input, an unnamed one. */
+function prescanAttribute(
+  head: string,
+  from: number,
+): { name: string; value: string; end: number } | null {
+  const cut = { name: "", value: "", end: head.length };
+  let at = from;
+  while (isSpace(head[at]) || head[at] === "/") at += 1;
+  if (at >= head.length || head[at] === ">") return null;
+  let name = "";
+  for (;;) {
+    const char = head[at];
+    if (char === undefined) return cut;
+    if (char === "=" && name !== "") break;
+    if (char === "/" || char === ">") return { name: asciiLower(name), value: "", end: at };
+    if (isSpace(char)) {
+      while (isSpace(head[at])) at += 1;
+      if (head[at] !== "=") return { name: asciiLower(name), value: "", end: at };
+      break;
+    }
+    name += char;
+    at += 1;
+  }
+  at += 1;
+  while (isSpace(head[at])) at += 1;
+  const quote = head[at];
+  if (quote === undefined) return cut;
+  if (quote === ">") return { name: asciiLower(name), value: "", end: at };
+  if (quote === '"' || quote === "'") {
+    const close = head.indexOf(quote, at + 1);
+    if (close === -1) return cut;
+    return { name: asciiLower(name), value: asciiLower(head.slice(at + 1, close)), end: close + 1 };
+  }
+  let end = at;
+  while (end < head.length && !isSpace(head[end]) && head[end] !== ">") end += 1;
+  if (end >= head.length) return cut;
+  return { name: asciiLower(name), value: asciiLower(head.slice(at, end)), end };
+}
+
+/** The label in a `content="text/html; charset=..."` value, as the prescan reads it. */
+function contentCharset(content: string): string | null {
+  let at = 0;
+  for (;;) {
+    const found = content.indexOf("charset", at);
+    if (found === -1) return null;
+    at = found + "charset".length;
+    while (isSpace(content[at])) at += 1;
+    if (content[at] !== "=") continue;
+    at += 1;
+    while (isSpace(content[at])) at += 1;
+    const quote = content[at];
+    if (quote === undefined) return null;
+    if (quote === '"' || quote === "'") {
+      const close = content.indexOf(quote, at + 1);
+      return close === -1 ? null : content.slice(at + 1, close);
+    }
+    return /^[^\t\n\f\r ;]*/.exec(content.slice(at))?.[0] ?? null;
+  }
+}
+
+/**
+ * The encoding the page's `<meta>` declares, found as the browser's prescan finds it (HTML's
+ * "prescan a byte stream to determine its encoding"), over one character per byte.
+ */
+function declaredCharset(head: string): string | null {
+  let at = 0;
+  while (at < head.length) {
+    if (head.startsWith("<!--", at)) {
+      // "-->" may share its dashes with "<!--", so `<!-->` and `<!--->` end at once.
+      const close = head.indexOf("-->", at + 2);
+      if (close === -1) return null;
+      at = close + 3;
+      continue;
+    }
+    if (/^<meta[\t\n\f\r /]/i.test(head.slice(at, at + 6))) {
+      const names = new Set<string>();
+      let gotPragma = false;
+      let needPragma: boolean | null = null;
+      let charset: string | null = null;
+      at += 5;
+      for (let attribute = prescanAttribute(head, at); attribute !== null;) {
+        at = attribute.end;
+        if (!names.has(attribute.name)) {
+          names.add(attribute.name);
+          if (attribute.name === "http-equiv") {
+            gotPragma ||= attribute.value === "content-type";
+          } else if (attribute.name === "content" && charset === null) {
+            const label = contentCharset(attribute.value);
+            const encoding = label === null ? null : encodingFor(label);
+            if (encoding !== null) {
+              charset = encoding;
+              needPragma = true;
+            }
+          } else if (attribute.name === "charset") {
+            charset = encodingFor(attribute.value);
+            needPragma = false;
+          }
+        }
+        attribute = prescanAttribute(head, at);
+      }
+      if (charset !== null && (needPragma === false || (needPragma === true && gotPragma))) {
+        return charset;
+      }
+    } else if (/^<\/?[a-z]/i.test(head.slice(at, at + 3))) {
+      // Another tag: its name, then its attributes, so a "<meta" inside a value doesn't count.
+      while (at < head.length && !isSpace(head[at]) && head[at] !== ">") at += 1;
+      for (let attribute = prescanAttribute(head, at); attribute !== null;) {
+        at = attribute.end;
+        attribute = prescanAttribute(head, at);
+      }
+    } else if (/^<[!/?]/.test(head.slice(at, at + 2))) {
+      const close = head.indexOf(">", at);
+      if (close === -1) return null;
+      at = close;
+    }
+    at += 1;
+  }
+  return null;
 }
 
 /**
@@ -80,7 +189,7 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   // push it out of, so a copy of it goes ahead of the policy. The first declaration wins.
   const declared = declaredCharset(head);
   const meta = new TextEncoder().encode(
-    `${declared === undefined ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
+    `${declared === null ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
   );
   const page = new Uint8Array(bytes.length + meta.length);
   page.set(bytes.subarray(0, at));

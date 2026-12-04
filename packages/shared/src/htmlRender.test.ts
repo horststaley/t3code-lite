@@ -337,7 +337,7 @@ describe("withHtmlLocalContentPolicy", () => {
     const filler = "x".repeat(900);
     const page = `<!doctype html><title>${filler}</title><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">`;
     const result = text(withHtmlLocalContentPolicy(bytes(page)));
-    expect(result.startsWith(`<!doctype html><meta charset="Shift_JIS">${meta}<title>`)).toBe(true);
+    expect(result.startsWith(`<!doctype html><meta charset="shift_jis">${meta}<title>`)).toBe(true);
     expect(
       text(withHtmlLocalContentPolicy(bytes('<!-- <meta charset="koi8-r"> --><p>Hi</p>'))),
     ).toBe(`${meta}<!-- <meta charset="koi8-r"> --><p>Hi</p>`);
@@ -354,6 +354,32 @@ describe("withHtmlLocalContentPolicy", () => {
     );
   });
 
+  it("reads the declaration the browser would use", () => {
+    const first = (page: string) =>
+      /^(?:<!doctype html>)?(<meta charset="[^"]*">)?/.exec(
+        text(withHtmlLocalContentPolicy(bytes(page))),
+      )?.[1];
+    // A "<meta" inside another tag's attribute value isn't a tag.
+    expect(
+      first('<!doctype html><p title="<meta charset=koi8-r>">x</p><meta charset="shift_jis">'),
+    ).toBe('<meta charset="shift_jis">');
+    // `<!-->` ends at once, so the declaration after it counts.
+    expect(
+      first(
+        '<!doctype html><!--><meta charset="windows-1251"><title>x</title><!-- n --><meta charset="utf-8">',
+      ),
+    ).toBe('<meta charset="windows-1251">');
+    expect(first(`<!-->${"a".repeat(900)}<meta charset="shift_jis">`)).toBe(
+      '<meta charset="shift_jis">',
+    );
+    // An unknown label is skipped, and a label is copied as its encoding's name.
+    expect(first('<meta charset="bogus"><meta charset="latin1">')).toBe(
+      '<meta charset="windows-1252">',
+    );
+    expect(first('<meta data-charset="shift_jis"><p>Hi</p>')).toBeUndefined();
+    expect(first('<meta charset="utf-16le">')).toBe('<meta charset="utf-8">');
+  });
+
   it("keeps comments and an XML declaration ahead of the doctype", () => {
     expect(text(withHtmlLocalContentPolicy(bytes("<!-- c --><!doctype html><p>Hi</p>")))).toBe(
       `<!-- c --><!doctype html>${meta}<p>Hi</p>`,
@@ -361,6 +387,12 @@ describe("withHtmlLocalContentPolicy", () => {
     expect(
       text(withHtmlLocalContentPolicy(bytes('<?xml version="1.0"?>\n<!DOCTYPE html><p>Hi</p>'))),
     ).toBe(`<?xml version="1.0"?>\n<!DOCTYPE html>${meta}<p>Hi</p>`);
+    for (const comment of [bytes("<!-- caf\xe9 -->"), new TextEncoder().encode("<!-- café -->")]) {
+      const page = new Uint8Array([...comment, ...bytes("<!doctype html><p>Hi</p>")]);
+      expect(text(withHtmlLocalContentPolicy(page))).toBe(
+        `${text(comment)}<!doctype html>${meta}<p>Hi</p>`,
+      );
+    }
     // The browser ends `<!-->` at once, so the text after it starts the body.
     const abrupt = "<!--><!doctype html>--><!doctype html><p>Hi</p>";
     expect(text(withHtmlLocalContentPolicy(bytes(abrupt)))).toBe(`${meta}${abrupt}`);
