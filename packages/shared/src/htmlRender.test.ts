@@ -344,7 +344,7 @@ describe("withHtmlLocalContentPolicy", () => {
     expect(result.startsWith(`<!doctype html><meta charset="shift_jis">${meta}<title>`)).toBe(true);
     expect(
       text(withHtmlLocalContentPolicy(bytes('<!-- <meta charset="koi8-r"> --><p>Hi</p>'))),
-    ).toBe(`${meta}<!-- <meta charset="koi8-r"> --><p>Hi</p>`);
+    ).toBe(`<!-- <meta charset="koi8-r"> -->${meta}<p>Hi</p>`);
   });
 
   // The charset copied ahead of the policy when the page declares it near the end of its first
@@ -421,9 +421,15 @@ describe("withHtmlLocalContentPolicy", () => {
         `${text(comment)}<!doctype html>${meta}<p>Hi</p>`,
       );
     }
-    // The browser ends `<!-->` at once, so the text after it starts the body.
-    const abrupt = "<!--><!doctype html>--><!doctype html><p>Hi</p>";
-    expect(text(withHtmlLocalContentPolicy(bytes(abrupt)))).toBe(`${meta}${abrupt}`);
+    // Comments end where the browser's tokenizer ends them, ">" inside one included.
+    for (const comment of ["<!-- 1 > 0 -->", "<!-- a --!>", "<!-->", "<!--->", "<!---->"]) {
+      expect(text(withHtmlLocalContentPolicy(bytes(`${comment}<!doctype html>-->`)))).toBe(
+        `${comment}<!doctype html>${meta}-->`,
+      );
+    }
+    expect(text(withHtmlLocalContentPolicy(bytes("<!-- <!doctype html> --><p>Hi</p>")))).toBe(
+      `<!-- <!doctype html> -->${meta}<p>Hi</p>`,
+    );
   });
 
   it("puts the policy first when the doctype could change how it decodes", () => {

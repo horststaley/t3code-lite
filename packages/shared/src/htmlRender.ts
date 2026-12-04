@@ -17,19 +17,8 @@ export const HTML_LOCAL_CONTENT_POLICY =
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
-// Printable ASCII except ">", plus HTML whitespace.
-const PLAIN = String.raw`[\t\n\f\r\x20-\x3d\x3f-\x7e]`;
-// Any byte but ">" and ESC: no supported decoder joins one with the "-" or ">" that follows.
-const COMMENT = String.raw`[^>\x1b]`;
-/**
- * Leading whitespace, comments, `<?xml ...?>` and doctype, which the policy follows: that keeps
- * standards mode and an XML declaration at byte 0, where the browser reads its encoding. No ESC
- * (an ISO-2022-JP escape would garble the policy), no ">" in a comment (`<!-->` ends early).
- */
-const LEADING_PROLOG = new RegExp(
-  String.raw`^(?:[\t\n\f\r ]|<!--${COMMENT}*-->|<\?${COMMENT}*>)*(?:<!doctype${PLAIN}*>)?`,
-  "i",
-);
+// A doctype of printable ASCII and HTML whitespace only.
+const LEADING_DOCTYPE = /^<!doctype[\t\n\f\r\x20-\x3d\x3f-\x7e]*>/i;
 
 const isSpace = (char: string | undefined) => char !== undefined && "\t\n\f\r ".includes(char);
 const asciiLower = (text: string) => text.replace(/[A-Z]/g, (char) => char.toLowerCase());
@@ -43,6 +32,34 @@ const REPLACEMENT_LABELS = new Set([
   "iso-2022-kr",
   "replacement",
 ]);
+
+/** Where a comment starting at `at` ends, as the tokenizer ends it, or -1 past the bytes. */
+function commentEnd(head: string, at: number): number {
+  const abrupt = /^-?>/.exec(head.slice(at + 4, at + 6));
+  if (abrupt !== null) return at + 4 + abrupt[0].length;
+  const ends = [head.indexOf("-->", at + 4), head.indexOf("--!>", at + 4)].filter((i) => i >= 0);
+  return ends.length === 0 ? -1 : head.indexOf(">", Math.min(...ends)) + 1;
+}
+
+/**
+ * Where leading whitespace, comments, `<?xml ...?>` and a doctype end; the policy follows them, so
+ * the page keeps standards mode and its XML declaration at byte 0. A comment may hold any byte but
+ * ESC: no decoder takes "-" or ">" as a trail byte, and an ISO-2022-JP escape would garble the policy.
+ */
+function prologEnd(head: string): number {
+  let at = 0;
+  for (;;) {
+    while (isSpace(head[at])) at += 1;
+    const end = head.startsWith("<!--", at)
+      ? commentEnd(head, at)
+      : head.startsWith("<?", at)
+        ? head.indexOf(">", at) + 1
+        : -1;
+    if (end <= 0 || head.slice(at, end).includes("\x1b")) break;
+    at = end;
+  }
+  return at + (LEADING_DOCTYPE.exec(head.slice(at))?.[0].length ?? 0);
+}
 
 /** The encoding a label names, as `<meta charset>` reads it, or null for an unknown label. */
 function encodingFor(label: string): string | null {
@@ -205,10 +222,12 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   const start = UTF8_BOM.every((byte, index) => bytes[index] === byte) ? UTF8_BOM.length : 0;
   // One character per byte, so a match's length is its length in bytes.
   const head = String.fromCharCode(...bytes.subarray(start, start + 1024));
-  const at = start + (LEADING_PROLOG.exec(head)?.[0].length ?? 0);
+  const at = start + prologEnd(head);
   const policy = `<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`;
   // The browser looks for a declared encoding only in the first 1024 bytes. If the policy pushes
   // the page's declaration out of them, a copy goes ahead of it; otherwise the page is left as is.
+  // The spec's prescan decides which declaration that is; Chromium's tokenizer skips script and
+  // title text, so the two can differ there, and no single copy can match both.
   const declared = declaredCharset(head);
   const copy =
     declared !== null && start + declared.end + policy.length > 1024
