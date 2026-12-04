@@ -1101,7 +1101,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O2",
     what: "the mobile app's remote images held back unless the user turned the setting on",
     in: /^apps\/mobile\/src\//,
-    pattern: /\bstoredPreferences\?\.remoteImagesAutoLoad === true\b/,
+    pattern: /\bconst remoteImagesAutoLoad = storedPreferences\?\.remoteImagesAutoLoad === true;/,
   },
   {
     kind: "present",
@@ -1162,12 +1162,12 @@ export const GUARDS: ReadonlyArray<Guard> = [
       [
         "a remote favicon or provider logo shown on web only when the setting is on",
         /^apps\/web\/src\//,
-        /\bsrc !== null && \(remoteImagesAutoLoad \|\| remoteImageHost\(src\) === null\)/,
+        /\bconst remoteImagesAutoLoad = useClientSettings\(\(settings\) => settings\.remoteImagesAutoLoad\);[\s\S]*?\bsrc !== null && \(remoteImagesAutoLoad \|\| remoteImageHost\(src\) === null\);/,
       ],
       [
         "a remote favicon or provider logo shown on mobile only when the setting is on",
         /^apps\/mobile\/src\//,
-        /!!source && \(remoteImagesAutoLoad \|\| remoteImageHost\(source\) === null\)/,
+        /!!source && \(remoteImagesAutoLoad \|\| remoteImageHost\(source\) === null\);/,
       ],
       [
         "a PR's remote media the server can't fetch held back unless the gate allows it",
@@ -1428,7 +1428,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "a guest page's remote content served only to the guest page's own request",
     in: /^apps\/server\/src\//,
     pattern:
-      /\.get\(HTML_REMOTE_CONTENT_PARAM\) ===\s*"1" && request\.headers\["sec-fetch-site"\] === "same-origin"/,
+      /\.get\(HTML_REMOTE_CONTENT_PARAM\) ===\s*"1" && request\.headers\["sec-fetch-site"\] === "same-origin",\s*\);/,
   },
   {
     kind: "present",
@@ -1471,7 +1471,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "O7",
     what: "the server's HTML render reading its remote-content setting, off when unreadable",
     in: /^apps\/server\/src\//,
-    pattern: /\bsettings\.allowAgentHtmlRemoteContent\),\s*Effect\.orElseSucceed\(\(\) => false\)/,
+    pattern:
+      /\bsettings\.allowAgentHtmlRemoteContent\),\s*Effect\.orElseSucceed\(\(\) => false\),\s*\);/,
   },
   {
     kind: "present",
@@ -1693,7 +1694,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the desktop preview reading its location setting, off when unreadable",
     in: /^apps\/desktop\/src\//,
     pattern:
-      /\bOption\.exists\(\(settings\) => settings\.browserLocationRequestsEnabled\)\),\s*Effect\.orElseSucceed\(\(\) => false\)/,
+      /\bOption\.exists\(\(settings\) => settings\.browserLocationRequestsEnabled\)\),\s*Effect\.orElseSucceed\(\(\) => false\),\s*\);/,
   },
   {
     kind: "present",
@@ -1706,9 +1707,18 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "C9",
+    what: "the desktop preview's location state taking the setting's value as it is",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\bconst applyLocationRequestsEnabled = \(enabled: boolean\) => {\s*locationRequestsEnabled = enabled;/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
     what: "a preview site's location check refused while the setting is off",
     in: /^apps\/desktop\/src\//,
-    pattern: /\(permission !== "geolocation" \|\| locationRequestsEnabled\) &&/,
+    pattern:
+      /\(permission !== "geolocation" \|\| locationRequestsEnabled\) &&\s*permissionDecisions\[permission\]\.get\(permissionOrigin\(requestingOrigin\) \?\? ""\) ===\s*true\s*\);/,
   },
   {
     kind: "absent",
