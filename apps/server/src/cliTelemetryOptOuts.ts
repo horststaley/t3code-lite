@@ -24,6 +24,9 @@ const CLI_TELEMETRY_OPT_OUTS = {
   // Graphite's CLI, the `gt` that forge discovery may find: command traces to Graphite. 1.7.20's
   // code reads this variable and 1.8.7 still contains it; its docs don't name it.
   GRAPHITE_DISABLE_TELEMETRY: "1",
+  // Kiro CLI: usage data and error reports to AWS. 3.8.2's binary names it beside Q_DISABLE_TELEMETRY,
+  // which the Amazon Q Developer CLI it grew from reads as off; its docs name neither.
+  KIRO_DISABLE_TELEMETRY: "1",
 } as const;
 
 export function applyCliTelemetryOptOuts(env: NodeJS.ProcessEnv): void {

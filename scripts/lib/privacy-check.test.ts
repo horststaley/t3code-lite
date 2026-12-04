@@ -197,6 +197,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ["DISABLE_ERROR_REPORTING", "1"],
     ["ORIGIN_NO_TELEMETRY", "1"],
     ["GRAPHITE_DISABLE_TELEMETRY", "1"],
+    ["KIRO_DISABLE_TELEMETRY", "1"],
   ].map(([name, value]) => ({
     what: `${name}=${value} in cliTelemetryOptOuts.ts's table`,
     change: [drop("apps/server/src/cliTelemetryOptOuts.ts", `  ${name}: "${value}",\n`)],
@@ -239,15 +240,28 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     in: file,
     change: [edit(file, `SRC_NO_TELEMETRY: "1"`, `SRC_NO_TELEMETRY: "0"`)],
   })),
-  {
-    what: "GITEA_CLI_NO_UPDATE_NOTIFIER=1 in cliUpdateCheckOptOuts.ts's table",
-    change: [
-      drop("apps/server/src/cliUpdateCheckOptOuts.ts", `  GITEA_CLI_NO_UPDATE_NOTIFIER: "1",\n`),
-    ],
-  },
+  ...[
+    ["GITEA_CLI_NO_UPDATE_NOTIFIER", "1"],
+    ["GH_NO_UPDATE_NOTIFIER", "1"],
+    ["GH_NO_EXTENSION_UPDATE_NOTIFIER", "1"],
+    ["GLAB_CHECK_UPDATE", "0"],
+  ].map(([name, value]) => ({
+    what: `${name}=${value} in cliUpdateCheckOptOuts.ts's table`,
+    change: [drop("apps/server/src/cliUpdateCheckOptOuts.ts", `  ${name}: "${value}",\n`)],
+  })),
   {
     what: "the server applying the forge CLIs' update-check switches at start",
     change: [drop("apps/server/src/bin.ts", "applyCliUpdateCheckOptOuts(process.env);")],
+  },
+  {
+    what: "az's discovery probe reading its installed version, not `az --version`",
+    change: [
+      edit(
+        "packages/source-control-azure-devops/src/server/AzureDevOpsSourceControlProvider.ts",
+        `versionArgs: ["version", "--output", "yaml"],`,
+        `versionArgs: ["--version"],`,
+      ),
+    ],
   },
   ...[
     ["DISABLE_AUTOUPDATER", "1"],
@@ -282,6 +296,16 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
   {
     what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
     change: [drop("packages/provider-muse/src/server/sdk.ts", `MUSE_NO_AUTO_UPDATE: "1",`)],
+  },
+  {
+    what: "Firebase Messaging's delivery metrics to Firelog off on Android",
+    change: [
+      edit(
+        "apps/mobile/modules/t3-agent-notifications/android/src/main/AndroidManifest.xml",
+        `android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false"`,
+        `android:name="delivery_metrics_exported_to_big_query_enabled" android:value="true"`,
+      ),
+    ],
   },
   {
     what: "Clerk loaded on the web and desktop only once T3 Connect is started",

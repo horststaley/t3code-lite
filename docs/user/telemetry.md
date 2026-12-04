@@ -34,6 +34,7 @@ Some command-line tools and agent providers the server runs send their own usage
 | `SRC_NO_TELEMETRY=1`              | TanStack Source CLI (`src`)                                     | The CLI's own telemetry                                     |
 | `ORIGIN_NO_TELEMETRY=1`           | Cursor Origin CLI (`origin`)                                    | Usage events sent to Cursor                                 |
 | `GRAPHITE_DISABLE_TELEMETRY=1`    | Graphite CLI (`gt`)                                             | Command traces sent to Graphite                             |
+| `KIRO_DISABLE_TELEMETRY=1`        | Kiro CLI (`kiro-cli`)                                           | Usage data and error reports sent to AWS                    |
 | None needed                       | Forgejo CLI (`fj`)                                              | Nothing: it sends no usage data                             |
 | None needed                       | Gitea CLI (`gt`)                                                | Nothing: it sends no usage data                             |
 | None needed                       | GitCafe CLI (`cafe`)                                            | Nothing: it sends traces only if you set `CAFE_TELEMETRY=1` |
@@ -44,9 +45,11 @@ The forge CLIs were checked at these releases:
 - [Gitea CLI v2.1.0](https://gitea.com/gitea/cli/src/tag/v2.1.0) has no telemetry. Unasked, it contacts only your own servers and, to check for a new release, gitea.com.
 - GitCafe CLI 0.14.0 (`@gitcafe/cli` on npm) reports its own traces to your GitCafe host only if you set `CAFE_TELEMETRY=1`, and `DO_NOT_TRACK=1` overrides that; its changelog says so from 0.9.0.
 - Cursor Origin CLI 2026.11.30-17-55-23-60289cd, the stable release, records each command you run with the flags you passed, how it ended, how long it took, whether an agent ran it, and the repository's owner and name, and sends them to Cursor when Cursor has turned usage telemetry on for your account. `origin config get-telemetry` shows whether it's on. Cursor's docs don't describe this; the CLI's own `config set-telemetry` and `config get-telemetry` commands do, and `ORIGIN_NO_TELEMETRY=1` also stops it sending the name of each command with its requests.
-- Graphite publishes neither the source of its CLI nor any documentation of its telemetry. The server starts Graphite's `gt` only when it's the `gt` on your PATH, to tell it apart from the Gitea CLI. In Graphite CLI 1.7.20, the last release published as readable JavaScript, `GRAPHITE_DISABLE_TELEMETRY` stops the trace sent to Graphite for each command, which carries your Git email, the command line, the repository's owner and name, and its path on disk. It doesn't stop the events some commands send to Graphite, such as `gt undo`, `gt abort`, `gt auth --token`, `--help` and Graphite's MCP server, and nothing else turns those off; the server's own checks run none of them. Graphite CLI 1.8.7 still contains the variable's name, but what it gates there couldn't be read.
+- Graphite publishes neither the source of its CLI nor any documentation of its telemetry. The server starts Graphite's `gt` only when it's the `gt` on your PATH, to tell it apart from the Gitea CLI. In Graphite CLI 1.7.20, the last release published as readable JavaScript, `GRAPHITE_DISABLE_TELEMETRY` stops the trace sent to Graphite for each command, which carries your Git email, the command line, the repository's owner and name, and its path on disk. It doesn't stop the events some commands send to Graphite, such as `gt undo`, `gt abort`, `gt auth --token`, `--help` and Graphite's MCP server, and nothing else turns those off; the server's own checks run none of them. Graphite CLI 1.8.7, still the latest release on 4 December 2026, contains the variable's name, but what it gates there couldn't be read.
 
 TanStack Source is in private beta and doesn't publish what the `src` CLI's telemetry contains. The two `src auth` commands its integration runs always get `SRC_NO_TELEMETRY=1`, even if you set another value.
+
+Kiro CLI collects usage data and error reports by default for individual accounts. Its docs name no variable for this; their switch is a saved setting, `kiro-cli settings telemetry.enabled false`. Kiro CLI 3.8.2's own code names `KIRO_DISABLE_TELEMETRY`, beside `Q_DISABLE_TELEMETRY`, the variable the Amazon Q Developer CLI it grew from reads: that CLI turns its telemetry off when the variable is set, whatever its value. If Kiro reads it the same way, the Kiro sessions t3-lite starts, and a `kiro-cli` in its terminals, send none, whatever Kiro's own setting says.
 
 `DISABLE_TELEMETRY` also stops Claude Code from fetching feature flags, so features that need them are unavailable in t3-lite's Claude sessions and in a `claude` you start in its terminals, among them the advisor tool, skills from MCP servers, and skills and plugins synced from your claude.ai account. Claude Code treats any non-empty value as off, so if you need them, add `DISABLE_TELEMETRY` with an empty value to the Claude provider's **Environment variables** in **Settings → Providers**, and for the terminals, `export DISABLE_TELEMETRY=` in your shell profile. The server does not set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which would also stop Claude Code's update checks.
 
@@ -56,11 +59,13 @@ The sign-in components (Clerk) run with their telemetry off, including the nativ
 
 These have no switch the server can set when it starts them:
 
-- `cloudflared`, which T3 Connect runs for its tunnel, reports its own errors to Sentry.
-- The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, carries Cursor's analytics and a Statsig client.
-- Kiro CLI collects usage data and error reports by default for individual accounts. Its only switch is a saved setting: run `kiro-cli settings telemetry.enabled false`.
-- Antigravity keeps its **Enable Telemetry** choice with your Google account. Turn it off in `/config` in its CLI, or under **Settings → Account** in the app.
-- No telemetry switch was found for the fx and Muse agents. Agents you install from the ACP registry may have their own; see each vendor's documentation.
+- `cloudflared`, which T3 Connect runs for its tunnel, reports crashes and some tunnel errors to Sentry, with your machine's name. Its Sentry address is built in, and nothing turns it off (checked at 2026.10.4, the release t3-lite installs).
+- The Cursor SDK, which runs only for a Cursor provider you set up with your own API key, sends Cursor its own usage events: when a run starts and ends, with the model, the prompt's length and a fingerprint (SHA-256 hash) of the prompt, error codes, timings, and pull requests a run opened. It also carries a Statsig client, which takes its feature settings from Cursor and contacts no Statsig server.
+- Antigravity keeps its **Enable Telemetry** choice with your Google account. Turn it off in `/config` in its CLI, or under **Settings → Account** in the app (checked at 1.5.24).
+- Muse Code 1.4.25 has a `telemetry.enabled` setting in its `settings.json`, which Muse's docs don't describe; the server doesn't change it.
+- No telemetry switch or reporting service was found in fx 0.0.18. Agents you install from the ACP registry may have their own; see each vendor's documentation.
+
+The server also turns off the update checks of the forge CLIs it runs, in the same way: `GH_NO_UPDATE_NOTIFIER=1` and `GH_NO_EXTENSION_UPDATE_NOTIFIER=1` for GitHub's `gh`, `GLAB_CHECK_UPDATE=0` for GitLab's `glab` (unless you set it, or its other name `CHECK_UPDATE`), and `GITEA_CLI_NO_UPDATE_NOTIFIER=1` for the Gitea CLI. To find the Azure CLI's version it runs `az version`, not `az --version`, which asks Microsoft for the newest release every time. The Azure CLI has no switch for the checks it makes by itself: `az --version` and its help pages in your terminal, and its first run after an install or update.
 
 Pi sends analytics only if you opt in (`enableAnalytics`, off by default). OpenCode has no usage reporting in its source; its OpenTelemetry export is off unless you set `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
@@ -86,7 +91,11 @@ These defaults keep third-party sites from learning when you read a thread or op
 
 ## Push notifications on Android
 
-The Android app no longer lets Firebase register a push token with Google when it starts. It asks for one only when you sign in to T3 Connect and the app registers for notifications.
+The Android app no longer lets Firebase register a push token with Google when it starts. It asks for one only when you sign in to T3 Connect and the app registers for notifications. Firebase's message delivery metrics, which it would send to Google for each notification, stay off.
+
+## Google's ML Kit on Android
+
+The Android app scans pairing QR codes and transcribes voice input with Google's ML Kit, which sends Google its own usage data: device and app details and performance measurements, by Google's [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure). Google offers no switch for it. On iOS the app uses Apple's own frameworks instead.
 
 ## Safe Browsing on Android
 
