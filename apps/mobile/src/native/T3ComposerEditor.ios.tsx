@@ -26,6 +26,7 @@ import {
   contextRecordFileName,
 } from "../lib/composerChipPresentation";
 import { contextChipIconUri, modelChipIcon, modelChipIconUri } from "../lib/contextChipIconSource";
+import { useRemoteImageMayLoad } from "./remoteImageGate";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { createNativeComposerTheme } from "../lib/nativeComposerTheme";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
@@ -192,6 +193,7 @@ export function ComposerEditor({
   const skillLabels = useMemo(() => composerSkillLabels(skills), [skills]);
   const { modelsBySource, modelTokens } = useComposerModelTokens(props.value, models);
   const chipTextColor = createNativeComposerTheme(theme).text;
+  const mayLoad = useRemoteImageMayLoad();
   const tokensJson = useMemo(() => {
     return JSON.stringify(
       composerContextEditorTokens(props.value, tokens, skillLabels, modelTokens).map((token) => {
@@ -214,7 +216,7 @@ export function ComposerEditor({
           start: token.start,
           end: token.end,
           accent: contextChipAccent(
-            model ? modelChipIcon(model).accent : presentation.accent,
+            model ? modelChipIcon(model, mayLoad).accent : presentation.accent,
             theme,
             chipTextColor,
           ),
@@ -229,8 +231,8 @@ export function ComposerEditor({
                     ? token.value
                     : basename(token.value).normalize("NFC"),
           detail: token.type === "context" ? composerChipSizeSuffix(record, messages) : "",
-          iconUri: model ? modelChipIconUri(model) : contextChipIconUri(icon),
-          tintsIcon: model ? modelChipIcon(model).tintsIcon : icon.kind === "chip",
+          iconUri: model ? modelChipIconUri(model, mayLoad) : contextChipIconUri(icon),
+          tintsIcon: model ? modelChipIcon(model, mayLoad).tintsIcon : icon.kind === "chip",
         };
       }),
     );
@@ -244,6 +246,7 @@ export function ComposerEditor({
     theme,
     chipTextColor,
     messages,
+    mayLoad,
   ]);
   // Every render resolves against the snapshot history, so a render whose
   // (value, selection) lags the acknowledged native state is stamped behind

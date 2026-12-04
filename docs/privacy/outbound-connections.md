@@ -1528,7 +1528,8 @@ its destination; entries don't repeat that.
   on a placeholder loads that image), Markdown `<video>` tags don't play (the app
   already dropped well-formed ones; a malformed one the native parser would still play stays
   text unless its site may load), and tool
-  favicons and provider logos show the generic icon. Swiping through a message's or a pull
+  favicons and provider logos show the generic icon, as do model chips whose provider has its
+  own icon image. Swiping through a message's or a pull
   request's images in the viewer skips held-back ones, and a forge image the server can't fetch
   waits there too.
 - **Data sent:** GETs from the client, with its IP address and referrer policy.
