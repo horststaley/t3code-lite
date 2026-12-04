@@ -123,7 +123,8 @@ function declaredCharset(head: string): string | null {
       const names = new Set<string>();
       let gotPragma = false;
       let needPragma: boolean | null = null;
-      let charset: string | null = null;
+      // Unset, or null once a label failed, which no later `content` may replace.
+      let charset: string | null | undefined;
       at += 5;
       for (let attribute = prescanAttribute(head, at); attribute !== null;) {
         at = attribute.end;
@@ -131,7 +132,7 @@ function declaredCharset(head: string): string | null {
           names.add(attribute.name);
           if (attribute.name === "http-equiv") {
             gotPragma ||= attribute.value === "content-type";
-          } else if (attribute.name === "content" && charset === null) {
+          } else if (attribute.name === "content" && charset === undefined) {
             const label = contentCharset(attribute.value);
             const encoding = label === null ? null : encodingFor(label);
             if (encoding !== null) {
@@ -145,7 +146,10 @@ function declaredCharset(head: string): string | null {
         }
         attribute = prescanAttribute(head, at);
       }
-      if (charset !== null && (needPragma === false || (needPragma === true && gotPragma))) {
+      if (
+        typeof charset === "string" &&
+        (needPragma === false || (needPragma === true && gotPragma))
+      ) {
         return charset;
       }
     } else if (/^<\/?[a-z]/i.test(head.slice(at, at + 3))) {
@@ -165,16 +169,31 @@ function declaredCharset(head: string): string | null {
   return null;
 }
 
+/** HTML's "get an XML encoding": the encoding a leading `<?xml ...?>` names, or null. */
+function xmlEncoding(head: string): string | null {
+  if (!head.startsWith("<?xml")) return null;
+  const declaration = head.slice(0, head.indexOf(">") + 1);
+  const found = declaration.indexOf("encoding");
+  if (found === -1) return null;
+  const quoted = /^[\x00-\x20]*=[\x00-\x20]*(?:"([^"]*)"|'([^']*)')/.exec(
+    declaration.slice(found + "encoding".length),
+  );
+  const label = quoted?.[1] ?? quoted?.[2];
+  return label === undefined || /[\x00-\x20]/.test(label) ? null : encodingFor(label);
+}
+
 /**
  * Puts the local-content policy into a page the client shows from a Blob, which no server header
  * covers. It edits the page's bytes, so the browser still decodes the page as the page declares.
  * A UTF-16 page, where ASCII bytes wouldn't read as markup, comes back as UTF-8 with a BOM.
  */
 export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  // A BOM, or the prescan's UTF-16 "<?x" without one.
+  const startsWith = (...prefix: number[]) => prefix.every((byte, index) => bytes[index] === byte);
   const utf16 =
-    bytes[0] === 0xff && bytes[1] === 0xfe
+    startsWith(0xff, 0xfe) || startsWith(0x3c, 0, 0x3f, 0, 0x78, 0)
       ? "utf-16le"
-      : bytes[0] === 0xfe && bytes[1] === 0xff
+      : startsWith(0xfe, 0xff) || startsWith(0, 0x3c, 0, 0x3f, 0, 0x78)
         ? "utf-16be"
         : null;
   if (utf16 !== null) {
@@ -187,7 +206,8 @@ export function withHtmlLocalContentPolicy(bytes: Uint8Array): Uint8Array<ArrayB
   const at = start + (LEADING_DOCTYPE.exec(head)?.[0].length ?? 0);
   // The browser looks for a declared encoding only in the first 1024 bytes, which the policy could
   // push it out of, so a copy of it goes ahead of the policy. The first declaration wins.
-  const declared = declaredCharset(head);
+  // An `<?xml encoding>` counts only at the very start, where the policy may go, so it is copied too.
+  const declared = declaredCharset(head) ?? (start === 0 ? xmlEncoding(head) : null);
   const meta = new TextEncoder().encode(
     `${declared === null ? "" : `<meta charset="${declared}">`}<meta http-equiv="Content-Security-Policy" content="${HTML_LOCAL_CONTENT_POLICY}">`,
   );
