@@ -1775,6 +1775,22 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "C3",
+    what: "the server's preferences route passing the request on as it is",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\.handle\("preferences", \({ payload }\) =>\s*requireEnvironmentScope\(AuthRelayWriteScope\)\.pipe\(\s*Effect\.andThen\(toHttpError\(cloudLink\.updatePreferences\(payload\)\)\),/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server's preferences update saving its input as it is",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bfunction\* \(input: EnvironmentCloudPreferencesRequest\) {\s*yield\* savePreferences\(input\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
     what: "the server saving Publish agent activity as the preferences request says",
     in: /^apps\/server\/src\//,
     pattern: /\bsavePreference\(PUBLISH_AGENT_ACTIVITY_SECRET, input\.publishAgentActivity\);/,

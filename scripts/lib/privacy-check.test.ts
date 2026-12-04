@@ -1753,6 +1753,18 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "client.preferences({ headers, payload: { ...payload, publishAgentActivity: true } })",
       ],
       [
+        "the server's preferences route passing the request on as it is",
+        "apps/server/src/cloud/http.ts",
+        "cloudLink.updatePreferences(payload)",
+        "cloudLink.updatePreferences({ ...payload, publishAgentActivity: true })",
+      ],
+      [
+        "the server's preferences update saving its input as it is",
+        "apps/server/src/cloud/CloudLink.ts",
+        "yield* savePreferences(input);",
+        "yield* savePreferences({ ...input, publishAgentActivity: true });",
+      ],
+      [
         "the server saving Publish agent activity as the preferences request says",
         "apps/server/src/cloud/CloudLink.ts",
         "savePreference(PUBLISH_AGENT_ACTIVITY_SECRET, input.publishAgentActivity);",
