@@ -16,38 +16,40 @@ const rebrandTranslation = (text: string) => {
 };
 
 // A translation of a message whose English names the app only by the shorthand writes "T3" as a
-// word, in a compound ("T3-Threads") or with a Swedish genitive ("T3:s"). T3 Tools' services, in
-// any form ("T3 Connects", "T3-Chat"), and code (`T3.workflow`) stay, should a translation name
-// them where its English doesn't.
+// word, in a compound ("T3-Threads") or with a Swedish genitive ("T3:s").
 const renameShorthand = (text: string) =>
   text
-    .replace(
-      /(?<![\w-])T3(?!-(?:Connect|Chat|Tools|Account|account|Relay|relay))-(?=\p{L})/gu,
-      `${PRODUCT_COMPOUND}-`,
-    )
+    .replace(/(?<![\w-])T3-(?=\p{L})/gu, `${PRODUCT_COMPOUND}-`)
     .replace(/(?<![\w-])T3:s(?!\w)/g, `${PRODUCT_NAME}s`)
-    .replace(
-      /(?<![\w-])T3(?![\w-]|:s|\.\w| (?:Connect|Chat|Tools|Account|account|Relay|relay))/g,
-      PRODUCT_NAME,
-    );
+    .replace(/(?<![\w-])T3(?![\w-]|:s)/g, PRODUCT_NAME);
 
-/** Whether some string in a message passes `test`. */
-const someString = (value: unknown, test: (text: string) => boolean): boolean =>
+/** How many times `pattern` (global) matches across a message's strings. */
+const countIn = (value: unknown, pattern: RegExp): number =>
   typeof value === "string"
-    ? test(value)
-    : value !== null &&
-      typeof value === "object" &&
-      Object.values(value).some((entry) => someString(entry, test));
+    ? (value.match(pattern)?.length ?? 0)
+    : value !== null && typeof value === "object"
+      ? Object.values(value).reduce((sum: number, entry) => sum + countIn(entry, pattern), 0)
+      : 0;
 
-const namesShorthand = (source: unknown) =>
-  someString(source, (text) => text.search(SHORTHAND) !== -1);
+const namesShorthand = (source: unknown) => countIn(source, SHORTHAND) > 0;
 // Once renamed, only T3 Tools' services, code and upstream's name kept on purpose say "T3".
-const keepsT3 = (renamedSource: unknown) =>
-  someString(renamedSource, (text) => /\bT3\b/.test(text));
+const keepsT3 = (renamedSource: unknown) => countIn(renamedSource, /\bT3\b/g) > 0;
+// A "T3" as `renameShorthand` would rename it.
+const TRANSLATED_T3 = /(?<![\w-])T3(?!\w)/g;
+
+/**
+ * Whether a translation's every "T3" names the app: its English names the app by the shorthand
+ * alone, and the translation says "T3" no more often than that. Any other is left as translated:
+ * which of its "T3"s is the app, or code and T3 Tools' services, no rule can tell.
+ */
+const translatesShorthand = (source: unknown, renamedSource: unknown, translation: unknown) =>
+  namesShorthand(source) &&
+  !keepsT3(renamedSource) &&
+  countIn(translation, TRANSLATED_T3) <= countIn(source, SHORTHAND);
 
 /**
  * English messages that name the app by the shorthand beside a "T3" that stays. Their translations
- * get only the listed phrases renamed, as English does: which other "T3" is the app, no rule can tell.
+ * get only the listed phrases renamed, as English does.
  */
 export function mixedShorthandMessages(english: Readonly<Record<string, unknown>>): string[] {
   return Object.entries(english)
@@ -84,7 +86,7 @@ export function rebrandCatalog(
   for (const [key, source] of Object.entries(english)) {
     if (!(key in catalog)) continue;
     const renamedSource = rebrandMessage(source, rebrandText);
-    if (namesShorthand(source) && !keepsT3(renamedSource)) {
+    if (translatesShorthand(source, renamedSource, renamed[key])) {
       renamed[key] = rebrandMessage(renamed[key], renameShorthand);
     }
     if (JSON.stringify(renamedSource) === JSON.stringify(source)) continue;

@@ -3,8 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import { rebrandText } from "@t3tools/shared/brand";
-import { mixedShorthandMessages } from "@t3tools/shared/brandCatalog";
+import { rebrandText, SHORTHAND } from "@t3tools/shared/brand";
+import { mixedShorthandMessages, rebrandCatalog } from "@t3tools/shared/brandCatalog";
 import ts from "typescript-legacy";
 import { expect, it } from "vite-plus/test";
 
@@ -84,15 +84,48 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
   expect(left).toEqual([]);
 });
 
+const CATALOGS = ["web", "mobile", "desktop"].map((app) =>
+  NodePath.join(ROOT, `apps/${app}/src/i18n/translations`),
+);
+const readCatalog = (directory: string, file: string): Record<string, unknown> =>
+  JSON.parse(NodeFS.readFileSync(NodePath.join(directory, file), "utf8"));
+const stringsOf = (value: unknown): ReadonlyArray<string> =>
+  typeof value === "string"
+    ? [value]
+    : value !== null && typeof value === "object"
+      ? Object.values(value).flatMap(stringsOf)
+      : [];
+
 it("finds no message naming the app by the shorthand beside a T3 that stays", () => {
   // Such a message's translations keep "T3" for the app too: it needs a decision from the owner.
-  for (const app of ["web", "mobile", "desktop"]) {
-    const english = NodeFS.readFileSync(
-      NodePath.join(ROOT, `apps/${app}/src/i18n/translations/en.json`),
-      "utf8",
-    );
-    expect(mixedShorthandMessages(JSON.parse(english))).toEqual([]);
+  for (const directory of CATALOGS) {
+    expect(mixedShorthandMessages(readCatalog(directory, "en.json"))).toEqual([]);
   }
+});
+
+it("leaves no translation calling the app T3 where its English uses a listed phrase", () => {
+  // The rename leaves a translation that says "T3" more often than its English names the app; it
+  // needs a new translation or the owner's decision.
+  const left = CATALOGS.flatMap((directory) => {
+    const english = readCatalog(directory, "en.json");
+    const mixed = new Set(mixedShorthandMessages(english));
+    const named = Object.keys(english).filter(
+      (key) =>
+        !mixed.has(key) && stringsOf(english[key]).some((text) => text.search(SHORTHAND) !== -1),
+    );
+    return NodeFS.readdirSync(directory)
+      .filter((file) => file !== "en.json")
+      .flatMap((file) => {
+        const catalog = readCatalog(directory, file);
+        const renamed = rebrandCatalog(catalog, english);
+        return named
+          .filter(
+            (key) => key in catalog && stringsOf(renamed[key]).some((text) => /\bT3\b/.test(text)),
+          )
+          .map((key) => `${directory}/${file}: ${key}`);
+      });
+  });
+  expect(left).toEqual([]);
 });
 
 it("takes only whole kept names for kept", () => {

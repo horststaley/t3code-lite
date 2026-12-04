@@ -227,18 +227,19 @@ describe("rebrandCatalog", () => {
     expect(renamed[renamedKey]).toBe("V3-Studio-Threads erstellen");
   });
 
-  it("keeps T3 Tools' services and code a translation names where its English doesn't", () => {
+  it("leaves a translation that says T3 more often than its English names the app", () => {
     const text = "Create T3 threads";
     const key = hashContent(text as never, { $format: "MESSAGE_TREE" });
-    const german =
-      "T3-Threads mit T3 Connect oder T3-Chat erstellen, dann T3.workflow und den T3-Relay-Client starten.";
-    expect(rebrandCatalog({ [key]: german }, { [key]: text })[key]).toBe(
-      "V3-Studio-Threads mit T3 Connect oder T3-Chat erstellen, dann T3.workflow und den T3-Relay-Client starten.",
-    );
-    const swedish = "Skapa T3-trådar via T3 Connects tjänst eller T3-Connections.";
-    expect(rebrandCatalog({ [key]: swedish }, { [key]: text })[key]).toBe(
-      "Skapa V3-Studio-trådar via T3 Connects tjänst eller T3-Connections.",
-    );
+    for (const translation of [
+      "T3-Threads mit T3 Connect erstellen",
+      "Skapa T3-trådar via T3 Connects tjänst",
+      "T3-Threads mit T3-Head-Moved-At",
+      "T3-Threads mit T3.workflow erstellen",
+      "T3-Threads: -Namespace T3",
+      "T3-Threads, const { workflow } = T3;",
+    ]) {
+      expect(rebrandCatalog({ [key]: translation }, { [key]: text })[key]).toBe(translation);
+    }
   });
 
   it("renames only listed phrases in a message that also keeps a T3, and lists it", () => {
