@@ -1,0 +1,19 @@
+diff --git a/build/Cache.js b/build/Cache.js
+index 23c5e945d941b9e4146f6b7803e869ab518e6836..522f0afa496bc4a9846ba0324912e469a8ebbf30 100644
+--- a/build/Cache.js
++++ b/build/Cache.js
+@@ -106,7 +106,13 @@ async function getImageFromCacheAsync(fileName, cacheKey) {
+ async function cacheImageAsync(fileName, buffer, cacheKey) {
+     try {
+         const cachedKey = cacheKeys[cacheKey];
+-        await _fs().default.promises.writeFile(cachedKey != null ? (0, _path().resolve)(cachedKey, fileName) : (0, _path().resolve)(fileName), buffer);
++        const filePath = cachedKey != null ? (0, _path().resolve)(cachedKey, fileName) : (0, _path().resolve)(fileName);
++        // Write under a temporary name and rename it into place: a parallel caller that reads the
++        // same image (expo-splash-screen's light and dark splash, from one file) must never read it
++        // truncated, which fails Jimp with "Could not find MIME for Buffer <null>".
++        const tempPath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
++        await _fs().default.promises.writeFile(tempPath, buffer);
++        await _fs().default.promises.rename(tempPath, filePath);
+     } catch (error) {
+         console.warn(`Error caching image: "${fileName}". ${error.message}`);
+     }
