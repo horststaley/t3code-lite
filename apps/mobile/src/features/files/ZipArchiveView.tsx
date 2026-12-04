@@ -888,6 +888,7 @@ function ZipEntryView(props: {
             // Entries are local files, which no server signs.
             refresh: async () => null,
           }}
+          documentKey={entry.path}
           name={entry.name}
           environmentId={props.environmentId}
           htmlRender={false}

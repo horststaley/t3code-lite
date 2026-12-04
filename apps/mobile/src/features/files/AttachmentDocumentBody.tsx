@@ -37,6 +37,8 @@ export function AttachmentDocumentBody(props: {
     | "revision"
     | "refresh"
   >;
+  /** Identifies the file shown, which a reused screen can change. */
+  readonly documentKey: string;
   readonly name: string;
   readonly environmentId: EnvironmentId | null;
   readonly htmlRender: boolean;
@@ -103,6 +105,7 @@ export function AttachmentDocumentBody(props: {
       <RemoteContentHtml
         uri={document.uri}
         renew={document.refresh}
+        documentKey={props.documentKey}
         name={props.name}
         environmentId={props.environmentId}
         htmlRender={props.htmlRender}
@@ -127,12 +130,14 @@ export function AttachmentDocumentBody(props: {
 function RemoteContentHtml(props: {
   readonly uri: string;
   readonly renew: () => Promise<string | null>;
+  readonly documentKey: string;
   readonly name: string;
   readonly environmentId: EnvironmentId | null;
   readonly htmlRender: boolean;
 }) {
   const remote = useHtmlRemoteContent({
     environmentId: props.environmentId,
+    document: props.documentKey,
     uri: props.uri,
     renew: props.renew,
   });

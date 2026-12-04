@@ -254,15 +254,6 @@ function FileSourceSurface(props: ComponentProps<typeof SourceFileSurface>) {
   );
 }
 
-function WorkspaceHtmlPreview(props: {
-  readonly environmentId: EnvironmentId;
-  readonly uri: string | null;
-  readonly renew: () => Promise<string | null>;
-}) {
-  const remote = useHtmlRemoteContent(props);
-  return <WorkspaceFileWebPreview uri={remote.uri} remote={remote} />;
-}
-
 function FileContent(props: {
   readonly activeMode: FileViewMode;
   readonly cwd: string;
@@ -273,6 +264,7 @@ function FileContent(props: {
   readonly videoSource: MediaVideoPreviewSource | null;
   readonly mediaSource?: MediaActionsSource;
   readonly resolveVideoUri: () => Promise<string | null>;
+  readonly htmlRemote: ReturnType<typeof useHtmlRemoteContent>;
   readonly fileContents: string | null;
   readonly fileError: string | null;
   readonly relativePath: string;
@@ -349,11 +341,7 @@ function FileContent(props: {
 
   if (props.activeMode === "preview" && isBrowserFile) {
     return filePreviewKind({ name: props.relativePath }) === "html" ? (
-      <WorkspaceHtmlPreview
-        environmentId={props.environmentId}
-        uri={props.previewUri}
-        renew={props.resolveVideoUri}
-      />
+      <WorkspaceFileWebPreview uri={props.htmlRemote.uri} remote={props.htmlRemote} />
     ) : (
       <WorkspaceFileWebPreview uri={props.previewUri} />
     );
@@ -873,6 +861,16 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const handleRetryPreview = () => {
     void assetPreview.refresh().finally(() => setPreviewRevision((current) => current + 1));
   };
+  // Held above the preview, which Refresh remounts, so a reload keeps the user's ask.
+  const htmlRemote = useHtmlRemoteContent({
+    environmentId,
+    document: JSON.stringify([environmentId, cwd, relativePath]),
+    uri:
+      relativePath !== null && filePreviewKind({ name: relativePath }) === "html"
+        ? previewUri
+        : null,
+    renew: assetPreview.refresh,
+  });
   // iOS only: Android lays out a whole-file selectable TextView on the UI thread, which stalls.
   const canSelectText =
     Platform.OS === "ios" &&
@@ -1184,6 +1182,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           videoSource={videoSource}
           mediaSource={mediaSource}
           resolveVideoUri={assetPreview.refresh}
+          htmlRemote={htmlRemote}
           fileContents={fileContents}
           fileError={decodedTextPending ? null : fileQuery.error}
           initialLine={targetLine}

@@ -9,13 +9,13 @@ import { assetEnvironment } from "../../state/assets";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 /**
- * Served HTML pages may load only inline content and the server's own files. On request this
- * asks the server that served `uri` to sign a URL that lets the page load remote content too;
- * a page knows its own URL, so only the server can grant this. `renew` supplies a fresh URL to
- * try once when the server refuses an expired one.
+ * On request, asks the server that served `uri` to sign a URL letting the page load remote
+ * content; only the server can grant this. `renew` supplies a fresh URL to try once when the
+ * server refuses an expired one. The ask holds for one `document` and every URL it is served from.
  */
 export function useHtmlRemoteContent(input: {
   readonly environmentId: EnvironmentId | null | undefined;
+  readonly document: string;
   readonly uri: string | null;
   readonly renew?: (() => Promise<string | null>) | undefined;
 }) {
@@ -25,15 +25,19 @@ export function useHtmlRemoteContent(input: {
     assetEnvironment.htmlRemoteContentKey.permissionAtom(input.environmentId ?? null),
   );
   // Once asked, each URL the page is served from (a retry or renewal mints a new one) is signed.
-  const [wanted, setWanted] = useState(false);
+  const [wantedFor, setWantedFor] = useState<string | null>(null);
   // A renewal can replace the caller's `uri`, so the grant holds for the old URL and the new one.
   const [granted, setGranted] = useState<{
+    readonly document: string;
     readonly for: readonly string[];
     readonly src: string;
   } | null>(null);
-  const { environmentId, uri } = input;
+  const { environmentId, document, uri } = input;
+  const wanted = wantedFor === document;
   const current =
-    granted !== null && uri !== null && granted.for.includes(uri) ? granted.src : null;
+    granted !== null && granted.document === document && uri !== null && granted.for.includes(uri)
+      ? granted.src
+      : null;
   const request = useEffectEvent(async (environmentId: EnvironmentId, served: string) => {
     const signed = async (url: string) => {
       const result = await run({ environmentId, input: { url } });
@@ -47,7 +51,7 @@ export function useHtmlRemoteContent(input: {
     return fresh === null || src === null ? null : { for: [served, fresh], src };
   });
   const refuse = useEffectEvent(() => {
-    setWanted(false);
+    setWantedFor(null);
     Dialog.alert(
       gt`Could not load remote content`,
       gt`The server did not allow this page to load remote content. Try again later.`,
@@ -63,12 +67,12 @@ export function useHtmlRemoteContent(input: {
       .then((grant) => {
         if (cancelled) return;
         if (grant === null) refuse();
-        else setGranted(grant);
+        else setGranted({ document, ...grant });
       });
     return () => {
       cancelled = true;
     };
-  }, [wanted, environmentId, uri, signedForUri]);
+  }, [wanted, environmentId, document, uri, signedForUri]);
   const servable = Boolean(environmentId) && permitted && uri !== null && /^https?:/i.test(uri);
   return {
     /** The URL to show: the signed one once the user asked, otherwise `uri`. */
@@ -77,7 +81,7 @@ export function useHtmlRemoteContent(input: {
     available: servable && current === null,
     loading: wanted && current === null,
     load: () => {
-      if (servable) setWanted(true);
+      if (servable) setWantedFor(document);
     },
   };
 }

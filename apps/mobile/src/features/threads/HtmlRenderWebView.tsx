@@ -229,7 +229,12 @@ export function ThreadHtmlRender(props: {
   if (uri === null && asset._tag === "Success") setUri(asset.url);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const remote = useHtmlRemoteContent({ environmentId: props.environmentId, uri, renew: refresh });
+  const remote = useHtmlRemoteContent({
+    environmentId: props.environmentId,
+    document: attachmentId,
+    uri,
+    renew: refresh,
+  });
   const retried = useRef(false);
   const handleLoadError = () => {
     if (retried.current) {
