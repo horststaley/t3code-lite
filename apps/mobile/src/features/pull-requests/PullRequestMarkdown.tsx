@@ -92,9 +92,7 @@ function MarkdownImage(props: {
   const media = usePullRequestMediaUrl(props.href);
   const context = useContext(PullRequestMediaContext);
   const withGallery = useFilePreviewGallery();
-  const mayLoad = useRemoteImageMayLoad();
-  // The server's fetch failed, so the image would load straight from the forge's site.
-  if (!media.proxied && !mayLoad(props.href)) {
+  if (media.heldBack) {
     return <RemoteImagesBar kind="images" hrefs={[props.href]} />;
   }
   return (

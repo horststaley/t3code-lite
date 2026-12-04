@@ -42,6 +42,7 @@ export function usePullRequestMediaUrl(url: string) {
   const asset = useAssetUrlState(context?.environmentId ?? null, resource);
   const refresh = useRefreshAssetUrl(context?.environmentId ?? null, resource);
   const { uri, proxied, unavailable } = pullRequestMediaUri(url, resource !== null, asset);
+  const mayLoad = useRemoteImageMayLoad();
   return {
     uri,
     cacheKey:
@@ -49,8 +50,8 @@ export function usePullRequestMediaUrl(url: string) {
         ? assetImageCacheKey(context.environmentId, resource)
         : undefined,
     unavailable,
-    /** False when the URL loads straight from its site, which the remote image gate holds back. */
-    proxied,
+    /** The server could not fetch it, and the gate holds back loading it from its site. */
+    heldBack: !proxied && !mayLoad(url),
     // Media the server will not proxy plays and previews from its own URL, as it shows inline.
     source: proxied ? source : { uri: url },
     resolvePlaybackUri: resource && proxied ? async () => (await refresh()) ?? null : undefined,
@@ -72,14 +73,12 @@ export function PullRequestMedia(props: {
   const [video, setVideo] = useState<VideoPreviewSource | null>(null);
   const [knownKind, setKnownKind] = useState<"image" | "video" | null>(null);
   const kind = props.kind === "unknown" ? knownKind : props.kind;
-  const mayLoad = useRemoteImageMayLoad();
-  const heldBack = !media.proxied && !mayLoad(props.url);
   const detected = useAtomValue(
-    pullRequestMediaKind(kind === null && !heldBack ? media.uri : null),
+    pullRequestMediaKind(kind === null && !media.heldBack ? media.uri : null),
   );
   const detectedKind = detected._tag === "Success" ? detected.value : null;
   if (kind === null && detectedKind !== null) setKnownKind(detectedKind);
-  if (heldBack) {
+  if (media.heldBack) {
     return <RemoteImagesBar kind={kind === "video" ? "video" : "images"} hrefs={[props.url]} />;
   }
   const name =
@@ -173,8 +172,7 @@ export function PullRequestImageAttachment(props: {
   const media = usePullRequestMediaUrl(props.url);
   const gt = useGT();
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
-  const mayLoad = useRemoteImageMayLoad();
-  if (!media.proxied && !mayLoad(props.url)) {
+  if (media.heldBack) {
     return <RemoteImagesBar kind="images" hrefs={[props.url]} />;
   }
   return (
