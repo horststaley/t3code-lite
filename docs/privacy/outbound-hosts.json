@@ -1,0 +1,518 @@
+{
+  "description": "Every host t3-lite's shipped source names in an absolute URL or as a quoted host name or IP address, other than local-network addresses and reserved example names (scripts/privacy-check.ts decides which files ship). \"audit\" lists the entries in docs/privacy/outbound-connections.md that cover the app's connections to the host; \"notContacted\" says why the app itself never connects to it. The privacy check fails on a host missing here, a host listed here that the source no longer names, and an audit id the audit doc lacks.",
+  "hosts": {
+    "1.1.1.1": {
+      "audit": ["C1"]
+    },
+    "2000::": {
+      "notContacted": "the start of the global unicast range, a bound the server checks addresses against before connecting"
+    },
+    "a.dev": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "accounts.google.com": {
+      "audit": ["C4"]
+    },
+    "acme.atlassian.net": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "agent-plugins.org": {
+      "notContacted": "a schema id prefix the server compares against, never fetched"
+    },
+    "agentclientprotocol.com": {
+      "notContacted": "ids and doc links in the ACP schema, never fetched"
+    },
+    "agents-vade-review.vercel.sh": {
+      "audit": ["O2"]
+    },
+    "altssh.bitbucket.org": {
+      "audit": ["C7"]
+    },
+    "altssh.gitlab.com": {
+      "audit": ["C7"]
+    },
+    "antigravity-cli-auto-updater-974169037036.us-central1.run.app": {
+      "audit": ["U3", "C14"]
+    },
+    "antigravity.app": {
+      "notContacted": "a macOS app bundle name in a source comment, not a host"
+    },
+    "antigravity.google": {
+      "audit": ["C4"]
+    },
+    "api.anthropic.com": {
+      "audit": ["C4", "C5"]
+    },
+    "api.bitbucket.org": {
+      "audit": ["C7"]
+    },
+    "api.cursor.com": {
+      "audit": ["C4", "C7"]
+    },
+    "api.expo.dev": {
+      "audit": ["C10"]
+    },
+    "api.github.com": {
+      "audit": ["U1", "U4", "U5", "C5", "C7", "O3", "I1"]
+    },
+    "api.linear.app": {
+      "audit": ["C7"]
+    },
+    "api.meta.ai": {
+      "audit": ["U3"]
+    },
+    "api.openai.com": {
+      "audit": ["C4", "C8"]
+    },
+    "api.securityscorecards.dev": {
+      "audit": ["O2"]
+    },
+    "api.segment.io": {
+      "audit": ["O2"]
+    },
+    "api.x.ai": {
+      "audit": ["C8"]
+    },
+    "api2.cursor.sh": {
+      "audit": ["C4", "C5"]
+    },
+    "app.codecov.io": {
+      "audit": ["O2"]
+    },
+    "app.instinct.com": {
+      "audit": ["C16"]
+    },
+    "app.netlify.com": {
+      "audit": ["O2"]
+    },
+    "app.parameter.ai": {
+      "audit": ["O2"]
+    },
+    "app.roocode.com": {
+      "audit": ["O2"]
+    },
+    "app.t3.codes": {
+      "audit": ["C1", "O1"]
+    },
+    "ark85zxq4z.com.t3tools.t3code.dev": {
+      "notContacted": "an Apple app id (team and bundle id), not a host"
+    },
+    "atlassian.net": {
+      "audit": ["C7"]
+    },
+    "aurora-gpu.t3.sh": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "auth.openai.com": {
+      "audit": ["C4"]
+    },
+    "bitbucket.org": {
+      "audit": ["C7"]
+    },
+    "box.example.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "cdn.agentclientprotocol.com": {
+      "audit": ["C6"]
+    },
+    "challenges.cloudflare.com": {
+      "audit": ["C2"]
+    },
+    "chatgpt.com": {
+      "audit": ["C4", "C5", "C14", "C16"]
+    },
+    "cla-assistant.io": {
+      "audit": ["O2"]
+    },
+    "claude.ai": {
+      "audit": ["C14", "C16"]
+    },
+    "claude.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "clerk.t3.codes": {
+      "audit": ["C1", "C2", "O1"]
+    },
+    "cli-chat-proxy.grok.com": {
+      "audit": ["C5"]
+    },
+    "cli.app": {
+      "notContacted": "a span name in code, not a host"
+    },
+    "cli.github.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "cloudcode-pa.googleapis.com": {
+      "notContacted": "a type URL and error domain in a provider's error payload, matched, never fetched"
+    },
+    "codeberg.org": {
+      "audit": ["C7"]
+    },
+    "codescene.io": {
+      "audit": ["O2"]
+    },
+    "codspeed.io": {
+      "audit": ["O2"]
+    },
+    "cognition.ai": {
+      "notContacted": "a namespace in ACP capability metadata, never fetched"
+    },
+    "cubic.dev": {
+      "audit": ["O2"]
+    },
+    "cursor.com": {
+      "audit": ["C7", "O2"]
+    },
+    "dependabot-badges.githubapp.com": {
+      "audit": ["O2"]
+    },
+    "desktop.app": {
+      "notContacted": "a span name in code, not a host"
+    },
+    "dev.azure.com": {
+      "audit": ["C7"]
+    },
+    "developer.mend.io": {
+      "audit": ["O2"]
+    },
+    "developers.openai.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "docs.openclaw.ai": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "docs.x.ai": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "downloads.claude.ai": {
+      "audit": ["U3"]
+    },
+    "downloads.cursor.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "duckduckgo.com": {
+      "audit": ["C9"]
+    },
+    "forgejopullrequestprovider.page": {
+      "notContacted": "a span name in code, not a host"
+    },
+    "freesound.org": {
+      "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+    },
+    "gateway.example.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "gemini.google.com": {
+      "notContacted": "the link of the \"Use in another app\" dialog's Gemini entry, which the dialog hides"
+    },
+    "ghe.com": {
+      "audit": ["C7", "O2"]
+    },
+    "gist.github.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "git-scm.com": {
+      "notContacted": "named in an install hint or command the user runs themselves"
+    },
+    "git.cafe": {
+      "audit": ["C7"]
+    },
+    "gitea.com": {
+      "audit": ["U3", "C7"]
+    },
+    "github-app-statics.socket.dev": {
+      "audit": ["O2"]
+    },
+    "github.com": {
+      "audit": ["U1", "U3", "U4", "U5", "U7", "C1", "C7", "C14", "O1", "O2", "O3", "I1"]
+    },
+    "github.githubassets.com": {
+      "audit": ["O2"]
+    },
+    "gitlab.com": {
+      "audit": ["C7"]
+    },
+    "googlechromelabs.github.io": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "greptile-static-assets.s3.amazonaws.com": {
+      "audit": ["O2"]
+    },
+    "gstatic.com": {
+      "audit": ["O2"]
+    },
+    "hermes-agent.nousresearch.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "html.spec.whatwg.org": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "hub.example.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "huggingface.co": {
+      "audit": ["C8"]
+    },
+    "id.atlassian.com": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "img.shields.io": {
+      "audit": ["O2"]
+    },
+    "incubator.callstack.com": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "json-schema.org": {
+      "notContacted": "a JSON Schema id written into project files, never fetched"
+    },
+    "kagi.com": {
+      "audit": ["C9"]
+    },
+    "latest.app.t3.codes": {
+      "audit": ["C1"]
+    },
+    "linear.app": {
+      "notContacted": "a page the user opens from a link or button"
+    },
+    "login.tailscale.com": {
+      "notContacted": "the Tailscale admin page an error message tells the user to open to enable HTTPS"
+    },
+    "machine.tailnet.ts.net": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "media.githubusercontent.com": {
+      "audit": ["C7", "O2"]
+    },
+    "moonbase.tail9f3a.ts.net": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "muse.ai": {
+      "audit": ["C16"]
+    },
+    "my.1password.com": {
+      "notContacted": "a placeholder in an input field"
+    },
+    "new-codeant-butcket.s3.us-west-1.amazonaws.com": {
+      "audit": ["O2"]
+    },
+    "nightly.app.t3.codes": {
+      "audit": ["C1"]
+    },
+    "nitro.margelo.com": {
+      "notContacted": "a schema id in the native module's codegen config"
+    },
+    "ns.adobe.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "objects.githubusercontent.com": {
+      "audit": ["C7", "O2"]
+    },
+    "open-vsx.org": {
+      "audit": ["C11"]
+    },
+    "opencode.ai": {
+      "audit": ["C4"]
+    },
+    "openoffice.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "openrouter.ai": {
+      "audit": ["C4", "C8"]
+    },
+    "origin.cursor.com": {
+      "audit": ["C7"]
+    },
+    "platform.claude.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "platform.openai.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "pocket-pi.t3.sh": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "poke.com": {
+      "audit": ["C16"]
+    },
+    "pr-comments-assets.blacksmith.sh": {
+      "audit": ["O2"]
+    },
+    "private-user-images.githubusercontent.com": {
+      "audit": ["C7", "O2"]
+    },
+    "purl.oclc.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "purl.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "qodo.ai": {
+      "audit": ["O2"]
+    },
+    "qr.expo.dev": {
+      "audit": ["O2"]
+    },
+    "raster.shields.io": {
+      "audit": ["O2"]
+    },
+    "raw.githubusercontent.com": {
+      "audit": ["C5", "C7", "O2", "I1"]
+    },
+    "region1.v2.argotunnel.com": {
+      "audit": ["C1"]
+    },
+    "region2.v2.argotunnel.com": {
+      "audit": ["C1"]
+    },
+    "registry.npmjs.org": {
+      "audit": ["U3", "C10", "C14", "I1"]
+    },
+    "relay.t3.codes": {
+      "audit": ["C1", "C3", "C17"]
+    },
+    "releases.fx.sh": {
+      "audit": ["U3"]
+    },
+    "releases.openai.com": {
+      "audit": ["U3"]
+    },
+    "res.cloudinary.com": {
+      "audit": ["O2"]
+    },
+    "rsms.me": {
+      "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+    },
+    "schemas.android.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "schemas.microsoft.com": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "schemas.openxmlformats.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "search.brave.com": {
+      "audit": ["C9"]
+    },
+    "sindresorhus.com": {
+      "notContacted": "a source link in the bundled third-party license notices, opened only by the user from the open-source licenses view"
+    },
+    "sonarsource.github.io": {
+      "audit": ["O2"]
+    },
+    "source.tanstack.com": {
+      "audit": ["C7"]
+    },
+    "ssh-askpass.sh": {
+      "notContacted": "a script file name, not a host"
+    },
+    "ssh.bitbucket.org": {
+      "audit": ["C7"]
+    },
+    "ssh.dev.azure.com": {
+      "audit": ["C7"]
+    },
+    "staging.git.cafe": {
+      "audit": ["C7"]
+    },
+    "static.deepsource.com": {
+      "audit": ["O2"]
+    },
+    "static.devin.ai": {
+      "audit": ["O2"]
+    },
+    "static.graphite.dev": {
+      "audit": ["O2"]
+    },
+    "static.trunk.io": {
+      "audit": ["O2"]
+    },
+    "storage.googleapis.com": {
+      "audit": ["U3", "C9", "C14", "O2"]
+    },
+    "support.google.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "suspense-vps.hel1.t3.sh": {
+      "notContacted": "the mobile showcase's sample environments, shown in screenshots and never connected to"
+    },
+    "t3.chat": {
+      "audit": ["C1"]
+    },
+    "t3.codes": {
+      "audit": ["O1"]
+    },
+    "tailwindcss.com": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "type.googleapis.com": {
+      "notContacted": "a type URL and error domain in a provider's error payload, matched, never fetched"
+    },
+    "unlicense.org": {
+      "notContacted": "a URL inside a bundled license text, shown as plain text in the open-source licenses view, never fetched or linked"
+    },
+    "user-images.githubusercontent.com": {
+      "audit": ["O2"]
+    },
+    "vercel.com": {
+      "audit": ["O2"]
+    },
+    "visualstudio.com": {
+      "audit": ["C7"]
+    },
+    "vs-ssh.visualstudio.com": {
+      "audit": ["C7"]
+    },
+    "webkit.org": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "workers.cloudflare.com": {
+      "audit": ["O2"]
+    },
+    "www.apache.org": {
+      "notContacted": "a URL inside a bundled license text, shown as plain text in the open-source licenses view, never fetched or linked"
+    },
+    "www.apple.com": {
+      "notContacted": "plist DTD identifiers, and the source URLs of the bundled device models, recorded at build time"
+    },
+    "www.bing.com": {
+      "audit": ["C9"]
+    },
+    "www.cursor.com": {
+      "notContacted": "a host the code compares a URL or remote against, never fetched"
+    },
+    "www.daisy.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "www.ecosia.org": {
+      "audit": ["C9"]
+    },
+    "www.github.com": {
+      "audit": ["C7", "O2"]
+    },
+    "www.google.com": {
+      "audit": ["C9"]
+    },
+    "www.idpf.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "www.jsonrpc.org": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "www.meta.com": {
+      "notContacted": "documentation the user opens from a link"
+    },
+    "www.nayuki.io": {
+      "notContacted": "a source comment or generated doc string"
+    },
+    "www.w3.org": {
+      "notContacted": "an XML, SVG or document-format namespace or DTD identifier"
+    },
+    "x.ai": {
+      "audit": ["C16"]
+    },
+    "yourteam.atlassian.net": {
+      "notContacted": "a placeholder in an input field"
+    }
+  }
+}

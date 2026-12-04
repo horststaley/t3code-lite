@@ -1,0 +1,1332 @@
+// Keeps what t3-lite removed from phoning home from coming back, and makes new outbound hosts visible.
+// Ids such as T1 or O5 are entries in docs/privacy/outbound-connections.md. No dependencies, so CI can run
+// it before installing anything.
+
+export interface SourceTree {
+  readonly paths: ReadonlyArray<string>;
+  /** A text file's contents; undefined for a missing or binary file. */
+  readonly read: (path: string) => string | undefined;
+}
+
+export interface Finding {
+  readonly audit: string;
+  readonly message: string;
+  readonly path?: string;
+  readonly line?: number;
+}
+
+export const INVENTORY_PATH = "docs/privacy/outbound-hosts.json";
+export const AUDIT_PATH = "docs/privacy/outbound-connections.md";
+const LOCKFILE_PATH = "pnpm-lock.yaml";
+
+// The code the fork's apps, CLI and install scripts are built from. Tests, build scripts, the marketing site,
+// codegen schemas and vendored third-party sources are left out.
+const SHIPPED = [
+  /^apps\/(server|web|desktop|mobile)\/src\//,
+  /^apps\/mobile\/(modules|plugins)\//,
+  /^apps\/mobile\/(app\.config|index)\.ts$/,
+  /^apps\/mobile\/assets\//,
+  /^apps\/mobile\/[^/]+\.css$/,
+  /^apps\/desktop\/(resources|gnome-extension)\//,
+  /^apps\/server\/resources\//,
+  /^apps\/web\/(index|epub-preview)\.html$/,
+  /^apps\/web\/public\//,
+  /^packages\/[^/]+\/src\//,
+  /^native\//,
+  /^scripts\/install\.(sh|ps1)$/,
+  // Copied into the published npm package by scripts/build-npm-launcher.ts.
+  /^scripts\/npm-launcher\//,
+  // The hosted web app's routes, which Vercel serves.
+  /^apps\/web\/vercel\.ts$/,
+  // Release builds read their relay URL and Clerk ids from it.
+  /^\.env\.example$/,
+  // Build configs whose `define`s and profile env write values into the shipped bundles.
+  /^apps\/(server|web|desktop)\/vite\.config\.ts$/,
+  /^apps\/mobile\/eas\.json$/,
+  // Reads the public config (relay URL, Clerk ids) the Vite configs write into the bundles.
+  /^scripts\/lib\/public-config\.ts$/,
+  // The rebrand the Vite configs and the mobile Babel config apply to the shipped bundles.
+  /^(scripts\/lib\/brand\.ts|apps\/mobile\/babelRebrand\.js)$/,
+  // Theme data the app imports, and the Clerk theme app.config.ts passes to Clerk.
+  /^apps\/mobile\/(generated-uniwind-default-theme-variables|clerk-theme)\.json$/,
+  /^\.github\/triage\//,
+  // The license notices the web, desktop and mobile builds bundle: their config and SPDX texts.
+  /^third-party-licenses(\.config\.json$|\/)/,
+];
+const NOT_SHIPPED = [
+  /\.(test|spec|browser\.test)\.[cm]?[jt]sx?$/,
+  /\.(stories|testkit)\.[jt]sx?$/,
+  /^apps\/mobile\/modules\/[^/]+\/scripts\//,
+  /\.(gradle|gradle\.kts|podspec)$/,
+  /\/(test|tests|__tests__|__mocks__|testkit|testing|testUtils|fixtures|__fixtures__|Vendor)\//,
+  /\.setup\.[cm]?[jt]s$/,
+  /^packages\/[^/]+-testing\//,
+  /(^|\/)test-fixtures\.[cm]?[jt]sx?$/,
+  /\.(test-support|testFixtures|fixtures?|testing)\.[cm]?[jt]sx?$/,
+  /\/testFixtures\//,
+  /Test(Harness|Fixtures|Formats|Helpers|Utils)\.[cm]?[jt]sx?$/,
+  /(^|\/)(test\.c|[^/]*_tests?\.rs)$/,
+  /^native\/libghostty-vt\//,
+  /(^|\/)Cargo\.lock$/,
+  // Notices and READMEs beside the code; the triage playbook is the one document the app reads.
+  /^(?!\.github\/triage\/).*\.md$/,
+];
+
+/** The native modules' and crates' own dependency manifests, which pnpm-lock.yaml doesn't cover. */
+export const NATIVE_MANIFEST =
+  /^(apps|native|packages)\/(.+\.gradle(\.kts)?|.+\.podspec|(.+\/)?(Podfile|Package\.swift|Cargo\.toml))$/;
+
+// A vendored library's license is bundled as its notice even though its code is left out.
+const LICENSE_FILE = /(^|\/)(LICENSE|LICENCE|NOTICE|COPYING|THIRD_PARTY_NOTICES)(\.[\w.-]+)?$/;
+
+export function isShippedSource(path: string): boolean {
+  return (
+    SHIPPED.some((re) => re.test(path)) &&
+    (LICENSE_FILE.test(path) || !NOT_SHIPPED.some((re) => re.test(path)))
+  );
+}
+
+// An absolute URL of any scheme (`https:`, `wss:`, `grpc:`, `redis:`...), or a protocol-relative one, with or
+// without a user part (`https://<key>@o1.ingest.sentry.io/2`, `http://user:pass@proxy.example.org`); labels
+// built at run time (`https://${org}.visualstudio.com`, `https://logs.${region}.amazonaws.com`, a shell's
+// `$REGION.` or PowerShell's `$env:REGION.`) leave the literal domain after the last of them.
+const HOST_IN_URL =
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=][ \t]*))\/\/(?:[^\s/?#@"'`]*@)?(?:[\w.-]*\$(?:\{[^}]*\}|(?:env:)?\w+)[\w-]*\.)*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:[a-z]{2,}|xn--[a-z0-9-]+|[0-9]{1,3}))(?![a-z0-9-])/gi;
+
+// A whole quoted string that is a host name (`"region1.v2.argotunnel.com"`, `'cursor.com/assets/'`). Only the
+// listed top-level domains count, leaving out ones that are common names in code (`.run`, `.link`, `.so`, `.host`,
+// `.store`, `.info`, `.email`, `.top`, `.at`, `.cc`), so `"cli.update.run"` or `"user.email"` don't; reverse-DNS
+// ids such as `"com.t3tools.t3code"` are skipped.
+const BARE_HOST =
+  /["'`]((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|sh|app|co|codes|chat|gg|xyz|me|cloud|tech|to|us|uk|de|fr|jp|tv|ly|fm|page|site|cafe|horse|biz|online|live|pro|eu|ca|au|in|nl|ru|br|cn|ch|se|no|es|it|pl|be|dk|fi|nz|kr|tw|hk|sg|ws|is|im|network|systems|services|space|world|zone|works|digital|tools|software|ninja|club|blog|news|team|studio|land|social|global|one|icu|vip|fun|art))(?::\d+)?(?=["'`/])/gi;
+const REVERSE_DNS = /^(com|org|net|io)\./;
+// A whole quoted string that is an IPv4 address, such as `"8.8.8.8"` or `"9.9.9.9:53"`.
+const BARE_ADDRESS = /["'`](\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?=["'`/])/g;
+// An IPv6 address in a URL's brackets, or quoted on its own (with or without brackets and a port).
+const IPV6_IN_URL =
+  /(?:\b[a-z][a-z0-9+.-]*:|(?<=["'`(=][ \t]*))\/\/(?:[^\s/?#@"'`]*@)?\[([0-9a-f:.]+)\]/gi;
+const BARE_IPV6 =
+  /["'`]\[?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:\.\d{1,3}){0,3})\]?(?::\d+)?(?=["'`/])/gi;
+
+// Four numbers that can't be an IPv4 address, such as the version `"158.0.812.88"`, aren't a host.
+const isDottedQuad = (host: string) => /^\d+(\.\d+){3}$/.test(host);
+
+/** An IPv6 address's eight groups, or undefined for a string that isn't one (a time such as `12:30:45`). */
+function ipv6Groups(host: string): Array<number> | undefined {
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  let text = host;
+  if (dotted !== null) {
+    const [a, b, c, d] = dotted.slice(2).map(Number) as [number, number, number, number];
+    if (Math.max(a, b, c, d) > 255) return undefined;
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return undefined;
+  const head = halves[0] === "" ? [] : halves[0]!.split(":");
+  const tail = halves.length === 1 || halves[1] === "" ? [] : halves[1]!.split(":");
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (halves.length === 2 && fill < 1) return undefined;
+  const parts = [...head, ...Array.from({ length: fill }, () => "0"), ...tail];
+  if (parts.length !== 8 || !parts.every((part) => /^[0-9a-f]{1,4}$/.test(part))) return undefined;
+  return parts.map((part) => parseInt(part, 16));
+}
+
+/** Each host named in `text`, lowercased, with where it starts: absolute URLs' hosts and quoted bare host names. */
+function hostMatches(text: string): Array<{ host: string; index: number }> {
+  const urls = Array.from(text.matchAll(HOST_IN_URL), (match) => ({
+    host: match[1]!.toLowerCase(),
+    index: match.index,
+  }));
+  const bare = Array.from(text.matchAll(BARE_HOST), (match) => ({
+    host: match[1]!.toLowerCase(),
+    index: match.index,
+  })).filter(({ host }) => !REVERSE_DNS.test(host));
+  const addresses = Array.from(text.matchAll(BARE_ADDRESS), (match) => ({
+    host: match[1]!,
+    index: match.index,
+  }));
+  const ipv6 = [...text.matchAll(IPV6_IN_URL), ...text.matchAll(BARE_IPV6)]
+    .map((match) => ({ host: match[1]!.toLowerCase(), index: match.index }))
+    .filter(({ host }) => ipv6Groups(host) !== undefined);
+  return [...urls, ...bare, ...addresses, ...ipv6]
+    .filter(
+      ({ host }) => !isDottedQuad(host) || host.split(".").every((octet) => Number(octet) <= 255),
+    )
+    .sort((a, b) => a.index - b.index);
+}
+
+/** The hosts `text` names, lowercased, in order of appearance: absolute URLs' hosts and quoted bare host names. */
+export function hostsIn(text: string): Array<string> {
+  return hostMatches(text).map((match) => match.host);
+}
+
+/**
+ * Addresses that aren't a third party's host: loopback, private, link-local, shared and unique-local space (local-network
+ * probes, which the audit leaves out); documentation, benchmarking and multicast ranges; IPv4-mapped local addresses;
+ * and the NAT64, 6to4 and Teredo translation ranges.
+ */
+function isLocalAddress(host: string): boolean {
+  if (host.includes(":")) {
+    const groups = ipv6Groups(host);
+    if (groups === undefined) return false;
+    const [a, b, c, , , f, g, h] = groups as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    if (groups.slice(0, 5).every((group) => group === 0) && f === 0xffff)
+      return isLocalAddress(`${g >> 8}.${g & 255}.${h >> 8}.${h & 255}`);
+    return (
+      (groups.slice(0, 7).every((group) => group === 0) && h <= 1) ||
+      (a & 0xfe00) === 0xfc00 ||
+      (a & 0xffc0) === 0xfe80 ||
+      (a & 0xff00) === 0xff00 ||
+      (a === 0x2001 && b === 0xdb8) ||
+      (a === 0x3fff && b < 0x1000) ||
+      (a === 0x64 &&
+        b === 0xff9b &&
+        (c === 1 || groups.slice(2, 6).every((group) => group === 0))) ||
+      (a === 0x2001 && b === 0) ||
+      a === 0x2002
+    );
+  }
+  const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)?.slice(1).map(Number);
+  if (octets === undefined) return false;
+  const [a, b, c] = octets as [number, number, number];
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
+  );
+}
+
+/** Names that can't reach a third party: local addresses, and the reserved example and test names. */
+export function isReservedHost(host: string): boolean {
+  return (
+    host === "localhost" ||
+    /\.(localhost|invalid|test|example|local)$/.test(host) ||
+    /(^|\.)example\.(com|net|org)$/.test(host) ||
+    isLocalAddress(host)
+  );
+}
+
+// Guards: each fails when something t3-lite removed or switched off comes back.
+
+type PathMatch = string | RegExp;
+
+interface Absent {
+  readonly kind: "absent";
+  readonly audit: string;
+  readonly what: string;
+  readonly pattern: RegExp;
+  /** Only these paths; default every shipped file. */
+  readonly in?: PathMatch;
+  readonly except?: PathMatch;
+  /** Skip `//`, `/*`, `*` and `#` comment lines. */
+  readonly code?: boolean;
+}
+
+interface Present {
+  readonly kind: "present";
+  readonly audit: string;
+  readonly what: string;
+  /** The files to look in, or the patch pnpm-workspace.yaml's patchedDependencies applies to a package. */
+  readonly in: PathMatch | { readonly patchOf: string };
+  readonly pattern: RegExp;
+  readonly count?: number;
+  /** At most this many matches: no second, ungated copy beside the gated one. */
+  readonly max?: number;
+}
+
+interface NoFiles {
+  readonly kind: "noFiles";
+  readonly audit: string;
+  readonly what: string;
+  readonly under: string;
+}
+
+interface NoPackage {
+  readonly kind: "noPackage";
+  readonly audit: string;
+  readonly what: string;
+  readonly name: RegExp;
+  /** Only workspaces' own dependencies, not what they bring in. */
+  readonly direct?: boolean;
+}
+
+export type Guard = Absent | Present | NoFiles | NoPackage;
+
+const optOut = (audit: string, file: string, name: string, value: string): Present => ({
+  kind: "present",
+  audit,
+  what: `${name}=${value} in ${file.slice(file.lastIndexOf("/") + 1)}'s table`,
+  in: file,
+  pattern: new RegExp(`^\\s*${name}: "${value}",`, "m"),
+});
+
+const CLI_TELEMETRY = "apps/server/src/cliTelemetryOptOuts.ts";
+const CLI_UPDATE_CHECKS = "apps/server/src/cliUpdateCheckOptOuts.ts";
+const PROVIDER_UPDATE_CHECKS = "packages/provider-core/src/server/instanceEnvironment.ts";
+const CLERK_MOUNTS = [
+  "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
+  "apps/web/src/components/clerk/ElectronManagedAuthShell.tsx",
+  "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+];
+
+const exactPaths = (paths: ReadonlyArray<string>) =>
+  new RegExp(`^(${paths.map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
+
+// The files that name upstream's hosted app, and how often: its definition, link recognition (thread, prompt,
+// pairing, desktop and mobile link handling), the MCP OAuth fallback and the cloud public config. One more
+// mention, a link built across lines included, is a new use to review.
+export const HOSTED_APP_URL_USES: Readonly<Record<string, number>> = {
+  "packages/shared/src/connectAuth.ts": 1,
+  "packages/shared/src/threadLinks.ts": 3,
+  "packages/shared/src/promptLinks.ts": 2,
+  "apps/web/src/hostedPairing.ts": 2,
+  "apps/web/src/components/desktop/DesktopWebLinkCoordinator.tsx": 2,
+  "apps/server/src/auth/mcpOAuthHttp.ts": 2,
+  "apps/server/src/cloud/publicConfig.ts": 3,
+  "apps/mobile/src/App.tsx": 2,
+};
+
+// The files that write a URL of upstream's hosted app (stable, latest or nightly), and how often: its
+// definition, link recognition (the mobile composer, the provider sign-in return), the nightly approval page and
+// the web deployment's routing. A thread or prompt link written out with the address is a new use.
+export const HOSTED_APP_LITERAL_USES: Readonly<Record<string, number>> = {
+  "packages/shared/src/connectAuth.ts": 1,
+  "packages/shared/src/providerAuthReturnUrl.ts": 1,
+  "apps/server/src/cloud/publicConfig.ts": 1,
+  "apps/web/vercel.ts": 2,
+  "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ComposerEditorModule.kt": 1,
+  "apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorModule.swift": 1,
+};
+
+/** Guards that keep `pattern` to the files that match it today, each no more often than it does now. */
+const keptTo = (
+  audit: string,
+  name: string,
+  pattern: RegExp,
+  uses: Readonly<Record<string, number>>,
+): Array<Guard> => [
+  {
+    kind: "absent",
+    audit,
+    what: `${name} named outside the files that recognize its links or configure it`,
+    except: exactPaths(Object.keys(uses)),
+    pattern,
+    code: true,
+  },
+  ...Object.entries(uses).map(([path, max]): Guard => ({
+    kind: "present",
+    audit,
+    what: `${name} named in ${path} only where it already was`,
+    in: path,
+    pattern: new RegExp(pattern.source, "g"),
+    count: 0,
+    max,
+  })),
+];
+
+// The preview browser's files, which the session guard leaves out, and how often they name webPreferences: one
+// more set of them, whose partition the line-by-line checks can miss, may make a session with its spellchecker on.
+export const PREVIEW_WEB_PREFERENCES_USES: Readonly<Record<string, number>> = {
+  "apps/desktop/src/preview/BrowserSession.ts": 0,
+  "apps/desktop/src/ipc/methods/preview.ts": 1,
+  "apps/desktop/src/electron/ElectronWindow.ts": 11,
+};
+
+export const GUARDS: ReadonlyArray<Guard> = [
+  // Telemetry, removed by #2.
+  {
+    kind: "absent",
+    audit: "T1",
+    what: "upstream's analytics ingest",
+    pattern: /ingest\.t3\.codes/,
+  },
+  { kind: "absent", audit: "T1", what: "a PostHog project key", pattern: /\bphc_[A-Za-z0-9]{20,}/ },
+  {
+    kind: "absent",
+    audit: "T1",
+    what: "the analytics switches",
+    pattern: /T3CODE_TELEMETRY_(ENABLED|HOST|KEY)\b/,
+  },
+  { kind: "absent", audit: "T1", what: "the analytics service", pattern: /\bAnalyticsService\b/ },
+  { kind: "noFiles", audit: "T1", what: "the analytics code", under: "apps/server/src/telemetry/" },
+  {
+    kind: "absent",
+    audit: "T2",
+    what: "the client owner and device IDs",
+    pattern: /\bclient(Owner|Device)\b/,
+  },
+  {
+    kind: "absent",
+    audit: "T3",
+    what: "agent feedback reports",
+    pattern: /\bt3_feedback\b|\bFeedbackService\b|\bfeedbackRequest\b/,
+  },
+  {
+    kind: "noFiles",
+    audit: "T3",
+    what: "the feedback service",
+    under: "apps/server/src/feedback/",
+  },
+  {
+    kind: "absent",
+    audit: "T4",
+    what: "T3 Connect relay tracing",
+    pattern: /\brelayTracing\b|RELAY_CLIENT_OTLP|VITE_RELAY_OTLP/,
+  },
+  {
+    kind: "absent",
+    audit: "T5",
+    what: "mobile connection traces",
+    pattern: /MOBILE_OTLP_TRACES|EXPO_PUBLIC_OTLP_TRACES|connectionTracesEnabled/,
+  },
+  {
+    kind: "absent",
+    audit: "T6",
+    what: "mobile performance metrics and crash reports",
+    pattern: /expo-observe|\/v1\/mobile\/observe/,
+    // The relay's own route stays; only the app's call to it went.
+    except: "packages/contracts/src/relay.ts",
+  },
+  { kind: "noPackage", audit: "T6", what: "expo-observe", name: /^expo-observe$/ },
+  ...CLERK_MOUNTS.map((file): Present => ({
+    kind: "present",
+    audit: "T7",
+    what: "ClerkProvider with telemetry={false}",
+    in: file,
+    pattern: /<ClerkProvider\b[^>]*\btelemetry=\{false\}/,
+  })),
+  {
+    kind: "present",
+    audit: "T7",
+    what: "the native Clerk SDKs started with telemetry off (Android)",
+    in: { patchOf: "@clerk/expo-native-components" },
+    pattern: /^\+.*telemetryEnabled = false/m,
+  },
+  {
+    kind: "present",
+    audit: "T7",
+    what: "the native Clerk SDKs started with telemetry off (iOS)",
+    in: { patchOf: "@clerk/expo-native-components" },
+    // Both of the iOS setup's branches: the keychain-error one and the normal one.
+    pattern: /^\+.*telemetryEnabled: false/gm,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "T7",
+    what: "the native Clerk SDKs' telemetry turned on in a patch",
+    in: { patchOf: "@clerk/expo-native-components" },
+    pattern: /^\+.*telemetryEnabled\s*[:=]\s*true\b/gm,
+    count: 0,
+    max: 0,
+  },
+  {
+    kind: "noPackage",
+    audit: "T1",
+    what: "an analytics or crash-reporting SDK",
+    name: /^(posthog-.+|@posthog\/.+|@sentry\/.+|@sentry-internal\/.+|mixpanel.*|@amplitude\/.+|amplitude-js|@segment\/.+|analytics-node|@bugsnag\/.+|bugsnag.*|@firebase\/(analytics|performance)|rollbar|@rollbar\/.+|sentry-expo|logrocket.*|@datadog\/.+|dd-trace|datadog-metrics|@vercel\/analytics|@vercel\/speed-insights|expo-insights|@react-native-firebase\/(analytics|crashlytics|perf))$/,
+  },
+  {
+    kind: "absent",
+    audit: "T1",
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    in: NATIVE_MANIFEST,
+    pattern:
+      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|com\.segment:|["'](Sentry[\w-]*|Segment|Analytics|PostHog|Mixpanel[\w-]*|Amplitude[\w-]*|Bugsnag[\w-]*|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)\w*|Firebase(?=["'])|Firebase\/(Analytics\w*|Crashlytics|Performance|Core))["'/]|^\s*(\[[^\]\n]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*\]?\s*(=|$)|\bpackage\s*=\s*["'](sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*["']/,
+    code: true,
+  },
+  {
+    kind: "noPackage",
+    audit: "T1",
+    what: "Statsig as the fork's own dependency (the Cursor SDK's own copy is known)",
+    name: /^@statsig\/.+|^statsig-.+/,
+    direct: true,
+  },
+
+  // The CLIs t3-lite starts: their own telemetry (#2, #6) and update checks (#5, #7). Set only where unset.
+  ...[
+    // Forge CLIs (C7), Homebrew in provider version checks (U3), Claude Code (C4).
+    ["AZURE_CORE_COLLECT_TELEMETRY", "no", "C7"],
+    ["GLAB_SEND_TELEMETRY", "0", "C7"],
+    ["GH_TELEMETRY", "0", "C7"],
+    ["HOMEBREW_NO_ANALYTICS", "1", "U3"],
+    ["SRC_NO_TELEMETRY", "1", "C7"],
+    ["DISABLE_TELEMETRY", "1", "C4"],
+    ["DISABLE_ERROR_REPORTING", "1", "C4"],
+    ["ORIGIN_NO_TELEMETRY", "1", "C7"],
+    ["GRAPHITE_DISABLE_TELEMETRY", "1", "C7"],
+  ].map(([name, value, audit]) => optOut(audit!, CLI_TELEMETRY, name!, value!)),
+  {
+    kind: "present",
+    audit: "C7",
+    what: "the server applying the CLIs' telemetry switches at start",
+    in: "apps/server/src/bin.ts",
+    pattern: /^\s*applyCliTelemetryOptOuts\(process\.env\);/m,
+  },
+  {
+    kind: "present",
+    audit: "C4",
+    what: "Codex started with analytics off",
+    in: "apps/server/src/provider/codexLaunchArgs.ts",
+    pattern: /"analytics\.enabled=false"/,
+  },
+  {
+    kind: "present",
+    audit: "C4",
+    what: "Codex's app server started with the analytics-off arguments",
+    in: "apps/server/src/provider/codexLaunchArgs.ts",
+    pattern: /\.\.\.codexAnalyticsOffArgs\(/,
+  },
+  {
+    kind: "present",
+    audit: "C4",
+    what: "Codex's app server launched with the arguments that turn analytics off",
+    in: "apps/server/src/provider/CodexProvider.ts",
+    pattern: /\breturn codexAppServerArgs\(/,
+  },
+  ...["apps/server/src/textGeneration/CodexTextGeneration.ts", "apps/server/src/cli/triage.ts"].map(
+    (file): Guard => ({
+      kind: "present",
+      audit: "C4",
+      what: "Codex's one-off runs started with the analytics-off arguments",
+      in: file,
+      pattern: /codexAnalyticsOffArgs\([\s\S]*\.\.\.analyticsOff,/,
+    }),
+  ),
+  ...[
+    "packages/source-control-tanstack-source/src/server/TanStackSourceCredentials.ts",
+    "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts",
+  ].map((file): Present => ({
+    kind: "present",
+    audit: "C7",
+    what: "SRC_NO_TELEMETRY=1 on the `src auth` commands",
+    in: file,
+    pattern: /SRC_NO_TELEMETRY: "1"/,
+  })),
+  optOut("U3", CLI_UPDATE_CHECKS, "GITEA_CLI_NO_UPDATE_NOTIFIER", "1"),
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the server applying the forge CLIs' update-check switches at start",
+    in: "apps/server/src/bin.ts",
+    pattern: /^\s*applyCliUpdateCheckOptOuts\(process\.env\);/m,
+  },
+  ...[
+    ["DISABLE_AUTOUPDATER", "1"],
+    ["OPENCODE_DISABLE_AUTOUPDATE", "true"],
+    ["PI_SKIP_VERSION_CHECK", "1"],
+    ["KIRO_NO_AUTO_UPDATE", "1"],
+  ].map(([name, value]) => optOut("U3", PROVIDER_UPDATE_CHECKS, name!, value!)),
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the provider sessions' environment applying PROVIDER_UPDATE_CHECK_OPT_OUTS",
+    in: PROVIDER_UPDATE_CHECKS,
+    pattern: /Object\.entries\(PROVIDER_UPDATE_CHECK_OPT_OUTS\)/,
+  },
+  {
+    kind: "absent",
+    audit: "U3",
+    what: "the provider update-check switches turned off anywhere but the user's own terminal",
+    pattern: /\bupdateCheckOptOuts:\s*false\b/,
+    except: "apps/server/src/terminal/Manager.ts",
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "U3",
+    what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
+    in: "packages/provider-muse/src/server/sdk.ts",
+    pattern: /MUSE_NO_AUTO_UPDATE: "1"/,
+  },
+
+  // Other connections, removed or redirected by #5 and #7.
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk loaded on the web and desktop only once T3 Connect is started",
+    in: "apps/web/src/cloud/publicConfig.ts",
+    pattern: /hasCloudBuildConfig\(\) && \(isT3ConnectStarted\(\) \|\| isHostedStaticApp\(\)\)/,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk mounted on mobile only once T3 Connect is started",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern: /if \(!publishableKey \|\| !started\)/,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's native instance attached on mobile only once T3 Connect is started",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern:
+      /const attach = \(\) => cloudAccountService\.attach\(getClerkInstance\([^)]*\)\);\s*if \(isT3ConnectStarted\(\)\) \{\s*attach\(\);\s*\} else \{\s*const unsubscribe = subscribeT3ConnectStarted\(/,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "the web app loading Clerk only with cloud public config",
+    in: "apps/web/src/main.tsx",
+    pattern:
+      /const managedAuthShellModule =\s*clerkPublishableKey && hasCloudPublicConfig\(\)\s*\?\s*isElectron\s*\?\s*import\("\.\/components\/clerk\/ElectronManagedAuthShell"\)\s*:\s*import\("\.\/components\/clerk\/BrowserManagedAuthShell"\)\s*:\s*null;/,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's native instance attached on mobile only in the gated branches",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern: /\battach\(\)/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "absent",
+    audit: "C2",
+    what: "Clerk's managed auth shells loaded outside main.tsx's gate",
+    // Any specifier naming a shell: relative, from its own folder, or through the `~/` alias.
+    pattern: /["'`][^"'`]*\b(Electron|Browser)ManagedAuthShell(\.tsx?)?["'`]/,
+    except: "apps/web/src/main.tsx",
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's managed auth shells named in main.tsx only by its gated imports",
+    in: "apps/web/src/main.tsx",
+    pattern: /["'`][^"'`]*\b(Electron|Browser)ManagedAuthShell(\.tsx?)?["'`]/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "absent",
+    audit: "C2",
+    what: "Clerk's native instance created outside the gated attach",
+    pattern: /\bgetClerkInstance\(/,
+    except: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "C2",
+    what: "Clerk's native instance created once on mobile, in the gated attach",
+    in: "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
+    pattern: /\bgetClerkInstance\(/g,
+    max: 1,
+  },
+  ...CLERK_MOUNTS.map((file): Present => ({
+    kind: "present",
+    audit: "C2",
+    what: "one ClerkProvider in each gated mount",
+    in: file,
+    pattern: /<ClerkProvider\b/g,
+    max: 1,
+  })),
+  {
+    kind: "absent",
+    audit: "C2",
+    what: "a ClerkProvider outside the gated mounts",
+    pattern: /<ClerkProvider\b/,
+    except: new RegExp(`^(${CLERK_MOUNTS.map((file) => file.replaceAll(".", "\\.")).join("|")})$`),
+  },
+  {
+    kind: "absent",
+    audit: "U2",
+    what: "a model manifest fetched from GitHub",
+    pattern: /https:\/\/[^"'`\s]*model-manifest/,
+  },
+  {
+    kind: "absent",
+    audit: "U2",
+    what: "a network client in the model manifest service",
+    in: "apps/server/src/provider/ModelManifest.ts",
+    pattern: /\bHttpClient\b|\bfetch\(/,
+  },
+  {
+    kind: "present",
+    audit: "U4",
+    what: "the fork as the CLI's release repository",
+    in: "packages/shared/src/cliRelease.ts",
+    pattern: /^export const CLI_RELEASE_REPOSITORY = "horststaley\/t3code-lite";$/m,
+  },
+  {
+    kind: "absent",
+    audit: "U4",
+    what: "upstream's releases, install scripts or npm package",
+    pattern:
+      /pingdotgg\/t3code\/releases|repos\/pingdotgg\/t3code|\b\w*(REPOSITORY|REPO|[Rr]epository|[Rr]epo)\w*(\s*:\s*[\w.<>| ]+)?\s*=\s*["'`]pingdotgg\/t3code["'`]|(\?\?|\|\|)\s*["'`]pingdotgg\/t3code["'`]|raw\.githubusercontent\.com\/pingdotgg|t3\.codes\/install|(registry\.npmjs\.org|npmjs\.com\/package)\/t3(?![\w.-])/,
+  },
+  {
+    kind: "present",
+    audit: "I1",
+    what: "the fork's releases in the shell install script",
+    in: "scripts/install.sh",
+    pattern: /^repo="horststaley\/t3code-lite"$/m,
+  },
+  {
+    kind: "present",
+    audit: "I1",
+    what: "the fork's releases in the PowerShell install script",
+    in: "scripts/install.ps1",
+    pattern: /^\$repo = "horststaley\/t3code-lite"$/m,
+  },
+  {
+    kind: "present",
+    audit: "I1",
+    what: "the fork's releases in the npm launcher",
+    in: "scripts/npm-launcher/t3.mjs",
+    pattern: /"https:\/\/github\.com\/horststaley\/t3code-lite\/releases\/download"/,
+  },
+  {
+    kind: "absent",
+    audit: "I1",
+    what: "a hint to run upstream's `t3` npm package",
+    pattern:
+      /\b(npx|bunx|(pnpm|yarn)( -{1,2}[\w-]+(=\S+)?)* dlx)( -{1,2}[\w-]+(=\S+)?)* t3\b|\b(npm|pnpm|bun|yarn)( -{1,2}[\w-]+(=\S+)?)* (install|i|add|global add)( -{1,2}[\w-]+([= ](\$\{[^}]*\}+\)?|[^\s$-]\S*))?)* t3\b|\b(npm exec|npm x|bun x)( -{1,2}[\w-]+(=\S+)?)* t3\b|--package[= ]t3\b|\bsuggestedPackageSpec\b|\$\{\w*[Rr]unner\w*\} t3@/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "U6",
+    what: "mobile over-the-air updates off",
+    in: "apps/mobile/app.config.ts",
+    pattern: /^ {2}updates: \{\n\s*enabled: false,\n\s*\},/m,
+  },
+  { kind: "absent", audit: "U6", what: "Expo's update service", pattern: /u\.expo\.dev/ },
+  {
+    kind: "absent",
+    audit: "U6",
+    what: "expo-updates used by the app",
+    pattern: /["'`]expo-updates(\/[^"'`]*)?["'`]/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "app.t3.codes claimed as the mobile app's link domain",
+    in: "apps/mobile/app.config.ts",
+    pattern: /app\.t3\.codes|HOSTED_APP_HOST/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "pairing links through the hosted app",
+    pattern: /\bbuildHostedPairingUrl\b|\bresolveHostedPairingUrl\b/,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "a pairing link built on the hosted app's origin",
+    pattern:
+      /\bnew URL\(\s*["'`]\/pair\b[^)]*\b(DEFAULT_HOSTED_APP_URL|configuredHostedAppUrl|\w*[Hh]ostedApp\w*)\b|\bapp\.t3\.codes\/pair\b/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "the hosted app's origin used in hostedPairing.ts only to recognize it and to pick its channel",
+    in: "apps/web/src/hostedPairing.ts",
+    pattern: /\bconfiguredHostedAppUrl\(\)/g,
+    max: 3,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "outside MCP clients given the thread's title, not a hosted link, for ids an in-app link can't hold",
+    in: "apps/server/src/mcp/McpInvocationContext.ts",
+    pattern: /!copyableThreadLink\(ref, null\)/,
+  },
+  {
+    kind: "present",
+    audit: "O1",
+    what: "outside MCP clients' thread links from a hosted app the server names, with no default",
+    in: "apps/server/src/auth/McpOAuth.ts",
+    pattern: /\byield\* configuredHostedAppUrlConfig\b/,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "outside MCP clients' thread links from the hosted-app config that defaults to upstream's",
+    in: "apps/server/src/auth/McpOAuth.ts",
+    pattern: /\bhostedAppUrlConfig\b/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "thread, prompt or outside-MCP links falling back to the hosted app",
+    except: "apps/web/src/hostedPairing.ts",
+    pattern:
+      /(\?\?|\|\|)\s*DEFAULT_HOSTED_APP_URL\b|\borigin\??(?::\s*string)?\s*=\s*DEFAULT_HOSTED_APP_URL\b|Effect\.as\(DEFAULT_HOSTED_APP_URL\)|\bhostedThreadLink\([^,()]*\)|\bconfiguredHostedAppUrl\(\)|\borigin\s*:\s*DEFAULT_HOSTED_APP_URL\b/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O1",
+    what: "a link built on upstream's hosted app",
+    except: "packages/shared/src/threadLinks.ts",
+    pattern:
+      /\b\w*[Ll]ink\w*\([^)]*\bDEFAULT_HOSTED_APP_URL\b|\bnew URL\(.*,\s*DEFAULT_HOSTED_APP_URL\b|\$\{DEFAULT_HOSTED_APP_URL\}/,
+    code: true,
+  },
+  ...keptTo("O1", "upstream's hosted app", /\bDEFAULT_HOSTED_APP_URL\b/, HOSTED_APP_URL_USES),
+  ...keptTo(
+    "O1",
+    "a URL of upstream's hosted app",
+    /https?:\/\/([\w-]+\.)?app\.t3\.codes\b|\bapp\.t3\.codes\//,
+    HOSTED_APP_LITERAL_USES,
+  ),
+  {
+    kind: "absent",
+    audit: "O3",
+    what: "upstream's triage playbook or issue filing",
+    in: /^(\.github\/triage\/|apps\/server\/src\/triage\/|apps\/server\/src\/cli\/triage\.ts$)/,
+    except: /\.test\.ts$/,
+    pattern: /pingdotgg|raw\.githubusercontent\.com|gh issue create/,
+  },
+  {
+    kind: "present",
+    audit: "O4",
+    what: "the spellchecker kept to macOS",
+    in: "apps/desktop/src/window/DesktopWindow.ts",
+    pattern:
+      /function spellcheckWithoutDownload\([^)]*\)[^{]*\{\s*return platform === "darwin";\s*\}/,
+  },
+  {
+    kind: "present",
+    audit: "O4",
+    what: "the spellchecker off in the app window and its splash off macOS",
+    in: "apps/desktop/src/window/DesktopWindow.ts",
+    pattern: /\.session\.setSpellCheckerEnabled\(false\)/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "O4",
+    what: "the spellchecker off in the preview browser off macOS",
+    in: "apps/desktop/src/preview/BrowserSession.ts",
+    pattern: /if \(platform !== "darwin"\) browserSession\.setSpellCheckerEnabled\(false\)/,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "the spellchecker turned on, or set from a value, in a desktop session",
+    in: /^apps\/desktop\/src\//,
+    except: /\.test\.ts$/,
+    pattern: /\bsetSpellCheckerEnabled\s*\((?!\s*false\s*\))/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O4",
+    what: "the spellchecker off in the startup-recovery window",
+    in: "apps/desktop/src/app/DesktopStartupRecovery.ts",
+    pattern: /spellcheck: false/,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "a spellchecker dictionary download",
+    pattern: /setSpellCheckerDictionaryDownloadURL/,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "a new Electron session, whose spellchecker is on by default",
+    pattern:
+      /\b(fromPartition|fromPath)\(|\bpartition:\s*(?!null\b|string\b|Schema\.)\S|\bpartition:\s*$|(?:^|[{,])\s*partition\s*(?:[,}]|$)/,
+    in: /^apps\/desktop\/src\//,
+    // The preview browser's session, which turns its spellchecker off, and the IPC method that hands its
+    // partition to the renderer; a diagnostics field; and tests.
+    except:
+      /^apps\/desktop\/src\/(preview\/BrowserSession|ipc\/methods\/preview|electron\/ElectronWindow)\.ts$|\.test\.ts$/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "a new Electron session through a partition option where the preview browser's session is made or handed on",
+    in: /^apps\/desktop\/src\/(preview\/BrowserSession|ipc\/methods\/preview|electron\/ElectronWindow)\.ts$/,
+    // Allowed: schema fields, the preview partition handed to the renderer, and the diagnostics copy.
+    pattern:
+      /\bpartition:\s*(?!null\b|string\b|Schema\.|yield\* manager\.getBrowserPartition\(|webPreferences\?\.partition \?\? null\b)\S|\bpartition:\s*$|\bwebPreferences:\s*\{[^}]*\bpartition\b/,
+    code: true,
+  },
+  ...Object.entries(PREVIEW_WEB_PREFERENCES_USES).map(([path, max]): Guard => ({
+    kind: "present",
+    audit: "O4",
+    what: `webPreferences named in ${path} only where it already was`,
+    in: path,
+    pattern: /\bwebPreferences\b/g,
+    count: 0,
+    max,
+  })),
+  {
+    kind: "present",
+    audit: "O4",
+    what: "one Electron session in the preview browser, the one whose spellchecker it turns off",
+    in: "apps/desktop/src/preview/BrowserSession.ts",
+    pattern: /\b(fromPartition|fromPath)\(/g,
+    max: 1,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "a new Electron session where the preview browser's partition is handed on",
+    in: /^apps\/desktop\/src\/(ipc\/methods\/preview|electron\/ElectronWindow)\.ts$/,
+    // A shorthand `partition` too: a webPreferences object the line-by-line checks see only one line of.
+    pattern: /\b(fromPartition|fromPath)\(|(?:^|[{,])\s*partition\s*(?:[,}]|$)/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O4",
+    what: "spellchecker languages set, which fetches their dictionaries off macOS",
+    pattern: /\bsetSpellCheckerLanguages\(/,
+    in: /^apps\/desktop\/src\//,
+    except: /\.test\.ts$/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O5",
+    what: "a third-party favicon service",
+    pattern:
+      /google\.com\/s2\/favicons|gstatic\.com\/favicon|faviconUrlForOrigin|icons\.duckduckgo\.com|icon\.horse|favicone\.com/,
+  },
+  {
+    kind: "absent",
+    audit: "O6",
+    what: "the GitHub star check",
+    pattern:
+      /sourceControl\.\w*[Ss]tar(red)?\b|GitHubStarPrompt|\/user\/starred|\baddStar\b|\bstarRepository\b|\bviewerHasStarred\b/,
+  },
+  {
+    kind: "present",
+    audit: "O9",
+    what: "Office previews' fonts loaded from the app, not cdn.jsdelivr.net",
+    in: "apps/web/src/components/files/office/fonts.ts",
+    pattern: /^configureFontCdn\(\{ baseUrl: false \}\);$/m,
+  },
+  {
+    kind: "present",
+    audit: "O9",
+    what: "Office previews' font CDN configured once, by the switch above",
+    in: "apps/web/src/components/files/office/fonts.ts",
+    pattern: /\bconfigureFontCdn\s*\(/g,
+    count: 1,
+    max: 1,
+  },
+  {
+    kind: "absent",
+    audit: "O9",
+    what: "an Office font load that skips fonts.ts and its CDN switch",
+    pattern: /\b(loadBundledFontBytes|configureFontCdn)\b/,
+    except: "apps/web/src/components/files/office/fonts.ts",
+  },
+  {
+    kind: "absent",
+    audit: "O9",
+    what: "the font package's CDN or remote-font loaders (jsDelivr, Bunny Fonts, Google Fonts)",
+    pattern:
+      /["'`]@betteroffice\/fonts\/(cdn|remote)["'`]|\b(createFontProvider|loadRemoteFontFaces|fetchRemoteFont(Rules|Slices))\b/,
+    code: true,
+  },
+  {
+    kind: "absent",
+    audit: "O10",
+    what: "react-grab's core (react-grab.com version check, Google Fonts); import react-grab/primitives",
+    pattern: /["'`]react-grab(\/(?!primitives["'`])[^"'`]*)?["'`]/,
+    code: true,
+  },
+];
+
+// Hosts a built bundle must not contain, from shipped code or from a dependency. The source checks can't see
+// into dependencies, so CI's build job runs these on its output.
+export const BUNDLE_DENYLIST: ReadonlyArray<{ audit: string; what: string; pattern: RegExp }> = [
+  { audit: "T1", what: "upstream's analytics ingest", pattern: /ingest\.t3\.codes/ },
+  {
+    audit: "U2",
+    what: "upstream's model manifest",
+    pattern: /pingdotgg\/t3code\/main\/apps\/server/,
+  },
+  { audit: "U4", what: "upstream's install script", pattern: /t3\.codes\/install/ },
+  { audit: "O5", what: "Google's favicon service", pattern: /google\.com\/s2\/favicons/ },
+  { audit: "O10", what: "react-grab's version check", pattern: /react-grab\.com\/api\/version/ },
+  {
+    audit: "O9",
+    what: "a jsDelivr URL naming the font package, or Bunny Fonts' or Google Fonts' CSS",
+    // The package's own loader builds its jsDelivr path at run time, so fonts.ts's guards hold that one.
+    // Both Google Fonts CSS APIs; react-grab's `css2?family=Geist` import is O10's.
+    pattern:
+      /cdn\.jsdelivr\.net\/npm\/@betteroffice\/fonts|fonts\.bunny\.net\/css|fonts\.googleapis\.com\/css(?!\w)|fonts\.googleapis\.com\/css2(?!\?family=Geist\b)/,
+  },
+  {
+    audit: "O10",
+    what: "react-grab's Google Fonts import",
+    pattern: /fonts\.googleapis\.com\/css2\?family=Geist/,
+  },
+];
+
+const matchesPath = (match: PathMatch, path: string) =>
+  typeof match === "string"
+    ? path === match || (match.endsWith("/") && path.startsWith(match))
+    : match.test(path);
+
+// A patch's added lines start with `+`, so a commented-out line there is a comment too.
+// `#` starts a comment in shell, YAML, Ruby, TOML and Gradle's neighbours, but a private member in JS and TS.
+const C_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*)/;
+const HASH_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
+const commentLine = (path: string) =>
+  /\.([cm]?[jt]sx?|kt|kts|swift|java|patch|css)$/.test(path) ? C_COMMENT_LINE : HASH_COMMENT_LINE;
+
+/** A line up to a trailing `// comment`: a `//` after whitespace, outside any quotes (so not a URL's). */
+function withoutTrailingComment(line: string): string {
+  for (const match of line.matchAll(/(^|\s)\/\//g)) {
+    const before = line.slice(0, match.index + match[1]!.length);
+    if (['"', "'", "`"].every((quote) => (before.split(quote).length - 1) % 2 === 0)) return before;
+  }
+  return line;
+}
+
+// Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks, then comment lines and
+// trailing `//` comments go. A `/*` inside a string can blank too much, which makes a required setting look
+// missing: a loud failure, never a silent pass.
+const withoutComments = (path: string, text: string) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
+    .split("\n")
+    .filter((line) => !commentLine(path).test(line))
+    .map(withoutTrailingComment)
+    .join("\n");
+
+function lineOf(text: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
+  return line;
+}
+
+/** pnpm-workspace.yaml's patchedDependencies: each package spec and the patch file it applies. */
+export function patchedDependencies(workspace: string): Map<string, string> {
+  const block =
+    /^patchedDependencies:\n((?:[ \t]+.*\n|[ \t]*\n|#.*\n)*)/m.exec(workspace)?.[1] ?? "";
+  return new Map(
+    Array.from(
+      block.matchAll(/^[ \t]+["']?([^"'\s#]+?)["']?:[ \t]*["']?([^"'\s#]+)["']?/gm),
+      ([, spec, file]) => [spec!, file!],
+    ),
+  );
+}
+
+/** The patch files pnpm-workspace.yaml's patchedDependencies applies to `name`, at any version. */
+export function patchFiles(workspace: string, name: string): Array<string> {
+  return [...patchedDependencies(workspace)]
+    .filter(([spec]) => spec === name || spec.startsWith(`${name}@`))
+    .map(([, file]) => file);
+}
+
+/** The workspace's package.json files: the root's and each pnpm-workspace.yaml package's. */
+export function workspaceManifests(paths: ReadonlyArray<string>, workspace: string): Array<string> {
+  const block = /^packages:\n((?:[ \t]+-.*\n?|[ \t]*\n|[ \t]*#.*\n)*)/m.exec(workspace)?.[1] ?? "";
+  const globs = Array.from(
+    block.matchAll(/^[ \t]+-\s*["']?([^"'\s]+)["']?/gm),
+    (match) => match[1]!,
+  )
+    .filter((glob) => !glob.startsWith("!"))
+    .map((glob) => {
+      // `**` spans any number of folders, `*` one name.
+      const source = glob
+        .replaceAll(".", "\\.")
+        .split("/**")
+        .map((part) => part.replaceAll("*", "[^/]+"))
+        .join("(?:/[^/]+)*");
+      return new RegExp(`^${source}/package\\.json$`);
+    });
+  return paths.filter((path) => path === "package.json" || globs.some((re) => re.test(path)));
+}
+
+function directDependencies(tree: SourceTree): Set<string> {
+  const names = new Set<string>();
+  for (const path of workspaceManifests(tree.paths, tree.read("pnpm-workspace.yaml") ?? "")) {
+    const manifest = JSON.parse(tree.read(path) ?? "{}");
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ]) {
+      for (const [name, spec] of Object.entries<string>(manifest[field] ?? {})) {
+        names.add(name);
+        // An alias, `"name": "npm:real@1.0.0"`, depends on the real package.
+        const real = /^npm:((?:@[^/@\s]+\/)?[^@\s]+)/.exec(spec)?.[1];
+        if (real !== undefined) names.add(real);
+      }
+    }
+  }
+  return names;
+}
+
+/** Every package the lockfile resolves, by name, from each of its documents' `packages:` sections. */
+export function lockfilePackages(lockfile: string): Map<string, Set<string>> {
+  const packages = new Map<string, Set<string>>();
+  let inPackages = false;
+  for (const line of lockfile.split("\n")) {
+    if (/^\S/.test(line)) inPackages = line === "packages:";
+    if (!inPackages) continue;
+    const match = /^ {2}'?((?:@[^/@\s]+\/)?[^@\s']+)@([^':\s(]+)/.exec(line);
+    if (!match) continue;
+    // An alias, `name@npm:real@1.0.0`, is also the real package under its own name.
+    const alias = /@npm:((?:@[^/@\s]+\/)?[^@\s']+)@([^':\s(]+)/.exec(line);
+    for (const [name, version] of [match, ...(alias ? [alias] : [])].map((m) => [m[1]!, m[2]!])) {
+      const versions = packages.get(name!) ?? new Set<string>();
+      versions.add(version!);
+      packages.set(name!, versions);
+    }
+  }
+  return packages;
+}
+
+export function checkGuards(
+  tree: SourceTree,
+  guards: ReadonlyArray<Guard> = GUARDS,
+): Array<Finding> {
+  const findings: Array<Finding> = [];
+  const shipped = tree.paths.filter(isShippedSource);
+  let lockPackages: Map<string, Set<string>> | undefined;
+  let direct: Set<string> | undefined;
+
+  for (const guard of guards) {
+    switch (guard.kind) {
+      case "absent": {
+        for (const path of guard.in === undefined
+          ? shipped
+          : tree.paths.filter((p) => matchesPath(guard.in!, p))) {
+          if (guard.except !== undefined && matchesPath(guard.except, path)) continue;
+          const text = tree.read(path);
+          if (text === undefined) continue;
+          const lines = text.split("\n");
+          lines.forEach((line, index) => {
+            if (guard.code && commentLine(path).test(line)) return;
+            if (guard.pattern.test(line)) {
+              findings.push({
+                audit: guard.audit,
+                message: `${guard.what} is back`,
+                path,
+                line: index + 1,
+              });
+            }
+          });
+        }
+        break;
+      }
+      case "present": {
+        const where = guard.in;
+        const patch = typeof where === "object" && "patchOf" in where;
+        const files = patch
+          ? patchFiles(tree.read("pnpm-workspace.yaml") ?? "", where.patchOf)
+          : tree.paths.filter((p) => matchesPath(where, p));
+        const max = guard.max ?? Number.POSITIVE_INFINITY;
+        const countIn = (path: string) => {
+          const text = withoutComments(path, tree.read(path) ?? "");
+          return guard.pattern.global
+            ? (text.match(guard.pattern)?.length ?? 0)
+            : guard.pattern.test(text)
+              ? 1
+              : 0;
+        };
+        const satisfies = (path: string) => {
+          const count = countIn(path);
+          return count >= (guard.count ?? 1) && count <= max;
+        };
+        // Every patch pnpm applies to the package must keep the setting; elsewhere one file is enough.
+        const failing = patch ? files.find((path) => !satisfies(path)) : undefined;
+        // A cap with no minimum (`count: 0`) holds for a file that is gone too.
+        const found = patch
+          ? files.length > 0 && failing === undefined
+          : files.some(satisfies) || (files.length === 0 && guard.count === 0);
+        if (!found) {
+          const path = patch
+            ? (failing ?? "pnpm-workspace.yaml")
+            : typeof where === "string"
+              ? where
+              : files[0];
+          const count = path === undefined ? 0 : countIn(path);
+          findings.push({
+            audit: guard.audit,
+            message:
+              count > max
+                ? `${guard.what}: found ${count} times, at most ${max} allowed`
+                : `${guard.what}: no longer found`,
+            ...(path === undefined ? {} : { path }),
+          });
+        }
+        break;
+      }
+      case "noFiles": {
+        for (const path of tree.paths.filter((p) => p.startsWith(guard.under))) {
+          findings.push({ audit: guard.audit, message: `${guard.what} is back`, path });
+        }
+        break;
+      }
+      case "noPackage": {
+        if (guard.direct) {
+          direct ??= directDependencies(tree);
+          for (const name of direct) {
+            if (guard.name.test(name)) {
+              findings.push({
+                audit: guard.audit,
+                message: `${guard.what}: ${name} is a dependency`,
+              });
+            }
+          }
+        } else {
+          lockPackages ??= lockfilePackages(tree.read(LOCKFILE_PATH) ?? "");
+          for (const name of lockPackages.keys()) {
+            if (guard.name.test(name)) {
+              findings.push({
+                audit: guard.audit,
+                message: `${guard.what}: ${name} is in ${LOCKFILE_PATH}`,
+                path: LOCKFILE_PATH,
+              });
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+  return findings;
+}
+
+// The host inventory: every host shipped source names, with the audit entries that cover
+// the connections to it, or why the app never connects to it.
+
+export type HostEntry =
+  | { readonly audit: ReadonlyArray<string> }
+  | { readonly notContacted: string };
+
+export interface Inventory {
+  readonly hosts: Readonly<Record<string, HostEntry>>;
+}
+
+/** The entry ids in the audit doc, from its `#### T1. Title` headings. */
+export function auditIds(markdown: string): Set<string> {
+  return new Set(Array.from(markdown.matchAll(/^#### ([A-Z]\d+)\. /gm), (match) => match[1]!));
+}
+
+/** Each shipped file's hosts, with the first line that names each. */
+export function hostUses(tree: SourceTree): Map<string, Array<{ path: string; line: number }>> {
+  const uses = new Map<string, Array<{ path: string; line: number }>>();
+  for (const path of tree.paths) {
+    if (!isShippedSource(path)) continue;
+    const text = tree.read(path);
+    if (text === undefined) continue;
+    const seen = new Set<string>();
+    for (const { host, index } of hostMatches(text)) {
+      if (isReservedHost(host) || seen.has(host)) continue;
+      seen.add(host);
+      const list = uses.get(host) ?? [];
+      list.push({ path, line: lineOf(text, index) });
+      uses.set(host, list);
+    }
+  }
+  return uses;
+}
+
+export function checkInventory(tree: SourceTree): Array<Finding> {
+  const findings: Array<Finding> = [];
+  const raw = tree.read(INVENTORY_PATH);
+  if (raw === undefined) return [{ audit: "inventory", message: "missing", path: INVENTORY_PATH }];
+  const inventory: Inventory = JSON.parse(raw);
+  const ids = auditIds(tree.read(AUDIT_PATH) ?? "");
+  const uses = hostUses(tree);
+
+  for (const [host, list] of uses) {
+    if (Object.hasOwn(inventory.hosts, host)) continue;
+    const first = list[0]!;
+    findings.push({
+      audit: "inventory",
+      message: `${host} is a new host: list it in ${INVENTORY_PATH} with the audit entries that cover it, or why the app never connects to it`,
+      path: first.path,
+      line: first.line,
+    });
+  }
+  for (const [host, entry] of Object.entries(inventory.hosts)) {
+    if (!uses.has(host)) {
+      findings.push({
+        audit: "inventory",
+        message: `${host} is no longer named in shipped source: remove it from ${INVENTORY_PATH}`,
+        path: INVENTORY_PATH,
+      });
+    }
+    if ("audit" in entry) {
+      if (entry.audit.length === 0) {
+        findings.push({
+          audit: "inventory",
+          message: `${host} names no audit entry`,
+          path: INVENTORY_PATH,
+        });
+      }
+      for (const id of entry.audit) {
+        if (!ids.has(id)) {
+          findings.push({
+            audit: "inventory",
+            message: `${host}: ${id} is not an entry in ${AUDIT_PATH}; add one there first`,
+            path: INVENTORY_PATH,
+          });
+        }
+      }
+    } else if (!("notContacted" in entry) || entry.notContacted.trim() === "") {
+      findings.push({
+        audit: "inventory",
+        message: `${host} needs either "audit" ids or a "notContacted" reason`,
+        path: INVENTORY_PATH,
+      });
+    }
+  }
+  return findings;
+}
+
+/** Built files that name a host on the bundle denylist. */
+export function scanBundle(files: Iterable<{ path: string; text: string }>): Array<Finding> {
+  const findings: Array<Finding> = [];
+  for (const { path, text } of files) {
+    for (const entry of BUNDLE_DENYLIST) {
+      const match = entry.pattern.exec(text);
+      if (match) {
+        findings.push({
+          audit: entry.audit,
+          message: `${entry.what} is in a built bundle`,
+          path,
+          line: lineOf(text, match.index),
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+export function formatFinding(finding: Finding): string {
+  const where = finding.path ? `${finding.path}${finding.line ? `:${finding.line}` : ""}: ` : "";
+  return `${where}[${finding.audit}] ${finding.message}`;
+}
