@@ -1,3 +1,4 @@
+import { APP_SCHEME } from "@t3tools/shared/brand";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -10,7 +11,8 @@ import * as ProcessRunner from "../processRunner.ts";
 import { BOOT_SERVICE_UNIT_FILE } from "./bootService.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
-const PROTECT_DROP_IN = "90-t3code-protect.conf";
+// Named for this app, so undoing it never removes T3 Code's drop-ins on the shared user units.
+const PROTECT_DROP_IN = `90-${APP_SCHEME}-protect.conf`;
 const SYSTEM_UNIT_DIR = "/etc/systemd/system";
 export const REMOTE_ACCESS_UNITS = ["tailscaled.service", "ssh.service", "sshd.service"];
 

@@ -7,6 +7,14 @@
       "types": "./src/png.ts",
       "import": "./src/png.ts"
     },
+    "./brand": {
+      "types": "./src/brand.ts",
+      "import": "./src/brand.ts"
+    },
+    "./brandCatalog": {
+      "types": "./src/brandCatalog.ts",
+      "import": "./src/brandCatalog.ts"
+    },
     "./pullRequestAnchor": {
       "types": "./src/pullRequestAnchor.ts",
       "import": "./src/pullRequestAnchor.ts"

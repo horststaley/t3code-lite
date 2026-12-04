@@ -5336,10 +5336,10 @@
   "5ce2e1997e265e92": "This link names a pull request T3 Code cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
   "a1c2c8fb58478ef7": "This link names a repository T3 Code cannot read.",
-  "f6dd82054d2c8b75": [
+  "47e6ff5167921f47": [
     "After you stop, ",
     ["environment"],
-    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
+    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 Code requests zero data retention; your OpenRouter account may allow safety retention."
   ],
   "3dddfb8a85fbfab9": [
     "After you stop, ",
@@ -6246,7 +6246,7 @@
   "7ad1ff3a368cfe88": "New thread in...",
   "571ffaa4bc0b1432": "New thread without a project",
   "9a9813c9ac981d18": "Triage an issue",
-  "8cb6271c3fcaf9f0": "An agent investigates a T3 Code problem and writes an issue report",
+  "ea3ba94b6df74db2": "An agent investigates a T3 Code problem and writes a report",
   "f6386ab1adfc0f0a": "Find in current thread",
   "0a11016604287688": "Find on page in browser",
   "1e4799a24780496c": "Copy prompt link",
@@ -10577,7 +10577,7 @@
   "75cdbffdefbbae3a": "Ultrafast mode on",
   "79c3a186139f8c86": "Fast mode on",
   "a772b49a38a3db40": "What went wrong?",
-  "9fd729a1b2514b2a": "The agent reads T3 Code's logs and source here, asks before it applies a fix, and writes a report for you to file.",
+  "332429e02a1f9182": "The agent reads T3 Code's logs and source here, asks before it applies a fix, and writes a report for you to keep or share.",
   "b29e1856c4aab31f": "This machine",
   "275a97b4af3c6482": "Copy command, for a terminal",
   "e7588632064e0364": "Copied",
@@ -11162,7 +11162,7 @@
   "5f22769ea6e0ca23": "Mobile clients",
   "e3fdf96d0915cc82": "Mobile devices that get notifications from your environments.",
   "fe4e834cd36123fe": "No mobile clients",
-  "3260726e13a6882b": "Install T3 Code on your phone and sign in to T3 Connect to get push notifications and Live Activities.",
+  "261f44b7ab742d17": "This fork has no phone app builds yet. Build the phone app from source and sign in to T3 Connect to get push notifications and Live Activities.",
   "de111af2fe5653a6": "Could not load mobile clients",
   "789f6d23627d33da": "T3 Connect settings",
   "095fd3460c161958": "It's no longer on your T3 Connect account.",
@@ -12409,8 +12409,8 @@
   "6241613a3f318352": "Open the Control UI, then + and Plugins, and choose Add MCP server.",
   "32d4f2bfe10b233d": "Paste the URL, and choose Streamable HTTP and OAuth.",
   "5788fa069068d1f3": "Select Sign in for it under Settings → MCP.",
-  "b1452506ac0b94fd": "Add t3code under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth.",
-  "42134b796d771b20": "Run hermes mcp login t3code.",
+  "10b0dde3167a1d61": "Add v3studio under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth.",
+  "1c474087b1e9697e": "Run hermes mcp login v3studio.",
   "6ab787ab74ebe25a": "On a remote host, paste the final URL back when asked.",
   "e6f1128f8a926ccc": "Add a remote MCP server with OAuth.",
   "40c30cb1f107e528": ["Copy URL and open ", ["app"]],
@@ -15702,7 +15702,7 @@
   "90f46dbf8782cfde": "Connect",
   "2c2103f711ffceb5": "Try sign-in in your browser",
   "f2400365e53495c3": "Other ways to connect",
-  "90ad13e5c4703e22": "Use T3 desktop for automatic return",
+  "a9b7eebdbb048ef6": "Use the desktop app for automatic return",
   "ee07cdc25d1562d0": "Update Codex",
   "c4e68ca143d1cb28": "Change account",
   "d356add77d113720": "Disconnect",
@@ -16525,6 +16525,13 @@
   "6a328224de0502b9": "default",
   "3a6db4ed8fb7bb53": "Search fonts…",
   "ea08337bcadd35b4": "No fonts found.",
+  "7576f2fd5d559be5": [
+    ["product"],
+    " is an unofficial fork based on the ",
+    ["upstream"],
+    " source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc."
+  ],
+  "cb0d652b9dbe7e33": "Unofficial fork",
   "552e844450a93349": "Browser profile data is not available to clear.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Light",
@@ -17027,10 +17034,7 @@
   "0be6b2546df12f66": "Stop",
   "7dbd7e8943e8931f": "Opening microphone…",
   "efa31f38b611e912": "Could not play this recording. Try recording again.",
-  "5e863511e8af63b1": "iPhone and iPad",
-  "9c44d877725e13a7": "Connect to your server from your phone or tablet.",
-  "a70037f5ab490816": [["store"], " link"],
-  "cdcdc54a444a3636": "Scan with your phone camera.",
+  "a32f049c556b793f": "This fork has no phone app builds yet.",
   "3f2d35c74165d3fb": [
     "We do not recommend managing multiple ",
     {

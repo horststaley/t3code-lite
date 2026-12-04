@@ -6122,10 +6122,10 @@
   "5ce2e1997e265e92": "Ten link wskazuje pull request, którego T3 Code nie może odczytać.",
   "7e2a2a42f64ae9aa": "Ten link nie ma promptu.",
   "a1c2c8fb58478ef7": "Ten link wskazuje repozytorium, którego T3 Code nie może odczytać.",
-  "f6dd82054d2c8b75": [
+  "47e6ff5167921f47": [
     "Po zatrzymaniu ",
     ["environment"],
-    " wysyła nagranie do OpenRouter. OpenRouter wybiera, kto uruchamia Twój model. T3 żąda zerowego przechowywania danych; Twoje konto OpenRouter może zezwalać na przechowywanie ze względów bezpieczeństwa."
+    " wysyła nagranie do OpenRouter. OpenRouter wybiera, kto uruchamia Twój model. T3 Code żąda zerowego przechowywania danych; Twoje konto OpenRouter może zezwalać na przechowywanie ze względów bezpieczeństwa."
   ],
   "3dddfb8a85fbfab9": [
     "Po zatrzymaniu ",
@@ -7086,7 +7086,7 @@
   "7ad1ff3a368cfe88": "Nowy wątek w...",
   "571ffaa4bc0b1432": "Nowy wątek bez projektu",
   "9a9813c9ac981d18": "Klasyfikuj zgłoszenie",
-  "8cb6271c3fcaf9f0": "Agent bada problem z T3 Code i pisze raport do zgłoszenia",
+  "ea3ba94b6df74db2": "Agent bada problem z T3 Code i pisze raport",
   "f6386ab1adfc0f0a": "Znajdź w bieżącym wątku",
   "0a11016604287688": "Znajdź na stronie w przeglądarce",
   "1e4799a24780496c": "Skopiuj link do promptu",
@@ -11709,7 +11709,7 @@
   "75cdbffdefbbae3a": "Tryb ultraszybki włączony",
   "79c3a186139f8c86": "Tryb szybki włączony",
   "a772b49a38a3db40": "Co poszło nie tak?",
-  "9fd729a1b2514b2a": "Agent czyta tutaj logi i kod źródłowy T3 Code, pyta przed zastosowaniem poprawki i pisze raport, który zgłaszasz samodzielnie.",
+  "332429e02a1f9182": "Agent czyta tutaj logi i kod źródłowy T3 Code, pyta przed zastosowaniem poprawki i pisze raport, który możesz zachować lub udostępnić.",
   "b29e1856c4aab31f": "Ten komputer",
   "275a97b4af3c6482": "Skopiuj polecenie, do terminala",
   "e7588632064e0364": "Skopiowano",
@@ -12369,7 +12369,7 @@
   "5f22769ea6e0ca23": "Klienci mobilni",
   "e3fdf96d0915cc82": "Urządzenia mobilne, które otrzymują powiadomienia z Twoich środowisk.",
   "fe4e834cd36123fe": "Brak klientów mobilnych",
-  "3260726e13a6882b": "Zainstaluj T3 Code na telefonie i zaloguj się do T3 Connect, aby otrzymywać powiadomienia push i Live Activities.",
+  "261f44b7ab742d17": "Ten fork nie ma jeszcze wersji aplikacji na telefon. Zbuduj aplikację ze źródeł i zaloguj się do T3 Connect, aby otrzymywać powiadomienia push i Live Activities.",
   "de111af2fe5653a6": "Nie udało się wczytać klientów mobilnych",
   "789f6d23627d33da": "Ustawienia T3 Connect",
   "095fd3460c161958": "Nie ma go już na Twoim koncie T3 Connect.",
@@ -13669,8 +13669,8 @@
   "6241613a3f318352": "Otwórz Control UI, następnie + i Plugins, i wybierz Add MCP server.",
   "32d4f2bfe10b233d": "Wklej adres URL i wybierz Streamable HTTP oraz OAuth.",
   "5788fa069068d1f3": "Wybierz dla niego Sign in w Settings → MCP.",
-  "b1452506ac0b94fd": "Dodaj t3code pod mcp_servers w ~/.hermes/config.yaml, z adresem URL i auth: oauth.",
-  "42134b796d771b20": "Uruchom hermes mcp login t3code.",
+  "10b0dde3167a1d61": "Dodaj v3studio pod mcp_servers w ~/.hermes/config.yaml, z adresem URL i auth: oauth.",
+  "1c474087b1e9697e": "Uruchom hermes mcp login v3studio.",
   "6ab787ab74ebe25a": "Na zdalnym hoście wklej ostateczny adres URL, gdy zostaniesz o to poproszony.",
   "e6f1128f8a926ccc": "Dodaj zdalny serwer MCP z OAuth.",
   "40c30cb1f107e528": ["Skopiuj adres URL i otwórz ", ["app"]],
@@ -17240,7 +17240,7 @@
   "90f46dbf8782cfde": "Połącz",
   "2c2103f711ffceb5": "Wypróbuj logowanie w przeglądarce",
   "f2400365e53495c3": "Inne sposoby połączenia",
-  "90ad13e5c4703e22": "Użyj T3 na komputerze do automatycznego powrotu",
+  "a9b7eebdbb048ef6": "Użyj aplikacji na komputer do automatycznego powrotu",
   "ee07cdc25d1562d0": "Zaktualizuj Codex",
   "c4e68ca143d1cb28": "Zmień konto",
   "d356add77d113720": "Rozłącz",
@@ -18109,6 +18109,13 @@
   "6a328224de0502b9": "domyślna",
   "3a6db4ed8fb7bb53": "Szukaj czcionek…",
   "ea08337bcadd35b4": "Nie znaleziono czcionek.",
+  "7576f2fd5d559be5": [
+    ["product"],
+    " to nieoficjalny fork oparty na kodzie źródłowym ",
+    ["upstream"],
+    ". Nie jest powiązany z T3 Tools, Inc. ani przez nią wspierany czy utrzymywany."
+  ],
+  "cb0d652b9dbe7e33": "Nieoficjalny fork",
   "552e844450a93349": "Brak danych profilu przeglądarki do wyczyszczenia.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Jasny",
@@ -18627,10 +18634,7 @@
   "0be6b2546df12f66": "Zatrzymaj",
   "7dbd7e8943e8931f": "Otwieranie mikrofonu…",
   "efa31f38b611e912": "Nie udało się odtworzyć tego nagrania. Spróbuj nagrać ponownie.",
-  "5e863511e8af63b1": "iPhone i iPad",
-  "9c44d877725e13a7": "Połącz się ze swoim serwerem z telefonu lub tabletu.",
-  "a70037f5ab490816": ["Link ", ["store"]],
-  "cdcdc54a444a3636": "Zeskanuj aparatem telefonu.",
+  "a32f049c556b793f": "Ten fork nie ma jeszcze wersji aplikacji na telefon.",
   "3f2d35c74165d3fb": [
     "Nie zalecamy zarządzania wieloma kontami ",
     {

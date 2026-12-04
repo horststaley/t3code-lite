@@ -1,6 +1,10 @@
-// The production icon, as GitHub shows the T3 Code app, whatever this build's channel.
-import appIconUrl from "../../../../assets/prod/t3-black-web-apple-touch-180.png";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+
+import { sourceControlIcon } from "~/sourceControlPresentation";
+
+// T3 Code for GitHub is upstream's app, so this fork shows GitHub's mark for it, not its own icon.
+const GitHubMark = sourceControlIcon(sourceControlClients.get("github"));
 
 export function T3AppIcon(props: { readonly className?: string }) {
-  return <img src={appIconUrl} alt="" className={props.className} />;
+  return <GitHubMark {...props} />;
 }

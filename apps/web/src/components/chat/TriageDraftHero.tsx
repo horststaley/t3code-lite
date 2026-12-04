@@ -33,7 +33,7 @@ export function TriageDraftHero(props: {
             <>
               <T>
                 The agent reads T3 Code's logs and source here, asks before it applies a fix, and
-                writes a report for you to file.
+                writes a report for you to keep or share.
               </T>
             </>
           }

@@ -247,6 +247,7 @@ describe("welcomeOffersPhone", () => {
     });
     const offers = (input: Partial<Parameters<typeof welcomeOffersPhone>[0]>) =>
       welcomeOffersPhone({
+        hasApp: true,
         isPrimary: true,
         cloud: true,
         canShare: true,
@@ -261,5 +262,6 @@ describe("welcomeOffersPhone", () => {
     expect(offers({ policy: policy({ connect: false }) })).toBe(false);
     expect(offers({ policy: policy({ clients: ["desktop"] }) })).toBe(false);
     expect(offers({ isPrimary: false })).toBe(false);
+    expect(offers({ hasApp: false })).toBe(false);
   });
 });

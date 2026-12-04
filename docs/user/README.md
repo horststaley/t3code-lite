@@ -109,6 +109,6 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 - [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `t3 trace`.
 - [CLI reference (`t3`)](./cli.md) — Complete overview of `t3` subcommands.
 - [Telemetry and diagnostics](./telemetry.md) — What was removed, data earlier versions left behind, and OTLP export to your own receiver.
-- [Triage an issue](./triage.md) — Letting an agent investigate a T3 Code bug and write an issue report for you to file.
+- [Triage an issue](./triage.md) — Letting an agent investigate a T3 Code bug and write a report for you to keep or share.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
 - [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

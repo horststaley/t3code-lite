@@ -1,3 +1,4 @@
+import { UNOFFICIAL_NOTICE } from "@t3tools/shared/brand";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -99,6 +100,7 @@ export const make = Effect.gen(function* () {
       applicationName: environment.displayName,
       applicationVersion: environment.appVersion,
       version: Option.getOrElse(commitHash, () => "unknown"),
+      credits: UNOFFICIAL_NOTICE,
     });
 
     if (environment.platform === "win32") {

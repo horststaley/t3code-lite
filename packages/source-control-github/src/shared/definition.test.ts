@@ -2,9 +2,10 @@ import {
   parseGitRemoteHost,
   recognizeRemoteWith,
 } from "@t3tools/source-control-core/shared/definition";
+import { rebrandText } from "@t3tools/shared/brand";
 import { describe, expect, it } from "vite-plus/test";
 
-import { definition } from "./definition.ts";
+import { APP_SIGN_IN, definition } from "./definition.ts";
 
 const parse = (url: string) => definition.parseChangeRequestUrl(new URL(url));
 
@@ -243,5 +244,12 @@ describe("GitHub media URLs", () => {
     });
     expect(rawFileUrl("https://github.com/owner/repo", "a.png", "main")).toBeNull();
     expect(rawFileUrl("https://github.example.com/owner/repo", "a.png")).toBeNull();
+  });
+});
+
+describe("GitHub app sign-in", () => {
+  it("keeps upstream's app name through the build's rename, to match its install link", () => {
+    expect(rebrandText(APP_SIGN_IN.appName)).toBe("T3\u00a0Code for GitHub");
+    expect(APP_SIGN_IN.installUrl).toContain("/apps/t3-code-for-github/");
   });
 });

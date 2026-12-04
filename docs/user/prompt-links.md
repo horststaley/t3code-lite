@@ -28,7 +28,7 @@ Copied links point at the web app you are using, on the address of the server th
 
 ## How links open
 
-A link opens the web app on the server it names. The desktop and mobile apps also open `t3code://` links, and read links from upstream's hosted app (`app.t3.codes`) pasted into them; tapping one elsewhere doesn't open the mobile app. With T3 Code as your [default browser](./default-browser.md), the desktop app opens links to the servers you've added in the app.
+A link opens the web app on the server it names. The desktop and mobile apps also open `v3studio://` links, and read links from upstream's hosted app (`app.t3.codes`) pasted into them; tapping one elsewhere doesn't open the mobile app. With T3 Code as your [default browser](./default-browser.md), the desktop app opens links to the servers you've added in the app.
 
 - **No `repo`**: Opens a no-project draft on your last-used machine.
 - **`repo`**: Opens in your most recent project for that repo (or offers **Clone** / **Use without project**).

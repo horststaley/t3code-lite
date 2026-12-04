@@ -77,9 +77,9 @@ After fixing a permanent error, restart the host (`t3 service restart` or restar
 
 ## Report a problem
 
-Open an issue on [GitHub](https://github.com/pingdotgg/t3code/issues) with:
+Issues are off on this repository. Before you dig into a problem or ask someone for help, gather:
 
 - **Copy diagnostics** from the environment's **Details**
 - Output of `t3 connect status` on the host
 - Trace ID (if shown)
-- `~/.t3/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)
+- `~/.v3studio/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)

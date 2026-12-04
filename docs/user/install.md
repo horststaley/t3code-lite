@@ -60,9 +60,20 @@ An installed (packaged) desktop app bundles `t3` and sets it up on first launch 
 
 Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). T3 Code manages its own server runtime inside WSL automatically.
 
+## Running beside T3 Code
+
+This fork installs beside T3 Code and keeps its own state: its data lives in `~/.v3studio` (T3 Code's is in `~/.t3`), its desktop app has its own profile, app id and `v3studio://` links, and its background service has its own name (`v3studio.service` on Linux, `io.github.horststaley.v3studio.service` on macOS, a `v3studio-…` scheduled task on Windows). The `t3` command keeps its name for now. The desktop app's launcher is `~/.v3studio/bin/t3`. The install scripts put `t3` in `~/.local/bin`, and stop rather than replace a `t3` that T3 Code installed there; to install beside it, set `T3CODE_INSTALL_BIN_DIR` to another folder on your `PATH`, ahead of T3 Code's. Until a later change renames the command, a few things are still shared with T3 Code: the `t3` name itself, the managed-policy locations, and the Linux screen-capture helpers. Because its app links are its own, this fork's desktop app can't sign in to T3 Connect through T3 Tools' Clerk instance (the one `.env.example` sets up); that needs a Clerk instance of your own ([T3 Connect setup](../operations/02_connect-setup.md)).
+
+Nothing moves over by itself. To start with your T3 Code threads and settings, first pause your scheduled tasks in T3 Code ([Scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks)), so the copies arrive paused. Then quit both apps and stop T3 Code's background service if it runs one (`t3 service uninstall` from T3 Code; install it again afterwards if you still want it), so nothing writes to `~/.t3` while you copy. Then copy once:
+
+- **Server data**: copy `~/.t3/userdata` to `~/.v3studio/userdata` (on Windows, `%USERPROFILE%\.t3\userdata` to `%USERPROFILE%\.v3studio\userdata`). Then, in the copy, delete `environment-id`, `secrets/server-signing-key.bin` and every `secrets/cloud-*.bin` file: without that, both servers share one environment id, one session signing key and one T3 Connect link and credential. V3 Studio makes new ones on its next start; pair your devices with it and sign in to T3 Connect again. Saved remote environments don't carry over either (they're encrypted with T3 Code's key); add them again.
+- **Threads and scheduled tasks**: after the copy, both apps hold the same threads and scheduled tasks. Resume each scheduled task in only one app, or it runs twice. Treat the copied threads as moved: work on them in one app only, and don't delete a thread in one app while the other still uses it, because deleting it removes the Git checkpoints both copies' diffs and reverts rely on.
+- **Desktop app**: window size and position, and app settings such as the sidebar layout, come over with `userdata`. What the desktop app keeps in its own browser storage, such as dismissed notices, doesn't carry over.
+- **Background service**: run `t3 service install` from this fork. T3 Code's own service keeps running until you remove it from T3 Code.
+
 ## Mobile app
 
-This fork has no mobile app builds yet. The T3 Code apps in the App Store and Google Play, and the QR codes under **Settings → About → Mobile app**, are upstream T3 Code's, not this fork's. To build the mobile app from source, see the [mobile app's README](../../apps/mobile/README.md).
+This fork has no mobile app builds yet, and **Settings → About → Mobile app** says so. The T3 Code apps in the App Store and Google Play are upstream T3 Code's, not this fork's. To build the mobile app from source, see the [mobile app's README](../../apps/mobile/README.md).
 
 The mobile app connects to a server on another machine via [remote access](./remote-access.md).
 

@@ -1,3 +1,4 @@
+import { APP_ID, APP_SCHEME } from "@t3tools/shared/brand";
 import { expect } from "e2e";
 
 import { MOBILE } from "../e2e.config.ts";
@@ -16,8 +17,8 @@ test(
     const environment = await runPromise(
       environmentId(`http://${MOBILE.host}:${MOBILE.serverPort}`),
     );
-    await device.openLink(`t3code-dev://threads/${environment}/${threadId}/terminal`, {
-      app: "com.t3tools.t3code.dev",
+    await device.openLink(`${APP_SCHEME}-dev://threads/${environment}/${threadId}/terminal`, {
+      app: `${APP_ID}.dev`,
     });
     await device.alert("accept").catch(() => {});
 

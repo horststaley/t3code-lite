@@ -650,6 +650,13 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
         { sharedHome: sourceDir },
       ).pipe(Effect.flip);
       assert.equal(error._tag, "MigrateDevDbSharedHomeError");
+
+      // This app's own live home is refused too, not only T3 Code's.
+      const appError = yield* runMigrateDevDb(
+        { baseDir: sourceDir, source, projects: 5, threadsPerProject: 10 },
+        { appHome: sourceDir },
+      ).pipe(Effect.flip);
+      assert.equal(appError._tag, "MigrateDevDbSharedHomeError");
     }),
   );
 });

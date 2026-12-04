@@ -1,6 +1,22 @@
+import type { RelayClientDeviceRecord } from "@t3tools/contracts/relay";
+import { rebrandText } from "@t3tools/shared/brand";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mobileClientUpdatedAtLabel } from "./MobileClientsUserProfilePage.logic";
+import {
+  mobileClientPlatformLabel,
+  mobileClientUpdatedAtLabel,
+} from "./MobileClientsUserProfilePage.logic";
+
+describe("mobileClientPlatformLabel", () => {
+  it("keeps T3 Code's name for its phone app through the build's rename", () => {
+    const device = {
+      platform: "ios",
+      iosMajorVersion: 18,
+      appVersion: "1.4.2",
+    } as RelayClientDeviceRecord;
+    expect(rebrandText(mobileClientPlatformLabel(device))).toBe("iOS 18 · T3\u00a0Code 1.4.2");
+  });
+});
 
 describe("mobileClientUpdatedAtLabel", () => {
   it("formats the date in the given formatting locale", () => {

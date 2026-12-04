@@ -210,8 +210,8 @@ function formatCloudStatus(
           : !status.desired
             ? `Run \`${commands.link}\` to enable T3 Connect.`
             : publishOnly
-              ? "Start T3 to provision the environment link."
-              : "Start T3 to provision the environment link and launch its managed tunnel.";
+              ? "Start T3 Code to provision the environment link."
+              : "Start T3 Code to provision the environment link and launch its managed tunnel.";
 
   return [
     "T3 Connect",

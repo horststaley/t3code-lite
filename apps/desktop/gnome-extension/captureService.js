@@ -1,4 +1,7 @@
+// The installed extension is shared with T3 Code, so it accepts both apps' desktop ids.
 export const CLIENT_NAMES = [
+  "io.github.horststaley.v3studio.SnapShot",
+  "io.github.horststaley.v3studio.dev.SnapShot",
   "com.t3tools.T3Code.SnapShot",
   "com.t3tools.T3Code.Development.SnapShot",
 ];

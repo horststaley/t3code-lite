@@ -1,4 +1,5 @@
 // Scenarios: e2e tests that run against the real dev stack. See docs/internals/15_testing.md#scenarios.
+import { APP_ID } from "@t3tools/shared/brand";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { mobile, type DeviceProvider } from "@e2e-dev/mobile";
@@ -177,7 +178,7 @@ export default {
         session: "t3-scenarios",
       }),
       app: {
-        bundleId: "com.t3tools.t3code.dev",
+        bundleId: `${APP_ID}.dev`,
         // Metro starts after the server listens, so it answering means both are up.
         readyUrl: `http://127.0.0.1:${MOBILE.metroPort}/status`,
         command: {
