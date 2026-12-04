@@ -377,7 +377,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "an analytics or crash-reporting SDK in a native module or crate",
     in: NATIVE_MANIFEST,
     pattern:
-      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|com\.segment:|["'](Sentry[\w-]*|Segment|Analytics|PostHog|Mixpanel[\w-]*|Amplitude[\w-]*|Bugsnag[\w-]*|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)|Firebase(?=["'])|Firebase\/(Analytics\w*|Crashlytics|Performance|Core))["'/]|^\s*(\[[\w.-]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*\]?\s*(=|$)/,
+      /com\.google\.firebase:firebase-(analytics|crashlytics|perf)|io\.sentry:|com\.bugsnag|com\.datadoghq|com\.mixpanel|com\.amplitude|com\.posthog|com\.segment\.analytics|com\.segment:|["'](Sentry[\w-]*|Segment|Analytics|PostHog|Mixpanel[\w-]*|Amplitude[\w-]*|Bugsnag[\w-]*|Datadog\w*|Firebase(Analytics|Crashlytics|Performance)\w*|Firebase(?=["'])|Firebase\/(Analytics\w*|Crashlytics|Performance|Core))["'/]|^\s*(\[[^\]\n]*\.)?(sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*\]?\s*(=|$)|\bpackage\s*=\s*["'](sentry|posthog|bugsnag|datadog|mixpanel|amplitude|segment)[\w.-]*["']/,
     code: true,
   },
   {
@@ -530,7 +530,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "C2",
     what: "Clerk's managed auth shells loaded outside main.tsx's gate",
     // Any specifier naming a shell: relative, from its own folder, or through the `~/` alias.
-    pattern: /["'][^"']*\b(Electron|Browser)ManagedAuthShell(\.tsx?)?["']/,
+    pattern: /["'`][^"'`]*\b(Electron|Browser)ManagedAuthShell(\.tsx?)?["'`]/,
     except: "apps/web/src/main.tsx",
     code: true,
   },
@@ -633,7 +633,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "U6",
     what: "expo-updates used by the app",
-    pattern: /["']expo-updates(\/[^"']*)?["']/,
+    pattern: /["'`]expo-updates(\/[^"'`]*)?["'`]/,
     code: true,
   },
   {
@@ -777,7 +777,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "O10",
     what: "react-grab's core (react-grab.com version check, Google Fonts); import react-grab/primitives",
-    pattern: /["']react-grab(\/(?!primitives["'])[^"']*)?["']/,
+    pattern: /["'`]react-grab(\/(?!primitives["'`])[^"'`]*)?["'`]/,
     code: true,
   },
 ];

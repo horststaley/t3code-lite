@@ -771,7 +771,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
-  ...["sentry.workspace = true", "[dependencies.sentry]"].map((line) => ({
+  ...[
+    "sentry.workspace = true",
+    "[dependencies.sentry]",
+    `crash = { package = "sentry", version = "0.34" }`,
+    `[target.'cfg(target_os = "macos")'.dependencies.sentry]`,
+  ].map((line) => ({
     what: "an analytics or crash-reporting SDK in a native module or crate",
     change: [
       edit("native/resource-monitor/Cargo.toml", "[dependencies]\n", `[dependencies]\n${line}\n`),
@@ -868,6 +873,35 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       add("apps/mobile/src/privacyProbe.ts", `const Updates = await import("expo-updates");`),
     ],
   },
+  ...[
+    {
+      what: "expo-updates used by the app",
+      path: "apps/mobile/src/privacyProbe.ts",
+      specifier: "expo-updates",
+    },
+    {
+      what: "Clerk's managed auth shells loaded outside main.tsx's gate",
+      path: "apps/web/src/privacyProbe.ts",
+      specifier: "./components/clerk/BrowserManagedAuthShell",
+    },
+    {
+      what: "react-grab's core (react-grab.com version check, Google Fonts); import react-grab/primitives",
+      path: "apps/desktop/src/privacyProbe.ts",
+      specifier: "react-grab",
+    },
+  ].map(({ what, path, specifier }) => ({
+    what,
+    change: [add(path, `const loaded = await import(\`${specifier}\`);\n`)],
+  })),
+  ...["FirebaseAnalyticsCore", "FirebaseAnalyticsIdentitySupport"].map((product) => ({
+    what: "an analytics or crash-reporting SDK in a native module or crate",
+    change: [
+      add(
+        "apps/mobile/modules/t3-web-socket/ios/Package.swift",
+        `.product(name: "${product}", package: "firebase-ios-sdk"),\n`,
+      ),
+    ],
+  })),
   {
     what: "upstream's releases, install scripts or npm package",
     change: [serverProbe(`const url = "https://registry.npmjs.org/t3";`)],
@@ -994,6 +1028,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     "'SentrySwiftUI'",
     "'BugsnagPerformance'",
     "'Firebase/AnalyticsWithoutAdIdSupport'",
+    "'FirebaseAnalyticsSwift'",
   ].map((name) => ({
     what: "an analytics or crash-reporting SDK in a native module or crate",
     change: [

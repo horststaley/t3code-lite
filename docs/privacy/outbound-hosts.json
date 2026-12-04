@@ -53,7 +53,7 @@
       "audit": ["C10"]
     },
     "api.github.com": {
-      "audit": ["U1", "U4", "U5", "C5", "C7", "I1"]
+      "audit": ["U1", "U4", "U5", "C5", "C7", "O3", "I1"]
     },
     "api.linear.app": {
       "audit": ["C7"]
@@ -374,7 +374,7 @@
       "audit": ["U3", "C10", "C14", "I1"]
     },
     "relay.t3.codes": {
-      "audit": ["C1"]
+      "audit": ["C1", "C3", "C17"]
     },
     "releases.fx.sh": {
       "audit": ["U3"]
@@ -434,7 +434,7 @@
       "notContacted": "a prefix the mobile app matches to hide bot badge images in a PR description, never fetched"
     },
     "storage.googleapis.com": {
-      "audit": ["C9", "C14"]
+      "audit": ["U3", "C9", "C14"]
     },
     "support.google.com": {
       "notContacted": "documentation the user opens from a link"
