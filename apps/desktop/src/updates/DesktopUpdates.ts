@@ -533,9 +533,13 @@ export const make = Effect.gen(function* () {
       });
     }
     const offered = yield* Ref.get(offeredFilesRef);
-    const files =
-      Option.isSome(offered) && offered.value.version === version ? offered.value.files : [];
-    yield* releaseVerifier.verify({ version, ...location, files });
+    if (Option.isNone(offered) || offered.value.version !== version) {
+      return yield* new DesktopReleaseVerifier.DesktopReleaseVerificationError({
+        version,
+        reason: "the update feed's latest offer is for another version, or could not be read",
+      });
+    }
+    yield* releaseVerifier.verify({ version, ...location, files: offered.value.files });
   });
 
   const resolveDisabledReason = Effect.gen(function* () {
@@ -1240,6 +1244,9 @@ export const make = Effect.gen(function* () {
   const handleUpdateAvailable = Effect.fn("desktop.updates.handleUpdateAvailable")(function* (
     raw: unknown,
   ) {
+    // electron-updater downloads its newest offer even when this can't read it, so an older
+    // offer's files must not stand in for it.
+    yield* Ref.set(offeredFilesRef, Option.none());
     yield* decodeUpdateInfo(raw).pipe(
       Effect.flatMap(
         Effect.fn("desktop.updates.applyUpdateAvailable")(function* (info) {

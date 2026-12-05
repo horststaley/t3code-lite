@@ -1627,6 +1627,39 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("refuses a download when the feed's newest offer can't be read", () => {
+    let offer: unknown = {
+      version: "1.2.4",
+      files: [{ url: "v3studio-1.2.4-x64.exe", sha512: "c2hhNTEy", size: 6 }],
+    };
+    const harness = makeHarness({
+      policy: managed({ feedUrl: "https://updates.example.com/t3code" }),
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", offer)),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-available", offer);
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).availableVersion, "1.2.4");
+
+        // The check before the download finds a file with only a sha2, which electron-updater
+        // would download against the feed's own checksum.
+        offer = { version: "1.2.4", files: [{ url: "other.exe", sha2: "c2hhMg==", size: 6 }] };
+        const result = yield* updates.download;
+
+        assert.isFalse(result.completed);
+        assert.equal(harness.downloadCount(), 0);
+        assert.deepEqual(harness.verifiedReleases, []);
+        const state = yield* updates.getState;
+        assert.equal(state.errorContext, "download");
+        assert.include(state.message, "could not be read");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("refuses the nightly channel without nightly", () => {
     const harness = makeHarness({ policy: managed({ allowNightly: false }) });
 
