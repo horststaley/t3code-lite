@@ -791,7 +791,9 @@ its destination; entries don't repeat that.
   mobile build has them either; `.env.example` holds none. The running server's managed policy
   always says no to Connect (`apps/server/src/policy/ManagedPolicy.ts`, `connectRemoved`), so a
   link stored in the secrets folder, for example one copied from T3 Code, is removed at startup
-  without contacting anyone, linking is refused, no connector or `cloudflared` is installed or
+  without contacting anyone, and the services that would use it (publishing agent activity, waking
+  held webhooks, the relay's webhook URL) read none of it even if it stays
+  (`apps/server/src/cloud/secretsWithoutConnect.ts`). Linking is refused, no connector or `cloudflared` is installed or
   started, and Connect-paired sessions are revoked. The CLI has no `connect` command. The relay
   service (`infra/relay`) and the workflows that deployed and previewed it are deleted, and the
   upstream sync keeps them out. A server started with the relay and Clerk settings, and with a

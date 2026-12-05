@@ -25,7 +25,9 @@ merges.
   fail when a change undoes any part of that: the server's relay URL and CLI sign-in settings stop failing, or
   something else reads `T3CODE_RELAY_URL` or a Clerk variable; `scripts/lib/public-config.ts` stops dropping
   those settings from what builds get and from its own environment; `.env.example` holds one again; the
-  running server's policy stops saying no to Connect (`connectRemoved`); the CLI gets a `connect` command;
+  running server's policy stops saying no to Connect (`connectRemoved`); the agent activity publisher, the
+  held-webhook waker or the relay delivery proof can read a stored link again (`secretsWithoutConnect.ts`); the
+  CLI gets a `connect` command;
   `infra/relay` or one of its workflows comes back; or the desktop app's pages allow Clerk's or Turnstile's
   scripts again. The bundle scan fails on the relay's or Clerk's host, Turnstile's, or upstream's Clerk key
   in a built bundle. Upstream changes to T3 Connect's own code, which stays in the source unused, need no

@@ -433,6 +433,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the relay's users reading no stored link without Connect",
+    change: [
+      edit(
+        "apps/server/src/server.ts",
+        "AgentAwarenessRelay.layer.pipe(Layer.provide(layerSecretsWithoutConnect))",
+        "AgentAwarenessRelay.layer",
+      ),
+    ],
+  },
+  {
+    what: "stored relay settings hidden from a server without Connect",
+    change: [
+      edit(
+        "apps/server/src/cloud/secretsWithoutConnect.ts",
+        "if (CONNECT_SECRETS.has(name)) return Option.none<Uint8Array>();",
+        "",
+      ),
+    ],
+  },
+  {
     what: "a server marked as allowed T3 Connect",
     change: [serverProbe(`const policy = { ...managedPolicy, connectRemoved: false };`)],
   },

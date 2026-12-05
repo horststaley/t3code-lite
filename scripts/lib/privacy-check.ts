@@ -492,6 +492,22 @@ const CONNECT_REMOVED: ReadonlyArray<Guard> = [
       /^export const allowsConnect = \(policy: PolicyDocument\) =>\s*policy\.connectRemoved !== true &&/m,
   },
   {
+    kind: "present",
+    audit: "C1",
+    what: "the relay's users reading no stored link without Connect",
+    in: "apps/server/src/server.ts",
+    pattern:
+      /\b(AgentAwarenessRelay|HeldHooksWaker|RelayDeliveryProof)\.layer\.pipe\(Layer\.provide\(layerSecretsWithoutConnect\)\)/g,
+    count: 3,
+  },
+  {
+    kind: "present",
+    audit: "C1",
+    what: "stored relay settings hidden from a server without Connect",
+    in: "apps/server/src/cloud/secretsWithoutConnect.ts",
+    pattern: /^ {8}if \(CONNECT_SECRETS\.has\(name\)\) return Option\.none<Uint8Array>\(\);$/m,
+  },
+  {
     kind: "absent",
     audit: "C1",
     what: "a server marked as allowed T3 Connect",
