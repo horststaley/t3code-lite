@@ -709,6 +709,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   },
   {
     kind: "present",
+    audit: "U1",
+    what: "the startup-recovery window's button checking only from its Ask offer",
+    in: "apps/desktop/src/app/DesktopStartupRecovery.ts",
+    pattern:
+      /\bcase "check":\s*if \(current\._tag === "Ask"\) yield\* updates\.check\("startup-recovery"\);\s*return;/,
+  },
+  {
+    kind: "present",
     audit: "C3",
     what: "Firebase Messaging's delivery metrics to Firelog off on Android",
     in: "apps/mobile/modules/t3-agent-notifications/android/src/main/AndroidManifest.xml",

@@ -12,7 +12,7 @@ Click the **Update** button at the bottom of the sidebar (web or desktop) to upd
 
 ## Check for updates
 
-The desktop app doesn't look for a new release by itself: it looks when you press **Check for Updates** in **Settings → About** or a paired device asks it to update. Turn on **Automatic update checks** there to have it look on GitHub shortly after it starts, every hour, and when your computer wakes. Either way it downloads and installs a release only when you ask, and only one signed with this fork's release key. Setting `T3CODE_DISABLE_AUTO_UPDATE` turns its updater off entirely.
+The desktop app doesn't look for a new release by itself: it looks when you press **Check for Updates** in **Settings → About** or **Check for a newer version** in the window shown when it could not start, switch the update track, or a paired device asks it to update. Turn on **Automatic update checks** there to have it look on GitHub shortly after it starts, every hour, and when your computer wakes. Either way it downloads and installs a release only when you ask, and only one signed with this fork's release key. Setting `T3CODE_DISABLE_AUTO_UPDATE` turns its updater off entirely.
 
 Agents are the same: **Settings → Maintenance → Provider update checks** is off by default, so the server asks npm and the agents' vendors for newer versions only when you update an agent, and the sidebar doesn't mark an agent as outdated. Until you turn it on, you get no notice of new agent versions or security fixes.
 

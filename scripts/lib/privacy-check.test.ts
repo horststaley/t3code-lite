@@ -2583,6 +2583,22 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  {
+    what: "the startup-recovery window's button checking only from its Ask offer",
+    // Moves the button's check to when the window opens.
+    change: [
+      edit(
+        "apps/desktop/src/app/DesktopStartupRecovery.ts",
+        '        if (current._tag === "Ask") yield* updates.check("startup-recovery");\n',
+        "",
+      ),
+      edit(
+        "apps/desktop/src/app/DesktopStartupRecovery.ts",
+        "    yield* show();\n",
+        '    yield* show();\n    yield* updates.check("startup-recovery");\n',
+      ),
+    ],
+  },
 ];
 
 const guardFor = (what: string, file?: string): Guard => {

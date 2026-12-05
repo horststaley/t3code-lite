@@ -23,7 +23,8 @@ With no setting changed and no account signed in:
 - **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
   the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)). An
   upstream sync shortened the interval to an hour; GEN-36 turned the automatic check off by default,
-  so the app asks only when the user presses Check for Updates or a paired client asks it to update.
+  so the app asks only on request: Check for Updates, the could-not-start window's Check for a newer
+  version, an update track switch, or a paired client's update.
 - **The model manifest** is fetched from upstream's GitHub repository, hourly at most once a fetch
   succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
   run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
