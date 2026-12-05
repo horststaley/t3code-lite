@@ -34,7 +34,8 @@ With no setting changed and no account signed in:
   and the vendors' release endpoints, or through the package manager that installed it, and
   Antigravity's or a managed Codex install's release when its settings are open, installed or not
   ([U3](#u3-provider-version-checks)). GEN-36 turned them off by default: with the setting
-  unchanged, the server looks a version up only when the user updates a provider.
+  unchanged, the server looks no version up, and the clients, which offer Update now only for a
+  provider found behind, offer no provider update until the user turns the setting on.
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
   process then sends is the vendor's, except where V3 Studio reads the catalog or limits itself: Cursor's
@@ -548,7 +549,9 @@ its destination; entries don't repeat that.
   outside this audit (see Limits).
 - **Trigger:** provider status refresh for each provider that is enabled and installed; on by
   default until GEN-36, which turned the setting off by default, so with no setting changed only the
-  update runner (the user's Update now or Update all) looks a version up. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
+  update runner (the user's Update now or Update all) looks a version up. The clients offer those
+  actions only for a provider whose advisory is behind the latest version, so with the setting off
+  they don't appear until the user turns it on. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
   in managed mode (settings or the Welcome page; managed mode is not the default), makes the server
   look up the release at most hourly, installed or not
   (`apps/web/src/components/settings/ProviderSetupSection.tsx:116`,
