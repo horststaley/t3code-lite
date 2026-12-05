@@ -276,6 +276,7 @@ export const KEPT_OUT_MENTION_EXEMPT: ReadonlyArray<string> = [
   "scripts/lib/upstream-sync.test.ts",
   "docs/operations/07_upstream-sync.md",
   "docs/operations/02_connect-setup.md",
+  "docs/internals/06_t3-connect.md",
   "docs/operations/06_upstream-sync-privacy-review.md",
   "scripts/lib/privacy-check.ts",
   "evals/mcp-tool-use/cases/secrets.ndjson",

@@ -423,8 +423,6 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
 
-          retention-days: 1
-
       - id: public_config
         name: Resolve production relay public config
         shell: bash

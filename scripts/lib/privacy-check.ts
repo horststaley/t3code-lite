@@ -503,6 +503,22 @@ const CONNECT_REMOVED: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "C1",
+    what: "the relay client without Connect reporting cloudflared missing instead of running it",
+    in: "apps/server/src/server.ts",
+    pattern:
+      /^ {10}resolve: Effect\.succeed\(\{ status: "missing", version: RelayClient\.CLOUDFLARED_VERSION \}\),$/m,
+  },
+  {
+    kind: "present",
+    audit: "C1",
+    what: "the scheduled tasks' relay webhook URL built from no stored link without Connect",
+    in: "apps/server/src/server.ts",
+    pattern:
+      /^const layerScheduledTaskWebhookOrigin = Layer\.effect\([\s\S]*?^\)\.pipe\(Layer\.provide\(layerSecretsWithoutConnect\)\);$/m,
+  },
+  {
+    kind: "present",
+    audit: "C1",
     what: "stored relay settings hidden from a server without Connect",
     in: "apps/server/src/cloud/secretsWithoutConnect.ts",
     pattern: /^ {8}if \(CONNECT_SECRETS\.has\(name\)\) return Option\.none<Uint8Array>\(\);$/m,

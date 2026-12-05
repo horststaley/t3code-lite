@@ -443,6 +443,26 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     ],
   },
   {
+    what: "the relay client without Connect reporting cloudflared missing instead of running it",
+    change: [
+      edit(
+        "apps/server/src/server.ts",
+        'resolve: Effect.succeed({ status: "missing", version: RelayClient.CLOUDFLARED_VERSION }),',
+        "",
+      ),
+    ],
+  },
+  {
+    what: "the scheduled tasks' relay webhook URL built from no stored link without Connect",
+    change: [
+      edit(
+        "apps/server/src/server.ts",
+        "\n).pipe(Layer.provide(layerSecretsWithoutConnect));",
+        "\n);",
+      ),
+    ],
+  },
+  {
     what: "stored relay settings hidden from a server without Connect",
     change: [
       edit(
