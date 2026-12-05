@@ -1546,7 +1546,9 @@ its destination; entries don't repeat that.
 - **Component:** web, desktop, mobile, `packages/shared`.
 - **Code:** `packages/shared/src/favicon.ts:3`, `:18`;
   `apps/mobile/src/features/threads/ThreadMarkdownImage.tsx:54`;
-  `apps/web/src/components/ChatMarkdown.tsx:1674` (Markdown images in web);
+  `apps/web/src/components/ChatMarkdown.tsx:1826` (Markdown images in web);
+  `apps/web/src/components/pullRequest/PullRequestMarkdown.tsx:100`, `:233` (videos on their own
+  line in PR and issue bodies and comments, from the forge or another site);
   `apps/web/src/components/chat/TimelineToolActivityIcon.tsx:91` (tool favicons, sent with
   `referrerPolicy="no-referrer"` at `:207`), `:105` (provider-supplied logos); provider logos
   from Claude MCP connectors' `icon_url`
@@ -1571,8 +1573,12 @@ its destination; entries don't repeat that.
   remote Markdown image, video or audio clip, with Load and "Always load from this site", and a
   generic icon in place of tool favicons and provider logos, unless "Load remote images
   automatically" is on (`remoteImagesAutoLoad`, default off,
-  `apps/web/src/components/chat/RemoteImageGate.tsx`). Workspace files, `data:` images, loopback
-  hosts and forge attachments the server fetches keep loading, and so do forge avatars. Since
+  `apps/web/src/components/chat/RemoteImageGate.tsx`); videos on their own line in PR and issue
+  bodies and comments wait behind the same placeholder. Workspace files, `data:` images, loopback
+  hosts and forge attachments the server fetches keep loading, and so do forge avatars; a forge
+  image or video the server can't fetch waits behind the placeholder, since the client would
+  load it straight from the forge's site, and a forge attachment whose kind only the server's
+  copy shows (such as GitHub's `user-attachments` links) shows a link instead. Since
   #12 the mobile app does the same: a message's held-back images keep their placeholder,
   with a bar naming the sites and offering "Load images" and "Always load from" the site (a tap
   on a placeholder loads that image), Markdown `<video>` tags don't play (the app

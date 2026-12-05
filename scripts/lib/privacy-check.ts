@@ -288,6 +288,8 @@ const CLERK_MOUNTS = [
   "apps/mobile/src/features/cloud/CloudAuthProvider.tsx",
 ];
 
+const PULL_REQUEST_MARKDOWN = "apps/web/src/components/pullRequest/PullRequestMarkdown.tsx";
+
 const exactPaths = (paths: ReadonlyArray<string>) =>
   new RegExp(`^(${paths.map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
 
@@ -943,6 +945,30 @@ export const GUARDS: ReadonlyArray<Guard> = [
     in: /^apps\/desktop\/src\//,
     except: /\.test\.ts$/,
     code: true,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "a forge video the server can't fetch held behind the remote image gate",
+    in: PULL_REQUEST_MARKDOWN,
+    pattern: /\breturn assetUrl\._tag === "Failure" \? \(\s*<RemoteImageGate src=\{fetchUrl\}/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "a video from a site no forge claims held behind the remote image gate",
+    in: PULL_REQUEST_MARKDOWN,
+    pattern:
+      /<RemoteImageGate\b[^>]*\bsrc=\{segment\.url\}[^>]*>\s*<MediaVideoPlayer\s+src=\{segment\.url\}/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "no video player in PR and issue bodies beyond the two the guards above hold",
+    in: PULL_REQUEST_MARKDOWN,
+    pattern: /<MediaVideoPlayer\b/g,
+    count: 2,
+    max: 2,
   },
   {
     kind: "absent",

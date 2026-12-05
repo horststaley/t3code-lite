@@ -19,6 +19,7 @@ import { PULL_REQUESTS_PANEL_REF } from "~/rightPanelStore";
 
 import ChatMarkdown from "../ChatMarkdown";
 import { markdownImageCopy } from "../chat/ChatMarkdownMedia";
+import { RemoteImageGate } from "../chat/RemoteImageGate";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import {
   pullRequestFootnoteExtensions,
@@ -83,15 +84,24 @@ function PullRequestHostMedia({
     if (kind === null) return fallback;
     if (kind === "image") return image;
   }
-  return (
+  const videoLabel = label ?? gt`Pull request video`;
+  const video = (
     <MediaVideoPlayer
       src={src === null ? null : src + markdownImageSourceFragment(url)}
       originalUrl={url}
-      label={label ?? gt`Pull request video`}
+      label={videoLabel}
       className="w-full"
       videoClassName="rounded-lg border border-border/60"
       onRetry={refreshAssetUrl}
     />
+  );
+  // The fallback loads straight from the forge's site, so it waits for the user like any remote video.
+  return assetUrl._tag === "Failure" ? (
+    <RemoteImageGate src={fetchUrl} alt={videoLabel}>
+      {video}
+    </RemoteImageGate>
+  ) : (
+    video
   );
 }
 
@@ -218,15 +228,17 @@ function PullRequestBodySegmentView({
       />
     );
   }
+  const videoLabel = segment.label ?? gt`Pull request video`;
   return (
-    <MediaVideoPlayer
-      key={`${segment.id}:${segment.url}`}
-      src={segment.url}
-      originalUrl={segment.url}
-      label={segment.label ?? gt`Pull request video`}
-      className="w-full"
-      videoClassName="rounded-lg border border-border/60"
-    />
+    <RemoteImageGate key={`${segment.id}:${segment.url}`} src={segment.url} alt={videoLabel}>
+      <MediaVideoPlayer
+        src={segment.url}
+        originalUrl={segment.url}
+        label={videoLabel}
+        className="w-full"
+        videoClassName="rounded-lg border border-border/60"
+      />
+    </RemoteImageGate>
   );
 }
 
