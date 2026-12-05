@@ -111,8 +111,9 @@ function EmptyMobileClients() {
         </EmptyTitle>
         <EmptyDescription>
           <T>
-            This fork has no phone app builds yet. Build the phone app from source and sign in to T3
-            Connect to get push notifications and Live Activities.
+            Build the phone app from source and sign in to T3 Connect to get push notifications and
+            Live Activities. The Android app also comes with this fork&apos;s releases once the fork
+            has its Android signing key.
           </T>
         </EmptyDescription>
       </EmptyHeader>
