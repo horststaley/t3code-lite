@@ -318,10 +318,26 @@ jobs:
         with:
           install-args: --filter=@t3tools/scripts...
 
-      - name: Download desktop builds
+      # One pattern per platform: desktop-*-* would also take a launch check's failure artifact
+      # (desktop-launch-check), which Fork CI's own build uploads in the same run.
+      - name: Download macOS builds
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: desktop-*-*
+          pattern: desktop-mac-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Download Linux builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-linux-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Download Windows builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-win-*
           merge-multiple: true
           path: release-assets
 
