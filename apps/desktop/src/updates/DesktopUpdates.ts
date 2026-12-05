@@ -89,6 +89,7 @@ const UpdateInfo = Schema.Struct({
   files: Schema.optional(
     Schema.Array(Schema.Struct({ url: Schema.String, sha512: Schema.String })),
   ),
+  packages: Schema.optional(Schema.Unknown),
 });
 
 const DownloadProgressInfo = Schema.Struct({
@@ -424,6 +425,7 @@ export const make = Effect.gen(function* () {
     Option.none<{
       readonly version: string;
       readonly files: DesktopReleaseVerifier.OfferedRelease["files"];
+      readonly webPackages: boolean;
     }>(),
   );
   // The release a track switch's database check cleared. A build crosses to another track only
@@ -537,6 +539,14 @@ export const make = Effect.gen(function* () {
       return yield* new DesktopReleaseVerifier.DesktopReleaseVerificationError({
         version,
         reason: "the update feed's latest offer is for another version, or could not be read",
+      });
+    }
+    // electron-updater installs a cached web package without its download task, which is the only
+    // place `disableWebInstaller` is checked, so an offer naming one is refused here.
+    if (offered.value.webPackages) {
+      return yield* new DesktopReleaseVerifier.DesktopReleaseVerificationError({
+        version,
+        reason: "its update feed offers a web installer package, which no release has",
       });
     }
     yield* releaseVerifier.verify({ version, ...location, files: offered.value.files });
@@ -1252,7 +1262,11 @@ export const make = Effect.gen(function* () {
         Effect.fn("desktop.updates.applyUpdateAvailable")(function* (info) {
           yield* Ref.set(
             offeredFilesRef,
-            Option.some({ version: info.version, files: info.files ?? [] }),
+            Option.some({
+              version: info.version,
+              files: info.files ?? [],
+              webPackages: info.packages != null,
+            }),
           );
           const state = yield* Ref.get(updateStateRef);
           if (!(yield* offerable(info.version, state))) {

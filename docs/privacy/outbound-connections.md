@@ -435,7 +435,7 @@ its destination; entries don't repeat that.
 - **Code:** `apps/desktop/src/updates/DesktopUpdates.ts:65`, `:66` (15 s delay, 4 h poll), `:1094`,
   `:1109`, `:1349` (mirror from a managed policy), `:1372` (no automatic download);
   `apps/desktop/src/electron/ElectronUpdater.ts`; the release-key check before a download at
-  `:800`, `apps/desktop/src/updates/DesktopReleaseVerifier.ts`; feed baked into `app-update.yml` by
+  `:810`, `apps/desktop/src/updates/DesktopReleaseVerifier.ts`; feed baked into `app-update.yml` by
   `scripts/build-desktop-artifact.ts:2731` from `T3CODE_DESKTOP_UPDATE_REPOSITORY` or
   `GITHUB_REPOSITORY`; remote update requests from a client,
   `apps/server/src/cloud/selfUpdate.ts:158`, `:185` to
@@ -682,7 +682,7 @@ its destination; entries don't repeat that.
 
 - **Component:** desktop, `packages/ssh`.
 - **Code:** `apps/desktop/src/ssh/DesktopSshEnvironment.ts:96` (asks for the desktop app's own
-  version, release base URL only from `T3CODE_RELEASE_BASE_URL`), `packages/ssh/src/tunnel.ts:1170`
+  version, release base URL only from `T3CODE_RELEASE_BASE_URL`), `packages/ssh/src/tunnel.ts:1190`
   (base URL from `cliReleaseDownloadBaseUrl`), `:575` (the remote script fetches `SHA256SUMS` and
   `SHA256SUMS.sig`, checks the signature with `ssh-keygen`, then fetches the archive and runs it); default base URL `packages/shared/src/cliRelease.ts:45`.
 - **Destination:** `github.com` release downloads of `pingdotgg/t3code`, fetched by the remote

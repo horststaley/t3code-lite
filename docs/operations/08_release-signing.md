@@ -15,8 +15,9 @@ without it:
   release's `latest*.yml`, and each file in the updater's newest offer must have its sha512 in
   one of them that is for the offered version. A download is refused when the app can't read that
   offer, or when the signed manifests are for another version.
-  The updater refuses web installer packages (a `latest*.yml`'s `packages`), which the check
-  doesn't cover; the app ships none.
+  It also refuses an offer that names a web installer package (a `latest*.yml`'s `packages`),
+  which the check doesn't cover and electron-updater would install from its cache unchecked; the
+  app ships none, and electron-updater's own `disableWebInstaller` is set too.
 
 The public key is built in, in three places that `scripts/install.test.ts` keeps equal:
 

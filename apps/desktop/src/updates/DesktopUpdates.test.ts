@@ -1660,6 +1660,37 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("refuses an offer that names a web installer package, even one already cached", () => {
+    const offer = {
+      version: "1.2.4",
+      files: [{ url: "v3studio-1.2.4-x64.exe", sha512: "c2hhNTEy", size: 6 }],
+      packages: { x64: { path: "package-1.2.4.7z", sha512: "cGFja2FnZQ==", size: 6 } },
+    };
+    const harness = makeHarness({
+      policy: managed({ feedUrl: "https://updates.example.com/t3code" }),
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", offer)),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-available", offer);
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).availableVersion, "1.2.4");
+
+        const result = yield* updates.download;
+
+        assert.isFalse(result.completed);
+        assert.equal(harness.downloadCount(), 0);
+        assert.deepEqual(harness.verifiedReleases, []);
+        const state = yield* updates.getState;
+        assert.equal(state.errorContext, "download");
+        assert.include(state.message, "web installer package");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("refuses the nightly channel without nightly", () => {
     const harness = makeHarness({ policy: managed({ allowNightly: false }) });
 
