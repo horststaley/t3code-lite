@@ -11,9 +11,9 @@ import { expect, it } from "vite-plus/test";
 const ROOT = NodeURL.fileURLToPath(new URL("../..", import.meta.url));
 
 const SHIPPED = [
-  "apps/{server,web,desktop,mobile}/src/**/*.{ts,tsx,js,mjs}",
+  "apps/{server,web,desktop,mobile}/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
   "apps/desktop/gnome-extension/**/*.js",
-  "packages/*/src/**/*.{ts,tsx,js,mjs}",
+  "packages/*/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
   // The apps' names, descriptions and the permission prompts the OS shows, renamed by
   // `rebrandConfig` and `rebrandText`.
   "apps/mobile/app.config.ts",
@@ -120,7 +120,7 @@ function stringsIn(path: string, source: string): ReadonlyArray<Shown> {
   // JavaScript is read as JSX, as the mobile build reads it; in TypeScript, `<T>x` is a cast.
   const kind = path.endsWith("x")
     ? ts.ScriptKind.TSX
-    : /\.m?js$/.test(path)
+    : /\.[cm]?js$/.test(path)
       ? ts.ScriptKind.JSX
       : ts.ScriptKind.TS;
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
@@ -191,9 +191,11 @@ it("reads a string's text as it ships, escapes and character references resolved
   expect(stringsIn("apps/web/src/a.ts", String.raw`const notice = "T\u0033 is ready";`)).toEqual([
     { at: "apps/web/src/a.ts:1", text: "T3 is ready" },
   ]);
-  expect(stringsIn("apps/mobile/src/a.js", "export const a = () => <p>T3 is ready</p>;")).toEqual([
-    { at: "apps/mobile/src/a.js:1", text: "T3 is ready" },
-  ]);
+  for (const path of ["apps/mobile/src/a.js", "apps/mobile/src/a.jsx", "apps/web/src/a.cjs"]) {
+    expect(stringsIn(path, "export const a = () => <p>T3 is ready</p>;")).toEqual([
+      { at: `${path}:1`, text: "T3 is ready" },
+    ]);
+  }
   expect(
     stringsIn(
       "apps/web/src/a.tsx",
