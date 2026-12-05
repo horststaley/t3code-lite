@@ -94,8 +94,8 @@ export const KEPT_T3_NAME = new RegExp(
 /**
  * Any of `KEPT_T3` as a translation may write it: its words and marks with any run of spaces,
  * dashes or soft hyphens between them, or none ("T3-Connections", "T3\u00a0Connect", "}=T3 ;",
- * "T3\u2011Head\u2011Moved\u2011At"); each word but "T3" with its first letter in either case
- * ("T3-Relay"); and so any longer word it starts ("T3 Connects").
+ * "T3\u2011Head\u2011Moved\u2011At"); each word but "T3" in any case ("T3-Relay", "T3 CONNECT");
+ * and so any longer word it starts ("T3 Connects").
  */
 export const KEPT_T3_STEM = new RegExp(
   KEPT_T3.map((kept) =>
@@ -103,7 +103,10 @@ export const KEPT_T3_STEM = new RegExp(
       .map((token) =>
         token === "T3" || !/^\w/.test(token)
           ? escapeRegExp(token)
-          : `[${token[0]?.toUpperCase()}${token[0]?.toLowerCase()}]${escapeRegExp(token.slice(1))}`,
+          : token.replaceAll(
+              /[a-z]/gi,
+              (letter) => `[${letter.toUpperCase()}${letter.toLowerCase()}]`,
+            ),
       )
       .join(String.raw`[\s\p{Pd}\u00ad]*`),
   ).join("|"),

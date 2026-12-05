@@ -263,6 +263,7 @@ describe("rebrandCatalog", () => {
     );
     for (const translation of [
       "T3-Threads über das T3-Relay erstellen",
+      "T3-Threads über T3 CONNECT",
       "T3-Threads, const { workflow }=T3;",
       "Skapa T3-trådar via T3\u00a0Connects tjänst",
       "T3-Threads über T3\u2011Connect laufen",
