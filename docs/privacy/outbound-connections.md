@@ -182,8 +182,8 @@ checks are kept too: the desktop app's, against the fork's own releases
 
 Lower risks worth knowing: Clerk loads at startup in Connect-enabled builds before anyone signs in
 ([C2](#c2-clerk-loaded-at-startup); #5 defers it to the first T3 Connect sign-in); with agent
-activity publishing on (the linking default, still from the mobile app; #10 turns it off when
-linking from the web or desktop app), project and thread titles and agent status go to the relay, and on to Apple or Google for registered phones
+activity publishing on (turned on when linking from the mobile app or with the CLI's
+`connect link --publish-only`; #10 turns it off when linking from the web or desktop app), project and thread titles and agent status go to the relay, and on to Apple or Google for registered phones
 ([C3](#c3-agent-activity-publishing-and-push-notifications)); Google learns the hostnames of links
 in rendered Markdown (chat, file previews, PR and issue bodies) ([O5](#o5-google-favicon-service);
 removed by #5); the clients load favicons and Markdown images straight from third-party sites
