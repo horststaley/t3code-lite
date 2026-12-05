@@ -69,10 +69,10 @@ export function resolveStartupRecoveryOffer(
   if (updateVersion !== null && updateVersion !== update.notAppliedVersion) {
     return { _tag: "Update", version: updateVersion };
   }
-  // A newer release can know a key this one refuses; an older one or the releases page cannot help.
-  if (managedPolicy) return { _tag: "ManagedPolicy" };
   // With automatic checks off, the release feed is asked only after the user presses the button.
   if (update.enabled && update.status === "idle" && !automaticChecks) return { _tag: "Ask" };
+  // A newer release can know a key this one refuses; an older one or the releases page cannot help.
+  if (managedPolicy) return { _tag: "ManagedPolicy" };
   if (update.enabled && (update.status === "idle" || update.status === "checking")) {
     return { _tag: "Checking" };
   }

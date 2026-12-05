@@ -69,6 +69,15 @@ describe("resolveStartupRecoveryOffer", () => {
     ).toEqual({ _tag: "Reinstall", version: "0.1.2" });
   });
 
+  it("asks before checking when a managed policy stopped the start, since a newer version can read it", () => {
+    expect(
+      resolveStartupRecoveryOffer(updateState({ status: "idle" }), "0.1.2", true, false),
+    ).toEqual({ _tag: "Ask" });
+    expect(
+      resolveStartupRecoveryOffer(updateState({ status: "up-to-date" }), "0.1.2", true, false),
+    ).toEqual({ _tag: "ManagedPolicy" });
+  });
+
   it("offers the last version that started when no update exists", () => {
     expect(resolveStartupRecoveryOffer(updateState({ status: "up-to-date" }), "0.1.2")).toEqual({
       _tag: "Reinstall",
