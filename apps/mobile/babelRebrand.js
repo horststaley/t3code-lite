@@ -1,7 +1,6 @@
-// Puts the fork's name wherever upstream's shows, and its command wherever text names `t3`: the
-// same swaps packages/shared/src/brand.ts makes in the web, desktop and server bundles, written out
-// here because Babel loads plain CommonJS (babelRebrand.test.ts checks they match).
-// Upstream's name stays only where it is written with a no-break space (`T3\u00a0Code`).
+// The swaps packages/shared/src/brand.ts makes in the web, desktop and server bundles (upstream's
+// name, its "T3" in listed phrases, its command), written out because Babel loads plain CommonJS
+// (babelRebrand.test.ts checks they match). A no-break space keeps the name: `T3\u00a0Code`.
 const UPSTREAM_NAME = /T3\x20Code/g;
 const PRODUCT_NAME = "V3 Studio";
 const UPSTREAM_COMMAND = /(?<=^|[\s`'"/\\(])t3(?=(?:\.(?:exe|cmd))?(?:$|[\s`'"@]|[.,:;!?](?!\w)))/g;
@@ -9,10 +8,48 @@ const ENCODED = /^(?:data:[^,]*,)?[\w+/=-]{64,}$/;
 const BARE_ID = /^t3[.,:;!?]?$/;
 const NOT_COMMAND = /(?<![\w./-])t3\/[\w-]|\bt3 chat\b/i;
 const CLI_NAME = "v3studio";
+const UPSTREAM_SHORTHAND = [
+  "{T3} thread",
+  "{T3} home",
+  "{T3} server",
+  "{T3} Server",
+  "{T3}'s",
+  "{T3} process",
+  "{T3} system footprint",
+  "{T3} operations",
+  "{T3} runtime",
+  "{T3} environment",
+  "{T3} backend",
+  "{T3} tool",
+  "{T3} MCP",
+  "{T3} turn",
+  "{T3} project file",
+  "{T3} releases",
+  "{T3} could",
+  "{T3} cannot",
+  "{T3} fetches",
+  "{T3} shows",
+  "{T3} wakes",
+  "{T3} stops",
+  "{T3} adds",
+  "Restart {T3} to",
+  "Restart {T3} and",
+  "Start {T3} to",
+  "Start {T3} once",
+  "Run {T3} as",
+  "run {T3} with",
+];
+const JOINS_T3 = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}_\p{Pd}\u00ad`;
+const SHORTHAND = new RegExp(
+  `(?<![${JOINS_T3}])(?:${UPSTREAM_SHORTHAND.map((phrase) => phrase.replace("{T3}", "T3").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+  "gu",
+);
 
 // A bare `t3` names an id, except as JSX text, where it is the command shown.
 const rename = (value, jsxText = false) => {
-  const named = value.replace(UPSTREAM_NAME, PRODUCT_NAME);
+  const named = value
+    .replace(UPSTREAM_NAME, PRODUCT_NAME)
+    .replace(SHORTHAND, (phrase) => phrase.replace("T3", PRODUCT_NAME));
   if ((BARE_ID.test(named) && !jsxText) || ENCODED.test(named) || NOT_COMMAND.test(named)) {
     return named;
   }
@@ -56,4 +93,6 @@ module.exports.swaps = {
   BARE_ID,
   NOT_COMMAND,
   CLI_NAME,
+  UPSTREAM_SHORTHAND,
+  SHORTHAND,
 };

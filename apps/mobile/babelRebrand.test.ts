@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - loads Babel and the plugin the way babel.config.js does.
+import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import { expect, it } from "vite-plus/test";
 
@@ -8,8 +9,10 @@ import {
   ENCODED,
   NOT_COMMAND,
   PRODUCT_NAME,
+  SHORTHAND,
   UPSTREAM_COMMAND,
   UPSTREAM_NAME,
+  UPSTREAM_SHORTHAND,
 } from "../../packages/shared/src/brand.ts";
 
 const requireHere = NodeModule.createRequire(__filename);
@@ -51,6 +54,26 @@ it("renames upstream's command in text but keeps ids", () => {
   expect(out).toContain("`tab\\t3 ${a}`");
 });
 
+it("renames the shorthand in listed phrases but keeps T3 Tools' services and code", () => {
+  const out = transform(
+    'const a = "Create T3 threads"; const b = `${a} T3\'s browser`; const c = <T>Sign in to T3 Connect</T>; const d = "T3.workflow";',
+  );
+  expect(out).toContain('"Create V3 Studio threads"');
+  expect(out).toContain("`${a} V3 Studio's browser`");
+  expect(out).toContain("Sign in to T3 Connect");
+  expect(out).toContain('"T3.workflow"');
+});
+
+it("leaves the shared brand module's own phrase list as it is", () => {
+  const source = NodeFS.readFileSync(
+    new URL("../../packages/shared/src/brand.ts", import.meta.url),
+    "utf8",
+  );
+  const out = transform(source);
+  for (const phrase of UPSTREAM_SHORTHAND) expect(out).toContain(JSON.stringify(phrase));
+  expect(out).not.toContain("V3 Studio thread");
+});
+
 it("makes the same swaps as the shared brand module", () => {
   const { swaps } = rebrand as { swaps: Record<string, unknown> };
   expect(swaps).toEqual({
@@ -61,5 +84,7 @@ it("makes the same swaps as the shared brand module", () => {
     BARE_ID,
     NOT_COMMAND,
     CLI_NAME,
+    UPSTREAM_SHORTHAND,
+    SHORTHAND,
   });
 });

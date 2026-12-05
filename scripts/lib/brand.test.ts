@@ -2,6 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 
 import { Rolldown } from "vite-plus/pack";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -57,6 +58,38 @@ describe("rebrandPlugin", () => {
     expect(chunk.code).toContain('3", "f(t3)", "AAAA/t3+AAAA');
     expect(chunk.code).not.toContain("v3studio+");
     expect(chunk.code).toContain('"Run\\nv3studio up"');
+  });
+
+  it("renames the app's shorthand in listed phrases, never bare T3 or code", async () => {
+    const chunk = await bundle(
+      [
+        "const T3 = { workflow: (name) => name };",
+        'console.log(T3.workflow("Create T3 threads"), `T3\'s browser ${T3.workflow("x")} on the T3 server`);',
+        'console.log("T3", "Sign in to T3 Connect", "T3-Head-Moved-At", "Call T3.workflow(…)");',
+      ].join("\n"),
+    );
+    expect(chunk.code).toContain('T3.workflow("Create V3 Studio threads")');
+    expect(chunk.code).toContain(
+      '`V3 Studio\'s browser ${T3.workflow("x")} on the V3 Studio server`',
+    );
+    expect(chunk.code).toContain(
+      '"T3", "Sign in to T3 Connect", "T3-Head-Moved-At", "Call T3.workflow(…)"',
+    );
+  });
+
+  it("leaves the brand module's own phrase list working once bundled", async () => {
+    const brand = NodeURL.fileURLToPath(
+      new URL("../../packages/shared/src/brand.ts", import.meta.url),
+    );
+    const chunk = await bundle(`export { rebrandText } from ${JSON.stringify(brand)};`);
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-rebrand-"));
+    directories.push(directory);
+    const output = NodePath.join(directory, "brand.mjs");
+    NodeFS.writeFileSync(output, chunk.code.replace(/\/\/# sourceMappingURL=.*$/m, ""));
+    const bundled: { rebrandText: (text: string) => string } = await import(
+      NodeURL.pathToFileURL(output).href
+    );
+    expect(bundled.rebrandText("Create T3 threads")).toBe("Create V3 Studio threads");
   });
 
   it("renames a bare t3 only as an element's child", async () => {
