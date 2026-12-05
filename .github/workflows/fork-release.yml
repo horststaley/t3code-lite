@@ -23,10 +23,15 @@ permissions:
   contents: read
 
 jobs:
+  # Runs none of the repository's code: no checkout. It needs contents: write only because GitHub
+  # lists draft releases to a token that can push, and an earlier run's draft must stop this one.
   preflight:
     name: Preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
     outputs:
       version: ${{ steps.check.outputs.version }}
       tag: ${{ steps.check.outputs.tag }}
@@ -52,12 +57,17 @@ jobs:
             exit 1
           fi
           tag="v$version"
-          if gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2>/dev/null; then
+          # Both lookups list matches, so a failed API call stops the run instead of reading as none.
+          tags="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" \
+            --jq "[.[] | select(.ref == \"refs/tags/$tag\")] | length")"
+          if [[ "$tags" != 0 ]]; then
             echo "::error::The tag $tag already exists."
             exit 1
           fi
-          if gh release view "$tag" --json tagName >/dev/null 2>&1; then
-            echo "::error::A release named $tag already exists, perhaps as a draft."
+          releases="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name == \"$tag\")] | length" | awk '{ n += $1 } END { print n + 0 }')"
+          if [[ "$releases" != 0 ]]; then
+            echo "::error::A release for $tag already exists, perhaps as a draft; publish or delete it first."
             exit 1
           fi
           passed="$(gh api "repos/$GH_REPO/actions/workflows/fork-ci.yml/runs?head_sha=$SHA&event=push&status=success" --jq .total_count)"

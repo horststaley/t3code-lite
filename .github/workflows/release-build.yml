@@ -274,6 +274,8 @@ jobs:
       version: ${{ inputs.version }}
       ref: ${{ inputs.ref }}
       sign: ${{ inputs.sign_apk }}
+      # Fork CI's own Android job runs beside this one; a shared name would let assemble take its APK.
+      artifact_prefix: v3studio-release-android
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -360,40 +362,35 @@ jobs:
           rm -f release-assets/builder-debug.yml
           node scripts/merge-release-update-manifests.ts --without-mac release-assets
 
+      # Exactly these files, so a build that drops one (a ZIP, a blockmap) or adds one fails here.
       - name: Check the release's files
         env:
           VERSION: ${{ inputs.version }}
+          SIGNED: ${{ inputs.sign_apk }}
         run: |
           set -euo pipefail
-          cd release-assets
-          shopt -s nullglob
-          status=0
-          for name in \
-            "v3studio-${VERSION}-darwin-arm64.tar.gz" \
-            "v3studio-${VERSION}-linux-arm64.tar.gz" \
-            "v3studio-${VERSION}-linux-x64.tar.gz" \
-            "v3studio-${VERSION}-win32-arm64.zip" \
-            "v3studio-${VERSION}-win32-x64.zip" \
-            latest.yml latest-linux.yml latest-linux-arm64.yml; do
-            if [[ ! -f "$name" ]]; then
-              echo "::error::The release is missing $name."
-              status=1
-            fi
+          apk="v3studio-${VERSION}-android"
+          [[ "$SIGNED" == "true" ]] || apk="${apk}-unsigned"
+          expected=("${apk}.apk" latest.yml latest-linux.yml latest-linux-arm64.yml)
+          for arch in arm64 x64; do
+            for file in dmg zip exe; do
+              expected+=("V3-Studio-${VERSION}-${arch}.${file}" "V3-Studio-${VERSION}-${arch}.${file}.blockmap")
+            done
           done
-          for pattern in '*.dmg' '*.exe' '*.AppImage' '*.deb'; do
-            # shellcheck disable=SC2206 # the pattern is meant to expand here
-            files=($pattern)
-            if [[ ${#files[@]} -ne 2 ]]; then
-              echo "::error::Expected two $pattern files (one per architecture), found ${#files[@]}."
-              status=1
-            fi
-          done
-          apks=(v3studio-*-android*.apk)
-          if [[ ${#apks[@]} -ne 1 ]]; then
-            echo "::error::Expected one APK, found ${#apks[@]}."
-            status=1
+          expected+=(
+            "V3-Studio-${VERSION}-amd64.deb" "V3-Studio-${VERSION}-arm64.deb"
+            V3-Studio-x86_64.AppImage V3-Studio-arm64.AppImage
+            "v3studio-${VERSION}-darwin-arm64.tar.gz"
+            "v3studio-${VERSION}-linux-arm64.tar.gz" "v3studio-${VERSION}-linux-x64.tar.gz"
+            "v3studio-${VERSION}-win32-arm64.zip" "v3studio-${VERSION}-win32-x64.zip"
+          )
+          want="$(printf '%s\n' "${expected[@]}" | LC_ALL=C sort)"
+          have="$(find release-assets -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)"
+          if [[ "$want" != "$have" ]]; then
+            echo "::error::The release's files aren't the expected ${#expected[@]} (< missing, > unexpected)."
+            diff <(echo "$want") <(echo "$have") || true
+            exit 1
           fi
-          exit "$status"
 
       # Installers, the server and the desktop updater check files against this, so it's written
       # from the bytes that are uploaded, in this job, last.
