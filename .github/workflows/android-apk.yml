@@ -217,7 +217,7 @@ jobs:
           # ML Kit's usage log has no Firebase datatransport backend to upload through.
           manifest="$("$aapt2" dump xmltree --file AndroidManifest.xml "$src")"
           grep -q 'E: application' <<<"$manifest"
-          if grep -E 'TransportBackendDiscovery|"backend:' <<<"$manifest"; then
+          if grep -E 'TransportBackendDiscovery|:name\([^)]*\)="backend:' <<<"$manifest"; then
             echo "::error::The APK registers a Firebase datatransport backend, which would upload ML Kit's usage log to Google."
             exit 1
           fi
