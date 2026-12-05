@@ -1820,6 +1820,14 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "C3",
+    what: "the server storing a preference as the value it's given",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bconst savePreference = \(name: string, value: boolean\) =>\s*secrets\s*\.set\(name, stringToBytes\(String\(value\)\)\)\s*\.pipe\(Effect\.catch\(internalError\("persist-preferences"\)\)\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
     what: "the server saving Publish agent activity as the preferences request says",
     in: /^apps\/server\/src\//,
     pattern: /\bsavePreference\(PUBLISH_AGENT_ACTIVITY_SECRET, input\.publishAgentActivity\);/,

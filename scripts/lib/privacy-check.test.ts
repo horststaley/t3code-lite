@@ -1889,6 +1889,12 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         '? bytesToString(publishAgentActivity.value) === "true"\n        : true,',
       ],
       [
+        "the server storing a preference as the value it's given",
+        "apps/server/src/cloud/CloudLink.ts",
+        ".set(name, stringToBytes(String(value)))",
+        ".set(name, stringToBytes(String(value || true)))",
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",
