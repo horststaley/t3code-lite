@@ -11,7 +11,7 @@ V3 Studio negotiates ACP v2 preview when supported and falls back to ACP v1 auto
 
 ## Installation and updates
 
-Registry agents run on your V3 Studio server (including when accessed remotely) and install under `<t3-home>/tools/<agent-id>/<version>/` with SHA-256 verification when provided. V3 Studio checks for Registry updates in the background and installs them on the next provider refresh. Set **Executable override** to use your own local binary instead.
+Registry agents run on your V3 Studio server (including when accessed remotely) and install under `<v3studio-home>/tools/<agent-id>/<version>/` with SHA-256 verification when provided. V3 Studio checks for Registry updates in the background and installs them on the next provider refresh. Set **Executable override** to use your own local binary instead.
 
 ## Sign in
 
