@@ -497,8 +497,8 @@ const CONNECT_REMOVED: ReadonlyArray<Guard> = [
     what: "the relay's users reading no stored link without Connect",
     in: "apps/server/src/server.ts",
     pattern:
-      /\b(AgentAwarenessRelay|HeldHooksWaker|RelayDeliveryProof)\.layer\.pipe\(Layer\.provide\(layerSecretsWithoutConnect\)\)/g,
-    count: 3,
+      /\b(AgentAwarenessRelay|HeldHooksWaker|RelayDeliveryProof|ConnectReachability)\.layer\.pipe\(Layer\.provide\(layerSecretsWithoutConnect\)\)/g,
+    count: 4,
   },
   {
     kind: "present",

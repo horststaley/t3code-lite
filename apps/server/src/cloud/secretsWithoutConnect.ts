@@ -26,7 +26,7 @@ const CONNECT_SECRETS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The secret store as the relay's users see it. Without Connect they read none of its stored
+ * The secret store as the relay's users and the Connect reachability check see it. Without Connect they read none of its stored
  * settings, even ones a failed startup unlink left behind or a copied-in data folder brought (GEN-33).
  */
 export const layer = Layer.effect(

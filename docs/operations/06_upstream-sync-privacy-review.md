@@ -26,7 +26,9 @@ merges.
   something else reads `T3CODE_RELAY_URL` or a Clerk variable; `scripts/lib/public-config.ts` stops dropping
   those settings from what builds get and from its own environment; `.env.example` holds one again; the
   running server's policy stops saying no to Connect (`connectRemoved`); the agent activity publisher, the
-  held-webhook waker or the relay delivery proof can read a stored link again (`secretsWithoutConnect.ts`); the
+  held-webhook waker, the relay delivery proof, the scheduled tasks' webhook origin or the tunnel reachability
+  check can read a stored link again (`secretsWithoutConnect.ts`); the relay client runs `cloudflared` for its
+  version again; the
   CLI gets a `connect` command;
   `infra/relay` or one of its workflows comes back; or the desktop app's pages allow Clerk's or Turnstile's
   scripts again. The bundle scan fails on the relay's or Clerk's host, Turnstile's, or upstream's Clerk key

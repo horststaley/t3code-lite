@@ -1453,7 +1453,13 @@ const layerMakeServer = Layer.unwrap(
     );
 
     return layerServerApplication.pipe(
-      Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
+      Layer.provide(
+        CloudLink.layer.pipe(
+          Layer.provideMerge(
+            ConnectReachability.layer.pipe(Layer.provide(layerSecretsWithoutConnect)),
+          ),
+        ),
+      ),
       Layer.provideMerge(layerRuntimeServices),
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(
