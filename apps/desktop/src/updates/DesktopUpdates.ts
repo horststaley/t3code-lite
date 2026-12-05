@@ -1488,6 +1488,9 @@ export const make = Effect.gen(function* () {
 
       yield* electronUpdater.setAutoDownload(false);
       yield* electronUpdater.setAutoInstallOnAppQuit(false);
+      // A web installer's package (latest.yml's `packages`) would be downloaded with only the
+      // feed's sha512, which the release check never sees. The app ships no web installer.
+      yield* electronUpdater.setDisableWebInstaller(true);
       yield* applyAutoUpdaterChannel(settings.updateChannel);
       yield* electronUpdater.setDisableDifferentialDownload(
         isArm64HostRunningIntelBuild(environment.runtimeInfo),

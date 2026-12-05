@@ -435,7 +435,7 @@ its destination; entries don't repeat that.
 - **Code:** `apps/desktop/src/updates/DesktopUpdates.ts:65`, `:66` (15 s delay, 4 h poll), `:1094`,
   `:1109`, `:1349` (mirror from a managed policy), `:1372` (no automatic download);
   `apps/desktop/src/electron/ElectronUpdater.ts`; the release-key check before a download at
-  `:762`, `apps/desktop/src/updates/DesktopReleaseVerifier.ts`; feed baked into `app-update.yml` by
+  `:796`, `apps/desktop/src/updates/DesktopReleaseVerifier.ts`; feed baked into `app-update.yml` by
   `scripts/build-desktop-artifact.ts:2731` from `T3CODE_DESKTOP_UPDATE_REPOSITORY` or
   `GITHUB_REPOSITORY`; remote update requests from a client,
   `apps/server/src/cloud/selfUpdate.ts:158`, `:185` to

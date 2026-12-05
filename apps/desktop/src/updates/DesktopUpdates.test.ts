@@ -667,6 +667,19 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("refuses web installer packages, which the release check never sees", () => {
+    const harness = makeHarness();
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        assert.isFalse(harness.disableWebInstaller());
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.isTrue(harness.disableWebInstaller());
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("installs the retained download when a stale feed offers an older release", () => {
     let published: string | null = "1.2.5";
     let installedVersion: string | null | undefined;

@@ -13,6 +13,8 @@ without it:
 - The desktop updater checks it before electron-updater downloads anything
   (`apps/desktop/src/updates/DesktopReleaseVerifier.ts`). The signed `SHA256SUMS` must list the
   release's `latest*.yml`, and each file the updater offers must have its sha512 in one of them.
+  The updater refuses web installer packages (a `latest*.yml`'s `packages`), which the check
+  doesn't cover; the app ships none.
 
 The public key is built in, in three places that `scripts/install.test.ts` keeps equal:
 
