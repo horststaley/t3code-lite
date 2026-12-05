@@ -1,7 +1,7 @@
 /**
  * DesktopReleaseVerifier - before a download, requires the offered files' sha512 in a latest*.yml
- * that the release key's signed SHA256SUMS lists. It must run before, not after: macOS stages a
- * downloaded update to apply on the next start.
+ * for the offered version that the release key's signed SHA256SUMS lists. It must run before, not
+ * after: macOS stages a downloaded update to apply on the next start.
  *
  * @module DesktopReleaseVerifier
  */
@@ -23,6 +23,8 @@ const CHECKSUMS_FILE = "SHA256SUMS";
 const FETCH_TIMEOUT = Duration.seconds(30);
 // A feed's files list `sha512: <base64>`, quoted or not, as a list item's key or under one.
 const SHA512_LINE = /^\s*(?:-\s+)?sha512:\s*(['"]?)([A-Za-z0-9+/]+={0,2})\1\s*$/;
+// Its release's version, a top-level `version: <version>`.
+const VERSION_LINE = /^version:\s*(['"]?)([^'"\s]+)\1\s*$/;
 
 /** An update electron-updater offers: where its release's files are, and what it would download. */
 export interface OfferedRelease {
@@ -65,14 +67,19 @@ export function releaseFileUrl(baseUrl: string, name: string): string {
   return url.toString();
 }
 
-/** The sha512 values a latest*.yml lists for its files. */
-function listedSha512s(yml: string): ReadonlySet<string> {
-  const values = new Set<string>();
+/** The version a latest*.yml is for, and the sha512 values it lists for its files. */
+function readManifest(yml: string): {
+  readonly version: string | undefined;
+  readonly sha512s: ReadonlySet<string>;
+} {
+  let version: string | undefined;
+  const sha512s = new Set<string>();
   for (const line of yml.split(/\r?\n/)) {
+    version ??= VERSION_LINE.exec(line)?.[2];
     const value = SHA512_LINE.exec(line)?.[2];
-    if (value !== undefined) values.add(value);
+    if (value !== undefined) sha512s.add(value);
   }
-  return values;
+  return { version, sha512s };
 }
 
 const make = Effect.gen(function* () {
@@ -109,7 +116,10 @@ const make = Effect.gen(function* () {
       return yield* fail("its checksums are not signed by the V3 Studio release key");
     }
 
+    // Only manifests for the offered version count: another release's signed checksums, replayed
+    // under this version's directory, must not pass its older files off as this version.
     const signedSha512s = new Set<string>();
+    let forVersion = false;
     for (const [name, expected] of parseChecksums(new TextDecoder().decode(checksums))) {
       if (!name.endsWith(".yml")) continue;
       const yml = yield* fetchFile(release.feedUrl, name);
@@ -117,8 +127,12 @@ const make = Effect.gen(function* () {
       if (Hex.encode(new Uint8Array(digest)) !== expected) {
         return yield* fail(`its ${name} does not match its signed checksums`);
       }
-      for (const value of listedSha512s(new TextDecoder().decode(yml))) signedSha512s.add(value);
+      const manifest = readManifest(new TextDecoder().decode(yml));
+      if (manifest.version !== release.version) continue;
+      forVersion = true;
+      for (const value of manifest.sha512s) signedSha512s.add(value);
     }
+    if (!forVersion) return yield* fail("its signed update manifests are for another version");
 
     if (release.files.length === 0) return yield* fail("the update feed lists no files");
     const unsigned = release.files.find((file) => !signedSha512s.has(file.sha512));

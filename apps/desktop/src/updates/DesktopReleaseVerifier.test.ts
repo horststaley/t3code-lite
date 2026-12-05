@@ -178,6 +178,29 @@ describe("DesktopReleaseVerifier", () => {
     }),
   );
 
+  it.effect("refuses another version's signed release, replayed under this version", () =>
+    Effect.gen(function* () {
+      const release = yield* signedRelease;
+      const newer = "https://github.com/horststaley/v3studio/releases/download/v9.9.9/";
+      assert.equal(
+        yield* reasonOf(
+          verify(release, {
+            offer: { ...offered, version: "9.9.9", checksumsUrl: newer, feedUrl: newer },
+          }),
+        ),
+        "its signed update manifests are for another version",
+      );
+      // A quoted version is the same version.
+      const quotedYml = latestMac.replace("version: 1.2.4", "version: '1.2.4'");
+      const quotedSums = `${yield* sha256(quotedYml)}  latest-mac.yml\n`;
+      yield* verify({
+        checksums: quotedSums,
+        signature: signer.sign(quotedSums),
+        files: { "latest-mac.yml": quotedYml },
+      });
+    }),
+  );
+
   it.effect("refuses a file no signed latest*.yml lists", () =>
     Effect.gen(function* () {
       const release = yield* signedRelease;
