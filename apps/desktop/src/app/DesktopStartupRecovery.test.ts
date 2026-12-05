@@ -335,88 +335,108 @@ it.effect("installs the build the update action downloaded, not the one it offer
   ).pipe(Effect.provide(DesktopState.layer)),
 );
 
+// A recovery window over the default settings (automatic update checks off) and a stand-in updater.
+const showRecoveryWithDefaultSettings = (latest: DesktopUpdateState) =>
+  Effect.gen(function* () {
+    const checks: string[] = [];
+    const checked = yield* Deferred.make<void>();
+    const rendered = yield* Deferred.make<string>();
+    const remembered = yield* Deferred.make<void>();
+    let navigate: ((event: { preventDefault: () => void }, url: string) => void) | undefined;
+    const recovery = {
+      isDestroyed: () => false,
+      loadURL: (url: string) => {
+        Deferred.doneUnsafe(rendered, Effect.succeed(decodeURIComponent(url)));
+        return Promise.resolve();
+      },
+      once: () => {},
+      webContents: {
+        setWindowOpenHandler: () => {},
+        on: (_event: string, listener: typeof navigate) => {
+          navigate = listener;
+        },
+      },
+    } as unknown as Electron.BrowserWindow;
+    const state = yield* DesktopState.DesktopState;
+    yield* listen.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          FileSystem.layerNoop({
+            readFileString: () => Effect.succeed("0.1.2"),
+            writeFileString: () => Deferred.succeed(remembered, undefined).pipe(Effect.asVoid),
+          }),
+          Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+            appVersion: "0.1.3",
+            stateDir: "/task/state",
+            logDir: "/task/logs",
+            path: { join: (...parts: string[]) => parts.join("/") },
+          } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]),
+          Layer.succeed(ElectronApp.ElectronApp, {
+            on: () => Effect.void,
+          } as unknown as ElectronApp.ElectronApp["Service"]),
+          Layer.succeed(ElectronShell.ElectronShell, {} as ElectronShell.ElectronShell["Service"]),
+          Layer.succeed(ElectronTheme.ElectronTheme, {
+            shouldUseDarkColors: Effect.succeed(false),
+          } as ElectronTheme.ElectronTheme["Service"]),
+          Layer.succeed(ElectronWindow.ElectronWindow, {
+            main: Effect.succeedNone,
+            create: () => Effect.succeed(recovery),
+          } as unknown as ElectronWindow.ElectronWindow["Service"]),
+          DesktopAppSettings.layerTest(),
+          Layer.succeed(DesktopUpdates.DesktopUpdates, {
+            subscribe: Effect.succeed({ latest, changes: Stream.empty }),
+            check: (reason: string) =>
+              Effect.sync(() => checks.push(reason)).pipe(
+                Effect.andThen(Deferred.succeed(checked, undefined)),
+                Effect.as({ checked: true, state: latest }),
+              ),
+          } as unknown as DesktopUpdates.DesktopUpdates["Service"]),
+        ),
+      ),
+    );
+    yield* SubscriptionRef.set(state.primaryBackendStartup, {
+      _tag: "Failing",
+      reason: "Server failed before readiness",
+      managedPolicy: false,
+      output: "Failure details",
+    });
+    const html = yield* Deferred.await(rendered);
+    // The listener handles changes in order: once it has recorded a later start, it has
+    // finished with the failure, and yielding lets any check it forked then run first.
+    yield* SubscriptionRef.set(state.primaryBackendStartup, { _tag: "Ready" });
+    yield* Deferred.await(remembered);
+    yield* Effect.yieldNow;
+    const press = (action: string) =>
+      navigate!({ preventDefault: () => {} }, `https://startup-recovery.invalid/${action}`);
+    return { html, checks, checked, press };
+  });
+
 it.effect("asks the release feed nothing until the user presses the check button", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const checks: string[] = [];
-      const checked = yield* Deferred.make<void>();
-      const rendered = yield* Deferred.make<string>();
-      const remembered = yield* Deferred.make<void>();
-      let navigate: ((event: { preventDefault: () => void }, url: string) => void) | undefined;
-      const recovery = {
-        isDestroyed: () => false,
-        loadURL: (url: string) => {
-          Deferred.doneUnsafe(rendered, Effect.succeed(decodeURIComponent(url)));
-          return Promise.resolve();
-        },
-        once: () => {},
-        webContents: {
-          setWindowOpenHandler: () => {},
-          on: (_event: string, listener: typeof navigate) => {
-            navigate = listener;
-          },
-        },
-      } as unknown as Electron.BrowserWindow;
-      const idle = updateState({ status: "idle" });
-      const state = yield* DesktopState.DesktopState;
-      yield* listen.pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            FileSystem.layerNoop({
-              readFileString: () => Effect.succeed("0.1.2"),
-              writeFileString: () => Deferred.succeed(remembered, undefined).pipe(Effect.asVoid),
-            }),
-            Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
-              appVersion: "0.1.3",
-              stateDir: "/task/state",
-              logDir: "/task/logs",
-              path: { join: (...parts: string[]) => parts.join("/") },
-            } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]),
-            Layer.succeed(ElectronApp.ElectronApp, {
-              on: () => Effect.void,
-            } as unknown as ElectronApp.ElectronApp["Service"]),
-            Layer.succeed(
-              ElectronShell.ElectronShell,
-              {} as ElectronShell.ElectronShell["Service"],
-            ),
-            Layer.succeed(ElectronTheme.ElectronTheme, {
-              shouldUseDarkColors: Effect.succeed(false),
-            } as ElectronTheme.ElectronTheme["Service"]),
-            Layer.succeed(ElectronWindow.ElectronWindow, {
-              main: Effect.succeedNone,
-              create: () => Effect.succeed(recovery),
-            } as unknown as ElectronWindow.ElectronWindow["Service"]),
-            // The default settings: automatic update checks off.
-            DesktopAppSettings.layerTest(),
-            Layer.succeed(DesktopUpdates.DesktopUpdates, {
-              subscribe: Effect.succeed({ latest: idle, changes: Stream.empty }),
-              check: (reason: string) =>
-                Effect.sync(() => checks.push(reason)).pipe(
-                  Effect.andThen(Deferred.succeed(checked, undefined)),
-                  Effect.as({ checked: true, state: idle }),
-                ),
-            } as unknown as DesktopUpdates.DesktopUpdates["Service"]),
-          ),
-        ),
+      const window = yield* showRecoveryWithDefaultSettings(updateState({ status: "idle" }));
+      expect(window.html).toContain("Automatic update checks are off.");
+      expect(window.html).toContain("https://startup-recovery.invalid/check");
+      expect(window.checks).toEqual([]);
+      window.press("check");
+      yield* Deferred.await(window.checked);
+      expect(window.checks).toEqual(["startup-recovery"]);
+    }),
+  ).pipe(Effect.provide(DesktopState.layer)),
+);
+
+it.effect("offers the check again beside going back after a check failed", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const window = yield* showRecoveryWithDefaultSettings(
+        updateState({ status: "error", errorContext: "check" }),
       );
-      yield* SubscriptionRef.set(state.primaryBackendStartup, {
-        _tag: "Failing",
-        reason: "Server failed before readiness",
-        managedPolicy: false,
-        output: "Failure details",
-      });
-      const html = yield* Deferred.await(rendered);
-      expect(html).toContain("Automatic update checks are off.");
-      expect(html).toContain("https://startup-recovery.invalid/check");
-      // The listener handles changes in order: once it has recorded a later start, it has
-      // finished with the failure, and yielding lets any check it forked then run first.
-      yield* SubscriptionRef.set(state.primaryBackendStartup, { _tag: "Ready" });
-      yield* Deferred.await(remembered);
-      yield* Effect.yieldNow;
-      expect(checks).toEqual([]);
-      navigate!({ preventDefault: () => {} }, "https://startup-recovery.invalid/check");
-      yield* Deferred.await(checked);
-      expect(checks).toEqual(["startup-recovery"]);
+      expect(window.html).toContain("https://startup-recovery.invalid/reinstall");
+      expect(window.html).toContain("https://startup-recovery.invalid/check");
+      expect(window.checks).toEqual([]);
+      window.press("check");
+      yield* Deferred.await(window.checked);
+      expect(window.checks).toEqual(["startup-recovery"]);
     }),
   ).pipe(Effect.provide(DesktopState.layer)),
 );
