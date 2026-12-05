@@ -49,25 +49,35 @@ const stringsOf = (value: unknown): ReadonlyArray<string> =>
       ? Object.values(value).flatMap(stringsOf)
       : [];
 
-function shippedStrings(): ReadonlyArray<{ readonly at: string; readonly text: string }> {
-  const strings: Array<{ at: string; text: string }> = [];
+type Shown = { readonly at: string; readonly text: string };
+
+/**
+ * A source file's strings that say "T3", as they ship: escapes resolved, so the raw text can't hide
+ * one ("T\u0033").
+ */
+function stringsIn(path: string, source: string): ReadonlyArray<Shown> {
+  const strings: Array<Shown> = [];
+  const kind = path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
+      const text = EMBEDDED_CODE.has(path)
+        ? node.text.replaceAll(/^[ \t]*\/\/.*$/gm, "")
+        : node.text;
+      const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+      if (text.includes("T3")) strings.push({ at: `${path}:${line}`, text });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return strings;
+}
+
+function shippedStrings(): ReadonlyArray<Shown> {
+  const strings: Array<Shown> = [];
   for (const path of NodeFS.globSync(SHIPPED, { cwd: ROOT })) {
     if (NOT_SHIPPED.test(path) || UNCHECKED.has(path)) continue;
-    const source = read(path);
-    if (!source.includes("T3")) continue;
-    const kind = path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
-    const visit = (node: ts.Node): void => {
-      if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
-        const text = EMBEDDED_CODE.has(path)
-          ? node.text.replaceAll(/^[ \t]*\/\/.*$/gm, "")
-          : node.text;
-        const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-        if (text.includes("T3")) strings.push({ at: `${path}:${line}`, text });
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
+    strings.push(...stringsIn(path, read(path)));
   }
   strings.push({
     at: PAGE_SHELL,
@@ -101,6 +111,12 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
     return shown === undefined ? [] : [`${at}: ${shown}`];
   });
   expect(left).toEqual([]);
+});
+
+it("reads a string's text as it ships, escapes resolved", () => {
+  expect(stringsIn("apps/web/src/a.ts", String.raw`const notice = "T\u0033 is ready";`)).toEqual([
+    { at: "apps/web/src/a.ts:1", text: "T3 is ready" },
+  ]);
 });
 
 it("takes upstream's full name with a plain space only in text that ships as written", () => {
