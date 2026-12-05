@@ -94,36 +94,57 @@ it("loads the body's host media in the pull request's repository, not the checko
   );
 });
 
-// Every element that could fetch `host`: a request needs one of these naming it.
-function elementsNaming(container: HTMLElement, host: string) {
-  return [...container.querySelectorAll("video, source, img, audio")].filter((element) =>
-    (element.getAttribute("src") ?? "").includes(host),
-  );
+// Every source the page is handed, kept after the player swaps a video that fails to load for a notice.
+function watchSources() {
+  const seen: string[] = [];
+  const record = (node: Node) => {
+    if (!(node instanceof Element)) return;
+    for (const element of [node, ...node.querySelectorAll("[src]")]) {
+      const src = element.getAttribute("src");
+      if (src) seen.push(src);
+    }
+  };
+  const observer = new MutationObserver((records) => {
+    for (const change of records) {
+      if (change.type === "attributes") record(change.target);
+      else change.addedNodes.forEach(record);
+    }
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["src"],
+  });
+  return {
+    naming: (text: string) => seen.filter((src) => src.includes(text)),
+    [Symbol.dispose]: () => observer.disconnect(),
+  };
 }
 
 // The gate remembers loaded media for the whole module, so each test uses its own URLs.
 it("holds a video from a site no forge claims until the user loads it", async () => {
   setup();
+  using sources = watchSources();
   const video = "https://videos.example.com/held/demo.mp4";
   await using screen = await renderBody("github", { text: `Before\n\n${video}\n\nAfter` });
   await expect.element(screen.getByText("After")).toBeInTheDocument();
-  expect(elementsNaming(screen.container, "videos.example.com")).toEqual([]);
+  expect(sources.naming("videos.example.com")).toEqual([]);
   expect(screen.container.textContent).toContain("Pull request video from videos.example.com");
 
   await userEvent.click(screen.getByRole("button", { name: "Load image from videos.example.com" }));
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("video")?.getAttribute("src")).toBe(video),
-  );
+  await vi.waitFor(() => expect(sources.naming("videos.example.com")).toContain(video));
 });
 
 it("holds a forge video the server cannot fetch until the user loads it", async () => {
   setup();
   assetUrl.state = { _tag: "Failure" };
+  using sources = watchSources();
   await using screen = await renderBody("github", {
     text: "https://raw.githubusercontent.com/owner/repo/main/held-demo.mp4",
   });
   await vi.waitFor(() => expect(requested).not.toEqual([]));
-  expect(elementsNaming(screen.container, "held-demo")).toEqual([]);
+  expect(sources.naming("held-demo")).toEqual([]);
   expect(screen.container.textContent).toContain(
     "Pull request video from raw.githubusercontent.com",
   );
@@ -131,9 +152,7 @@ it("holds a forge video the server cannot fetch until the user loads it", async 
   await userEvent.click(
     screen.getByRole("button", { name: "Load image from raw.githubusercontent.com" }),
   );
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("video")?.getAttribute("src")).toContain("held-demo"),
-  );
+  await vi.waitFor(() => expect(sources.naming("held-demo")).not.toEqual([]));
 });
 
 it("plays a forge video the server fetched without asking", async () => {
@@ -143,14 +162,11 @@ it("plays a forge video the server fetched without asking", async () => {
     url: "/api/assets/signed/clip.mp4",
     expiresAt: Number.MAX_SAFE_INTEGER,
   };
+  using sources = watchSources();
   await using screen = await renderBody("github", {
     text: "https://raw.githubusercontent.com/owner/repo/main/fetched-demo.mp4",
   });
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("video")?.getAttribute("src")).toMatch(
-      /^\/api\/assets\/signed\/clip\.mp4/,
-    ),
-  );
+  await vi.waitFor(() => expect(sources.naming("/api/assets/signed/clip.mp4")).not.toEqual([]));
   expect(screen.container.textContent).not.toContain("Always load from this site");
 });
 
@@ -160,12 +176,11 @@ it("loads later videos from a site the user always allows", async () => {
   await using _allowedHosts = {
     [Symbol.asyncDispose]: () => updateClientSettings({ remoteImageAllowedHosts: [] }),
   };
+  using sources = watchSources();
   await using screen = await renderBody("github", { text: body("first") });
-  expect(elementsNaming(screen.container, "clips.example.com")).toEqual([]);
+  expect(sources.naming("clips.example.com")).toEqual([]);
   await userEvent.click(screen.getByRole("button", { name: "Always load from this site" }));
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("video")?.getAttribute("src")).toBe(body("first")),
-  );
+  await vi.waitFor(() => expect(sources.naming("clips.example.com")).toContain(body("first")));
   expect(getClientSettings().remoteImageAllowedHosts).toEqual(["clips.example.com"]);
 
   await screen.rerender(
@@ -179,8 +194,6 @@ it("loads later videos from a site the user always allows", async () => {
       />
     </PullRequestMarkdownContext>,
   );
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("video")?.getAttribute("src")).toBe(body("second")),
-  );
+  await vi.waitFor(() => expect(sources.naming("second")).toContain(body("second")));
   expect(screen.container.textContent).not.toContain("Always load from this site");
 });
