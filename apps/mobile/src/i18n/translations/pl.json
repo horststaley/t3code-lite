@@ -10837,7 +10837,7 @@
   "474db3fce8eb73f9": "Aktualizacje",
   "09f80834666668e9": "Sprawdzaj aktualizacje dostawców",
   "7baeba88b961ec4c": "Ustawienie dla całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
-  "bb0e120d2404a5cd": "Sprawdzaj nowsze wersje zainstalowanych CLI dostawców.",
+  "d9602d90903c1f7d": "Sprawdza w npm i na stronach dostawców nowsze wersje CLI. Wyłączone: brak informacji o nowych wersjach i poprawkach bezpieczeństwa, dopóki tego nie włączysz.",
   "c215cdcdd8d10f69": "Kontynuuj po ponownym uruchomieniu",
   "cc219dda86f357ab": "Wznawiaj przerwane wątki po aktualizacji lub ponownym uruchomieniu.",
   "ed2b58aa84b4ca1c": "Nie usypiaj, gdy pracują agenci",

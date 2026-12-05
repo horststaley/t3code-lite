@@ -5,7 +5,12 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -362,6 +367,43 @@ it.layer(
       }),
     ),
   );
+
+  it.effect("asks neither the installer nor npm with the default server settings", () => {
+    const asked: Array<string> = [];
+    return Effect.gen(function* () {
+      const capabilities: ProviderMaintenanceCapabilities = {
+        ...manualPackageTool,
+        lookupLatestVersion: Effect.sync(() => {
+          asked.push("installer");
+          return null;
+        }),
+      };
+      const advise = (enableProviderUpdateChecks: boolean) =>
+        enrichProviderSnapshotWithVersionAdvisory(installedPackageToolProvider, capabilities, {
+          enableProviderUpdateChecks,
+        });
+
+      const byDefault = yield* advise(DEFAULT_SERVER_SETTINGS.enableProviderUpdateChecks);
+      expect(byDefault.versionAdvisory?.latestVersion).toBeNull();
+      expect(asked).toEqual([]);
+
+      const turnedOn = yield* advise(true);
+      expect(turnedOn.versionAdvisory?.latestVersion).toBe("1.2.0");
+      expect(asked).toEqual(["installer", "registry.npmjs.org"]);
+    }).pipe(
+      Effect.provide(ProviderLatestVersions.layer),
+      // A local stand-in for npm's registry: nothing leaves the machine.
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.sync(() => {
+            asked.push(new URL(request.url).host);
+            return HttpClientResponse.fromWeb(request, Response.json({ version: "1.2.0" }));
+          }),
+        ),
+      ),
+    );
+  });
 
   // npm-global installs ask `npm outdated` instead; see the npm-global cases below.
   it.effect.each([

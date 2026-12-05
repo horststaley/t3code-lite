@@ -285,6 +285,8 @@ const optOut = (audit: string, file: string, name: string, value: string): Prese
 const CLI_TELEMETRY = "apps/server/src/cliTelemetryOptOuts.ts";
 const CLI_UPDATE_CHECKS = "apps/server/src/cliUpdateCheckOptOuts.ts";
 const PROVIDER_UPDATE_CHECKS = "packages/provider-core/src/server/instanceEnvironment.ts";
+const DESKTOP_SETTINGS = "apps/desktop/src/settings/DesktopAppSettings.ts";
+const DESKTOP_UPDATES = "apps/desktop/src/updates/DesktopUpdates.ts";
 const CLERK_MOUNTS = [
   "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
   "apps/web/src/components/clerk/ElectronManagedAuthShell.tsx",
@@ -359,7 +361,7 @@ export const PREVIEW_WEB_PREFERENCES_USES: Readonly<Record<string, number>> = {
 // Settings are wire contracts, so their schemas live in packages/contracts.
 const CONTRACTS = /^packages\/contracts\/src\//;
 
-/** Guards that keep a setting GEN-13 turned off off: its schema's default, and no code turning it on. */
+/** Guards that keep a setting the fork turned off off: its schema's default, and no code turning it on. */
 const offByDefault = (audit: string, setting: string, what: string): Array<Guard> => [
   {
     kind: "present",
@@ -627,6 +629,64 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "MUSE_NO_AUTO_UPDATE=1 on Muse sessions",
     in: "packages/provider-muse/src/server/sdk.ts",
     pattern: /MUSE_NO_AUTO_UPDATE: "1"/,
+  },
+  // GEN-36: both automatic update checks start off.
+  ...offByDefault("U3", "enableProviderUpdateChecks", "the agents' version checks"),
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the install-state subscriptions' release lookup gated on the setting",
+    in: "apps/server/src/provider/providerInstallation.ts",
+    pattern:
+      /\bcurrent\.enableProviderUpdateChecks\s*\?\s*Effect\.forkDetach\(installation\.checkForUpdate\)\s*:\s*Effect\.void/,
+  },
+  {
+    kind: "present",
+    audit: "U3",
+    what: "Antigravity's release lookup reading the setting, off when unreadable",
+    in: "apps/server/src/provider/AntigravityInstallation.ts",
+    pattern:
+      /\bupdateChecksEnabled: settings\.getSettings\.pipe\(\s*Effect\.map\(\(value\) => value\.enableProviderUpdateChecks\),\s*Effect\.orElseSucceed\(\(\) => false\),?\s*\),/,
+  },
+  {
+    kind: "present",
+    audit: "U1",
+    what: "the desktop app's automatic update checks off by default (automaticUpdateChecks)",
+    in: DESKTOP_SETTINGS,
+    pattern: /^\s*automaticUpdateChecks: false,$/m,
+    max: 1,
+  },
+  {
+    kind: "present",
+    audit: "U1",
+    what: "a saved automatic update checks setting read as on only when it says true",
+    in: DESKTOP_SETTINGS,
+    pattern: /\bautomaticUpdateChecks: parsed\.automaticUpdateChecks === true,/,
+  },
+  {
+    kind: "absent",
+    audit: "U1",
+    what: "the desktop app's automatic update checks turned on in code (automaticUpdateChecks)",
+    pattern: /\bautomaticUpdateChecks\s*(:|(?:\?\?|\|\|)?=|\?\?|\|\|)\s*true\b/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "U1",
+    what: "the desktop update pollers started only where the setting is read",
+    in: DESKTOP_UPDATES,
+    // Its definition and its one use, in syncAutomaticChecks.
+    pattern: /\bstartUpdatePollers\b/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "U1",
+    what: "the desktop update pollers following the saved setting",
+    in: DESKTOP_UPDATES,
+    pattern:
+      /\bconst enabled = \(yield\* desktopSettings\.get\)\.automaticUpdateChecks;[\s\S]*?\bif \(!enabled \|\| Option\.isNone\(parent\)\) return current;/,
   },
   {
     kind: "present",

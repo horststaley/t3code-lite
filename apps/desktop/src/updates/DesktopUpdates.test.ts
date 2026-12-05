@@ -271,8 +271,76 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
-  it.effect("checks shortly after startup, every hour, and after a wake", () => {
+  it.effect("asks the release feed nothing by itself while automatic checks are off", () => {
     const harness = makeHarness();
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+
+        yield* TestClock.adjust("15 seconds");
+        harness.emit("resume");
+        yield* TestClock.adjust("2 hours");
+        assert.equal(harness.checkCount(), 0);
+
+        const result = yield* updates.check("web-ui");
+        assert.isTrue(result.checked);
+        assert.equal(harness.checkCount(), 1);
+        yield* TestClock.adjust("2 hours");
+        assert.equal(harness.checkCount(), 1);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("starts and stops automatic checks with the setting", () => {
+    const harness = makeHarness({ automaticChecks: false });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* updates.configure;
+
+        yield* updates.setAutomaticChecks(true);
+        assert.isTrue((yield* settings.get).automaticUpdateChecks);
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(harness.checkCount(), 1);
+        yield* TestClock.adjust("1 hour");
+        assert.equal(harness.checkCount(), 2);
+
+        yield* updates.setAutomaticChecks(false);
+        assert.isFalse((yield* settings.get).automaticUpdateChecks);
+        harness.emit("resume");
+        yield* TestClock.adjust("3 hours");
+        assert.equal(harness.checkCount(), 2);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("saves the setting but starts no checks while the updater is off", () => {
+    const harness = makeHarness({
+      automaticChecks: false,
+      env: { T3CODE_DISABLE_AUTO_UPDATE: "true" },
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* updates.configure;
+
+        yield* updates.setAutomaticChecks(true);
+        assert.isTrue((yield* settings.get).automaticUpdateChecks);
+        yield* TestClock.adjust("2 hours");
+        assert.equal(harness.checkCount(), 0);
+        assert.isFalse((yield* updates.check("web-ui")).checked);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("checks shortly after startup, every hour, and after a wake", () => {
+    const harness = makeHarness({ automaticChecks: true });
 
     return Effect.scoped(
       Effect.gen(function* () {
@@ -298,6 +366,7 @@ describe("DesktopUpdates", () => {
   it.effect("keeps an offered update and retries once when a poll fails", () => {
     let online = true;
     const harness = makeHarness({
+      automaticChecks: true,
       checkForUpdates: Effect.suspend(() =>
         online
           ? Effect.void

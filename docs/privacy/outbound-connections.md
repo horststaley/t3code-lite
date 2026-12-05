@@ -5,7 +5,8 @@ commit `71f2b6a06f036abc794cb0bc51529a3f382a80c1`; every `path:line` below refer
 It changes no code. Telemetry is removed under GEN-4
 ([#2](https://github.com/horststaley/v3studio/pull/2) removed T1 to T7; each T entry ends with
 what it changed), other risky calls under GEN-1, and GEN-3 adds checks that keep them out, which
-GEN-22 extends to the defaults GEN-13 set (O2, O7, C9, C3):
+GEN-22 extends to the defaults GEN-13 set (O2, O7, C9, C3), and GEN-36 to the two automatic update checks it
+turned off (U1, U3):
 `vp run privacy:check` (`scripts/privacy-check.ts`), with every host shipped source names (other than local-network addresses) listed in
 `docs/privacy/outbound-hosts.json`, and the review for upstream syncs in
 `docs/operations/06_upstream-sync-privacy-review.md`.
@@ -20,7 +21,9 @@ With no setting changed and no account signed in:
   backend) to `ingest.t3.codes` ([T1](#t1-server-product-analytics)). The host and its key are
   hard-coded defaults, so a build of this fork reports to upstream's ingest too. #2 removed them.
 - **The desktop app checks for updates** 15 seconds after it starts and every 4 hours, against
-  the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)).
+  the GitHub releases of the repository it was built from ([U1](#u1-desktop-auto-update)). An
+  upstream sync shortened the interval to an hour; GEN-36 turned the automatic check off by default,
+  so the app asks only when the user presses Check for Updates or a paired client asks it to update.
 - **The model manifest** is fetched from upstream's GitHub repository, hourly at most once a fetch
   succeeds (a failed or older response is retried after 5 minutes), whenever provider status checks
   run, whether or not any provider CLI is installed, at most every 5 minutes while the user opens
@@ -29,7 +32,8 @@ With no setting changed and no account signed in:
 - **Provider version checks** look up each installed, enabled provider CLI's latest version on npm
   and the vendors' release endpoints, or through the package manager that installed it, and
   Antigravity's or a managed Codex install's release when its settings are open, installed or not
-  ([U3](#u3-provider-version-checks)).
+  ([U3](#u3-provider-version-checks)). GEN-36 turned them off by default: with the setting
+  unchanged, the server looks a version up only when the user updates a provider.
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
   process then sends is the vendor's, except where V3 Studio reads the catalog or limits itself: Cursor's
@@ -147,8 +151,8 @@ since #10, and with the CLI's other links)
 OTLP export to their own collector ([C13](#c13-otlp-export-to-a-users-collector)), event
 webhooks for outside MCP clients they authorized ([C16](#c16-mcp-event-webhooks)), and the
 downloads and lookups behind features they use (C5 to C12, C14, C15, C17, C18). Two update
-checks are kept too: the desktop app's, against the fork's own releases
-([U1](#u1-desktop-auto-update)), and the provider CLI version checks
+checks are kept too, off by default since GEN-36 with a switch each: the desktop app's, against the
+fork's own releases ([U1](#u1-desktop-auto-update)), and the provider CLI version checks
 ([U3](#u3-provider-version-checks)).
 
 ### Meaningful risks
@@ -445,7 +449,13 @@ its destination; entries don't repeat that.
   (install), `:231` (channel switch), listening from `apps/desktop/src/app/DesktopApp.ts:434`.
 - **Destination:** GitHub releases (`github.com`, `api.github.com`, release asset downloads) of
   the repository the build was published from, so a fork's build checks the fork's releases.
-- **Trigger:** packaged builds, 15 seconds after start, then every 4 hours; on by default. Also, for
+- **Trigger:** packaged builds, 15 seconds after start, then every 4 hours; on by default. An upstream
+  sync made it every hour, and the check also runs 15 seconds after the machine wakes. Since GEN-36
+  these automatic checks are off by default: they run only while **Automatic update checks**
+  (Settings → About; `automaticUpdateChecks` in the desktop settings file,
+  `apps/desktop/src/settings/DesktopAppSettings.ts`) is on, and turning it off stops them at once
+  (`apps/desktop/src/updates/DesktopUpdates.ts`, `syncAutomaticChecks`). With it off, the feed is asked
+  only when the user presses Check for Updates, switches the update track, or a paired client asks. Also, for
   an environment the desktop app serves, a client's Update server or Update everything action, or
   the mobile app's update action, from any paired device, has the desktop app check, download and
   install through this feed, and may switch its update channel
@@ -457,8 +467,9 @@ its destination; entries don't repeat that.
   client, chooses to update. Installing a `.deb` update runs `dpkg` or `apt`, falling back to
   `apt-get install -f -y`, which can reach the distribution's package mirrors
   (`apps/desktop/src/electron/ElectronUpdater.ts:98`).
-- **User's control:** `T3CODE_DISABLE_AUTO_UPDATE`; the update channel in Settings; a managed
-  policy's feed URL or channel block.
+- **User's control:** **Automatic update checks** (off by default since GEN-36);
+  `T3CODE_DISABLE_AUTO_UPDATE`, which turns the updater off entirely and wins over the switch; the
+  update channel in Settings; a managed policy's feed URL or channel block.
 - **Category:** update check.
 - **Risk:** low: a plain feed request to the fork's own releases, with no automatic download.
 - **Recommendation:** keep; confirm the fork's release builds set the fork's repository.
@@ -484,7 +495,7 @@ its destination; entries don't repeat that.
   on by default.
 - **Data sent:** a plain GET.
 - **User's control:** the provider update checks setting (`enableProviderUpdateChecks`,
-  default on, `packages/contracts/src/settings.ts:1457`).
+  default on, `packages/contracts/src/settings.ts:1457`; off by default since GEN-36).
 - **Category:** update check.
 - **Risk:** meaningful. Upstream's `main` changes, without a release, which models the fork's
   app lists and its compatibility policy. A `broken` status stops the app opening provider
@@ -532,14 +543,17 @@ its destination; entries don't repeat that.
   for the package managers, whatever registries and services they use by themselves, which is
   outside this audit (see Limits).
 - **Trigger:** provider status refresh for each provider that is enabled and installed; on by
-  default. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
+  default until GEN-36, which turned the setting off by default, so with no setting changed only the
+  update runner (the user's Update now or Update all) looks a version up. Also, opening Antigravity's provider settings, or the setup section of a Codex instance
   in managed mode (settings or the Welcome page; managed mode is not the default), makes the server
   look up the release at most hourly, installed or not
   (`apps/web/src/components/settings/ProviderSetupSection.tsx:116`,
   `apps/web/src/components/settings/CodexSetupSection.tsx:291`), unless provider update checks are
   off.
 - **Data sent:** the package or channel name.
-- **User's control:** the provider update checks setting.
+- **User's control:** the provider update checks setting (Settings → Maintenance), off by default
+  since GEN-36. A value a user saved stays as they set it; the server stores only values that differ
+  from the default, so a server where it was never changed (or set back to on) now has it off.
 - **Category:** update check.
 - **Risk:** low: version lookups that name only the package or channel.
 - **Recommendation:** keep. Since #5, the provider CLIs' own update checks are off where the

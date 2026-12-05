@@ -10,6 +10,12 @@ Click the **Update** button at the bottom of the sidebar (web or desktop) to upd
 - Confirmation dialogs show which machines are skipped (offline or manual-only) and how many active threads will pause/resume.
 - Choose **Later** on the desktop restart countdown to restart when ready.
 
+## Check for updates
+
+The desktop app doesn't look for a new release by itself. Press **Check for Updates** in **Settings → About**, or turn on **Automatic update checks** there to have it look on GitHub shortly after it starts, every hour, and when your computer wakes. Either way it downloads and installs a release only when you ask, and only one signed with this fork's release key. Setting `T3CODE_DISABLE_AUTO_UPDATE` turns its updater off entirely.
+
+Agents are the same: **Settings → Maintenance → Provider update checks** is off by default, so the server asks npm and the agents' vendors for newer versions only when you update an agent, and the sidebar doesn't mark an agent as outdated. Until you turn it on, you get no notice of new agent versions or security fixes.
+
 ## Switch between Stable and Nightly
 
 In the desktop app, change **Settings → About → Update track** to switch connected machines together.
@@ -35,7 +41,7 @@ In the desktop app, change **Settings → About → Update track** to switch con
 
 ## Update providers
 
-Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Each server checks for provider CLI updates through npm, Homebrew or pnpm, using its own registry and proxy settings. Running chats keep using their current CLI until they end; new sessions pick up the new CLI automatically. Model lists come from the catalog bundled with your V3 Studio build and change only when you update V3 Studio.
+Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Each server checks for provider CLI updates through npm, Homebrew or pnpm, using its own registry and proxy settings: when you update, or in the background once **Provider update checks** is on. Running chats keep using their current CLI until they end; new sessions pick up the new CLI automatically. Model lists come from the catalog bundled with your V3 Studio build and change only when you update V3 Studio.
 
 ## Mobile updates
 

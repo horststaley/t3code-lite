@@ -1009,6 +1009,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("about check for updates download install upgrade release")],
   },
   {
+    id: "automatic-update-checks",
+    title: msg("Automatic update checks"),
+    to: "/settings/about",
+    searchTerms: [msg("check for updates background release github hourly privacy")],
+    desktopOnly: true,
+  },
+  {
     id: "update-track",
     title: msg("Update track"),
     to: "/settings/about",

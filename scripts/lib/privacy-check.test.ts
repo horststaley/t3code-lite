@@ -2465,6 +2465,88 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+
+  // GEN-36's defaults.
+  {
+    what: "the agents' version checks off by default (enableProviderUpdateChecks)",
+    change: [
+      edit(
+        SETTINGS,
+        /enableProviderUpdateChecks: Schema\.Boolean\.pipe\(\s*Schema\.withDecodingDefault\(Effect\.succeed\(false\)\)/.exec(
+          readRepo(SETTINGS)!,
+        )![0],
+        "enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))",
+      ),
+    ],
+  },
+  ...["enableProviderUpdateChecks: true", "enableProviderUpdateChecks ??= true"].map((line) => ({
+    what: "the agents' version checks turned on in code (enableProviderUpdateChecks)",
+    change: [serverProbe(`const settings = { ${line} };`)],
+  })),
+  {
+    what: "the install-state subscriptions' release lookup gated on the setting",
+    change: [
+      edit(
+        "apps/server/src/provider/providerInstallation.ts",
+        "current.enableProviderUpdateChecks\n",
+        "true\n",
+      ),
+    ],
+  },
+  {
+    what: "Antigravity's release lookup reading the setting, off when unreadable",
+    change: [
+      edit(
+        "apps/server/src/provider/AntigravityInstallation.ts",
+        "Effect.map((value) => value.enableProviderUpdateChecks),\n          Effect.orElseSucceed(() => false),",
+        "Effect.map((value) => value.enableProviderUpdateChecks),\n          Effect.orElseSucceed(() => true),",
+      ),
+    ],
+  },
+  {
+    what: "the desktop app's automatic update checks off by default (automaticUpdateChecks)",
+    change: [
+      edit(
+        "apps/desktop/src/settings/DesktopAppSettings.ts",
+        "  automaticUpdateChecks: false,\n",
+        "  automaticUpdateChecks: !false,\n",
+      ),
+    ],
+  },
+  {
+    what: "a saved automatic update checks setting read as on only when it says true",
+    change: [
+      edit(
+        "apps/desktop/src/settings/DesktopAppSettings.ts",
+        "automaticUpdateChecks: parsed.automaticUpdateChecks === true,",
+        "automaticUpdateChecks: parsed.automaticUpdateChecks !== false,",
+      ),
+    ],
+  },
+  ...["automaticUpdateChecks: true", "automaticUpdateChecks ||= true"].map((line) => ({
+    what: "the desktop app's automatic update checks turned on in code (automaticUpdateChecks)",
+    change: [add("apps/desktop/src/privacyProbe.ts", `const settings = { ${line} };`)],
+  })),
+  {
+    what: "the desktop update pollers started only where the setting is read",
+    change: [
+      edit(
+        "apps/desktop/src/updates/DesktopUpdates.ts",
+        "      yield* syncAutomaticChecks;\n    }).pipe(",
+        "      yield* startUpdatePollers;\n      yield* syncAutomaticChecks;\n    }).pipe(",
+      ),
+    ],
+  },
+  {
+    what: "the desktop update pollers following the saved setting",
+    change: [
+      edit(
+        "apps/desktop/src/updates/DesktopUpdates.ts",
+        "const enabled = (yield* desktopSettings.get).automaticUpdateChecks;",
+        "const enabled = true;",
+      ),
+    ],
+  },
 ];
 
 const guardFor = (what: string, file?: string): Guard => {
