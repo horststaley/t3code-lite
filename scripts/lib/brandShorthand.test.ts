@@ -114,7 +114,12 @@ type Shown = { readonly at: string; readonly text: string };
  */
 function stringsIn(path: string, source: string): ReadonlyArray<Shown> {
   const strings: Array<Shown> = [];
-  const kind = path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  // JavaScript is read as JSX, as the mobile build reads it; in TypeScript, `<T>x` is a cast.
+  const kind = path.endsWith("x")
+    ? ts.ScriptKind.TSX
+    : /\.m?js$/.test(path)
+      ? ts.ScriptKind.JSX
+      : ts.ScriptKind.TS;
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
@@ -180,6 +185,9 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
 it("reads a string's text as it ships, escapes and character references resolved", () => {
   expect(stringsIn("apps/web/src/a.ts", String.raw`const notice = "T\u0033 is ready";`)).toEqual([
     { at: "apps/web/src/a.ts:1", text: "T3 is ready" },
+  ]);
+  expect(stringsIn("apps/mobile/src/a.js", "export const a = () => <p>T3 is ready</p>;")).toEqual([
+    { at: "apps/mobile/src/a.js:1", text: "T3 is ready" },
   ]);
   expect(
     stringsIn(
