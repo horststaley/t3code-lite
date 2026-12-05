@@ -64,11 +64,8 @@ export function identityLines(lines: ReadonlyArray<AddedLine>): Array<AddedLine>
 
 /**
  * Upstream code the fork leaves out at the owner's choice, beyond what the privacy check guards: every sync drops it
- * again. Upstream's docs site (apps/docs) builds with blume, which brings in Vercel's analytics. Its marketing site
- * (apps/marketing) brings in Astro's telemetry and names upstream's security address, the AUR packages install
- * upstream's builds, and the web app's app-link files name upstream's Apple team and Android signing key (GEN-15). V3 Studio has no
- * T3 Connect, so T3 Tools' relay service and the workflows that deploy it, or put Connect's settings into macOS
- * preview builds, stay out too (GEN-33).
+ * again. Why each is out: docs/operations/07_upstream-sync.md (docs and marketing sites, AUR packages and app-link
+ * files under GEN-15; T3 Connect's relay service and the workflows that deploy it or carry its settings under GEN-33).
  */
 export const KEPT_OUT: ReadonlyArray<string> = [
   "apps/docs",
