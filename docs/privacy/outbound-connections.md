@@ -783,7 +783,7 @@ its destination; entries don't repeat that.
   the owner kept it, listed in `docs/user/telemetry.md`. On GEN-15 the owner chose upstream's
   `cloudflared` again over building one without Sentry, so the fork's builds keep it.
 
-  **Removed by GEN-33.** V3 Studio has no T3 Connect: no build or server can turn it on, whatever
+  **Removed by GEN-33 (#33).** V3 Studio has no T3 Connect: no build or server can turn it on, whatever
   settings it is given. The server's relay URL and CLI sign-in settings always fail
   (`apps/server/src/cloud/publicConfig.ts`, which no longer reads `T3CODE_RELAY_URL` or the Clerk
   variables), and builds drop the relay URL and every Clerk setting from the environment and the
@@ -829,7 +829,7 @@ its destination; entries don't repeat that.
   click without signing in again. The hosted web app, whose pages are mostly Connect's, still
   loads it at startup.
 
-  **Removed by GEN-33.** No build has a Clerk key or a relay URL ([C1](#c1-t3-connect)), so no
+  **Removed by GEN-33 (#33).** No build has a Clerk key or a relay URL ([C1](#c1-t3-connect)), so no
   client loads Clerk, at startup or later, and the desktop app's pages no longer allow scripts from
   Clerk or Cloudflare's Turnstile (`challenges.cloudflare.com`) in their Content Security Policy
   (`apps/desktop/src/electron/ElectronProtocol.ts`).
@@ -876,7 +876,7 @@ its destination; entries don't repeat that.
   the Settings toggle and the mobile app's linking are unchanged. #12 turns Firebase's
   auto-init off on Android.
 
-  **Removed by GEN-33.** With no T3 Connect link possible ([C1](#c1-t3-connect)), the server
+  **Removed by GEN-33 (#33).** With no T3 Connect link possible ([C1](#c1-t3-connect)), the server
   publishes nothing to a relay and no phone registers with one, so there are no relay-pushed
   notifications; a publishing preference stored before is removed with the link at startup.
 
@@ -1479,7 +1479,7 @@ its destination; entries don't repeat that.
 - **Risk:** low: webhook payloads pass through, and may be held by, the relay operator.
 - **Recommendation:** keep.
 
-  **Removed by GEN-33.** Without T3 Connect ([C1](#c1-t3-connect)) there is no relay hook URL and
+  **Removed by GEN-33 (#33).** Without T3 Connect ([C1](#c1-t3-connect)) there is no relay hook URL and
   nothing to hold requests while the environment is offline; a stored hold setting is removed with
   the link at startup. Webhook-triggered scheduled tasks and workflow hooks still work at the
   environment's own address, for services that can reach it (`webhookRoute.ts`), with nothing
