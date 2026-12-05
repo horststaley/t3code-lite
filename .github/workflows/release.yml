@@ -397,7 +397,8 @@ jobs:
     # Previews build any branch, but production admits only main and v* tags.
     # The empty name runs previews with no environment, so their Clerk and relay
     # ids come from .env.example. Everything else matches nightly. Fork: V3 Studio
-    # has no T3 Connect, so the relay tracing read and its setup are gone.
+    # has no T3 Connect, so the relay tracing read and its setup are gone, and its
+    # .env.example holds no ids, so a preview run fails at the step below.
     environment:
       name: ${{ inputs.channel != 'preview' && 'production' || '' }}
     outputs:
