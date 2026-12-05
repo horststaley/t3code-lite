@@ -495,7 +495,7 @@ const config: ExpoConfig = {
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidNoDocumentScanner.cjs",
-    // Keeps ML Kit's usage log on the device: the QR scanner and voice input still work.
+    // Discards ML Kit's usage log unsent; the QR scanner and voice input still work.
     "./plugins/withAndroidNoDatatransportUpload.cjs",
     "./plugins/withAndroidInputBackground.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",

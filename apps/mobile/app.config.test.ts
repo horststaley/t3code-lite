@@ -89,7 +89,7 @@ it.each(["abcde12345", "ABCDE1234", "ABCDE-1234"])(
 );
 
 it.each(["development", "preview", "production"])(
-  "keeps ML Kit's usage log on the device for APP_VARIANT=%j",
+  "discards ML Kit's usage log unsent for APP_VARIANT=%j",
   async (variant) => {
     const config = await loadConfig(variant);
     expect(config.plugins).toContain("./plugins/withAndroidNoDatatransportUpload.cjs");
