@@ -38,6 +38,9 @@ const NOT_RENAMED = "apps/desktop/gnome-extension/";
 // Its bundle also ships metadata GNOME shows: the extension's name and description.
 const GNOME_BUNDLE = "apps/desktop/gnome-extension/bundle.json";
 
+// "T3" as a word, inflected too ("T3s"), not inside a code name ("T3CODE_HOME", "T3DeviceStream").
+const SAYS_T3 = /\bT3(?![A-Z\d_])/;
+
 // A comment in the stylesheet the diff theme holds as a string; never shown.
 const STYLESHEET_COMMENT = "T3 blue";
 
@@ -170,7 +173,9 @@ function shorthandLeft(at: string, text: string): string | undefined {
   const shown = decoded.replaceAll(/[ \t\r\n]+/g, " ");
   const left = shown.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
   // Upstream's full name stays with a no-break space; text with no rename pass credits it as written.
-  const upstreamName = asWritten ? /\bT3\b(?![\u00a0 ]Code\b)/ : /\bT3\b(?!\u00a0Code\b)/;
+  const upstreamName = asWritten
+    ? new RegExp(String.raw`${SAYS_T3.source}(?![\u00a0 ]Code\b)`)
+    : new RegExp(String.raw`${SAYS_T3.source}(?!\u00a0Code\b)`);
   return upstreamName.test(left) ? shown : undefined;
 }
 
@@ -223,6 +228,8 @@ it("takes upstream's full name with a plain space only in text that ships as wri
   expect(shorthandLeft("apps/web/src/a.ts", "Learn about T3\nCode")).toBe("Learn about T3 Code");
   expect(shorthandLeft("apps/web/src/a.ts", "Based on T3\u00a0Code")).toBeUndefined();
   expect(shorthandLeft(`${NOT_RENAMED}metadata.json`, "A fork of T3 Code")).toBeUndefined();
+  expect(shorthandLeft("apps/web/src/a.ts", "Restart your T3s")).toBe("Restart your T3s");
+  expect(shorthandLeft("apps/web/src/a.ts", "window.T3DeviceStream, T3CODE_HOME")).toBeUndefined();
   expect(shorthandLeft(`${NOT_RENAMED}extension.js`, "Restart the T3 server")).toBe(
     "Restart the T3 server",
   );
@@ -258,7 +265,7 @@ it("leaves no translation calling the app T3 where its English uses a listed phr
         const renamed = rebrandCatalog(catalog, english);
         return named
           .filter(
-            (key) => key in catalog && stringsOf(renamed[key]).some((text) => /\bT3\b/.test(text)),
+            (key) => key in catalog && stringsOf(renamed[key]).some((text) => SAYS_T3.test(text)),
           )
           .map((key) => `${directory}/${file}: ${key}`);
       });
