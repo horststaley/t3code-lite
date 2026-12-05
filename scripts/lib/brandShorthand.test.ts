@@ -43,21 +43,26 @@ const STYLESHEET_COMMENT = "T3 blue";
 
 const read = (path: string) => NodeFS.readFileSync(NodePath.join(ROOT, path), "utf8");
 
-/** JSX text as an element shows it, character references ("T&#51;") decoded, as its build does. */
-function decodeJsxText(text: string): string {
-  const { outputText } = ts.transpileModule(`<>${text}</>`, {
+/**
+ * The text a JSX element holds as it shows, in its children and attributes, with character
+ * references ("T&#51;") decoded the way its build decodes them.
+ */
+function decodeJsx(element: string): string {
+  const { outputText } = ts.transpileModule(element, {
     compilerOptions: { jsx: ts.JsxEmit.React },
-    fileName: "text.tsx",
+    fileName: "element.tsx",
   });
-  // `React.createElement(React.Fragment, null, "the text")`: the call's children are its text.
+  // `React.createElement(type, props, ...children)`: its strings after the type are the text.
   let shown = "";
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) {
-      for (const child of node.arguments.slice(2))
-        if (ts.isStringLiteral(child)) shown += child.text;
-    } else ts.forEachChild(node, visit);
+  const collect = (node: ts.Node): void => {
+    if (ts.isStringLiteral(node)) shown += node.text;
+    ts.forEachChild(node, collect);
   };
-  visit(ts.createSourceFile("text.js", outputText, ts.ScriptTarget.Latest));
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) node.arguments.slice(1).forEach(collect);
+    else ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("element.js", outputText, ts.ScriptTarget.Latest));
   return shown;
 }
 
@@ -86,9 +91,13 @@ function stringsIn(path: string, source: string): ReadonlyArray<Shown> {
     if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
       const text = EMBEDDED_CODE.has(path)
         ? node.text.replaceAll(/^[ \t]*\/\/.*$/gm, "")
-        : ts.isJsxText(node) && node.text.includes("&")
-          ? decodeJsxText(node.text)
-          : node.text;
+        : !node.getText().includes("&")
+          ? node.text
+          : ts.isJsxText(node)
+            ? decodeJsx(`<>${node.getText()}</>`)
+            : ts.isJsxAttribute(node.parent)
+              ? decodeJsx(`<a b=${node.getText()} />`)
+              : node.text;
       const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       if (text.includes("T3")) strings.push({ at: `${path}:${line}`, text });
     }
@@ -124,7 +133,7 @@ function shorthandLeft(at: string, text: string): string | undefined {
   // A page is renamed as written, so a "T3" spelt with a reference shows only once decoded.
   const decoded = isPage(at)
     ? renamed.replaceAll(CHARACTER_REFERENCE, (reference) =>
-        decodeJsxText(reference.endsWith(";") ? reference : `${reference};`),
+        decodeJsx(`<>${reference.endsWith(";") ? reference : `${reference};`}</>`),
       )
     : renamed;
   // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
@@ -148,9 +157,13 @@ it("reads a string's text as it ships, escapes and character references resolved
     { at: "apps/web/src/a.ts:1", text: "T3 is ready" },
   ]);
   expect(
-    stringsIn("apps/web/src/a.tsx", "const a = <p>T&#51; is ready</p>, b = <p>T&#x33; is</p>;"),
+    stringsIn(
+      "apps/web/src/a.tsx",
+      'const a = <p>T&#51; is ready</p>, b = <p title="T&#x33; thread">T&#x33; is</p>;',
+    ),
   ).toEqual([
     { at: "apps/web/src/a.tsx:1", text: "T3 is ready" },
+    { at: "apps/web/src/a.tsx:1", text: "T3 thread" },
     { at: "apps/web/src/a.tsx:1", text: "T3 is" },
   ]);
   expect(
