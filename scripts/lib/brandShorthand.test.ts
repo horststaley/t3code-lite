@@ -42,6 +42,27 @@ const STYLESHEET_COMMENT = "T3 blue";
 
 const read = (path: string) => NodeFS.readFileSync(NodePath.join(ROOT, path), "utf8");
 
+/** JSX text as an element shows it, character references ("T&#51;") decoded, as its build does. */
+function decodeJsxText(text: string): string {
+  const { outputText } = ts.transpileModule(`<>${text}</>`, {
+    compilerOptions: { jsx: ts.JsxEmit.React },
+    fileName: "text.tsx",
+  });
+  // `React.createElement(React.Fragment, null, "the text")`: the call's children are its text.
+  let shown = "";
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      for (const child of node.arguments.slice(2))
+        if (ts.isStringLiteral(child)) shown += child.text;
+    } else ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("text.js", outputText, ts.ScriptTarget.Latest));
+  return shown;
+}
+
+// An HTML character reference, which the page shell's rename sees as written.
+const CHARACTER_REFERENCE = /&(?:#\d+|#x[\da-f]+|[a-z][\da-z]*);/gi;
+
 const stringsOf = (value: unknown): ReadonlyArray<string> =>
   typeof value === "string"
     ? [value]
@@ -52,8 +73,8 @@ const stringsOf = (value: unknown): ReadonlyArray<string> =>
 type Shown = { readonly at: string; readonly text: string };
 
 /**
- * A source file's strings that say "T3", as they ship: escapes resolved, so the raw text can't hide
- * one ("T\u0033").
+ * A source file's strings that say "T3", as they ship: escapes and JSX character references
+ * resolved, so the raw text can't hide one ("T\u0033", "T&#51;").
  */
 function stringsIn(path: string, source: string): ReadonlyArray<Shown> {
   const strings: Array<Shown> = [];
@@ -63,7 +84,9 @@ function stringsIn(path: string, source: string): ReadonlyArray<Shown> {
     if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
       const text = EMBEDDED_CODE.has(path)
         ? node.text.replaceAll(/^[ \t]*\/\/.*$/gm, "")
-        : node.text;
+        : ts.isJsxText(node) && node.text.includes("&")
+          ? decodeJsxText(node.text)
+          : node.text;
       const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       if (text.includes("T3")) strings.push({ at: `${path}:${line}`, text });
     }
@@ -97,8 +120,14 @@ function shippedStrings(): ReadonlyArray<Shown> {
 /** Shipped text as it shows, if it still says "T3" other than for a kept name. */
 function shorthandLeft(at: string, text: string): string | undefined {
   const asWritten = at.startsWith(NOT_RENAMED);
+  const renamed = asWritten ? text : rebrandText(text);
+  // The page shell is renamed as written, so a "T3" spelt with a reference shows only once decoded.
+  const decoded =
+    at === PAGE_SHELL
+      ? renamed.replaceAll(CHARACTER_REFERENCE, (reference) => decodeJsxText(reference))
+      : renamed;
   // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
-  const shown = (asWritten ? text : rebrandText(text)).replaceAll(/[ \t\r\n]+/g, " ");
+  const shown = decoded.replaceAll(/[ \t\r\n]+/g, " ");
   const left = shown.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
   // Upstream's full name stays with a no-break space; text with no rename pass credits it as written.
   const upstreamName = asWritten ? /\bT3\b(?![\u00a0 ]Code\b)/ : /\bT3\b(?!\u00a0Code\b)/;
@@ -113,10 +142,19 @@ it("leaves no shorthand T3 in shipped text but T3 Tools' services and code", () 
   expect(left).toEqual([]);
 });
 
-it("reads a string's text as it ships, escapes resolved", () => {
+it("reads a string's text as it ships, escapes and character references resolved", () => {
   expect(stringsIn("apps/web/src/a.ts", String.raw`const notice = "T\u0033 is ready";`)).toEqual([
     { at: "apps/web/src/a.ts:1", text: "T3 is ready" },
   ]);
+  expect(
+    stringsIn("apps/web/src/a.tsx", "const a = <p>T&#51; is ready</p>, b = <p>T&#x33; is</p>;"),
+  ).toEqual([
+    { at: "apps/web/src/a.tsx:1", text: "T3 is ready" },
+    { at: "apps/web/src/a.tsx:1", text: "T3 is" },
+  ]);
+  expect(shorthandLeft(PAGE_SHELL, "<title>T&#51; thread &amp; T&#x33;&nbsp;Code</title>")).toBe(
+    "<title>T3 thread & T3\u00a0Code</title>",
+  );
 });
 
 it("takes upstream's full name with a plain space only in text that ships as written", () => {
