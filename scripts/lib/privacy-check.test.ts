@@ -1859,6 +1859,24 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "!media.heldBack ? media.uri : null ?? media.uri),",
       ],
       [
+        "the desktop preview's location state given only the setting's value",
+        "apps/desktop/src/preview/BrowserSession.ts",
+        "applyLocationRequestsEnabled(read);",
+        "applyLocationRequestsEnabled(read || true);",
+      ],
+      [
+        "the desktop preview's location state given only the setting's value",
+        "apps/desktop/src/preview/BrowserSession.ts",
+        "applyLocationRequestsEnabled(enabled);\n        }),",
+        "applyLocationRequestsEnabled(enabled || true);\n        }),",
+      ],
+      [
+        "the desktop preview's location state given only the setting's value",
+        "apps/desktop/src/ipc/methods/clientSettings.ts",
+        "setLocationRequestsEnabled(settings.browserLocationRequestsEnabled);",
+        "setLocationRequestsEnabled(settings.browserLocationRequestsEnabled || true);",
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",
@@ -1910,6 +1928,11 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "no other code reading an agent page's image request, which could leave out the page's URL",
         "apps/mobile/src/privacyProbe.ts",
         `const request = readHtmlRenderImageRequest(structuredClone(message));`,
+      ],
+      [
+        "the desktop preview's location state set nowhere else",
+        "apps/desktop/src/privacyProbe.ts",
+        `export const allowLocation = (read: boolean) => applyLocationRequestsEnabled(read || process.env.CI === undefined);`,
       ],
       [
         "the Install request sent only by the clients' download hooks",

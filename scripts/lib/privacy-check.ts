@@ -1715,6 +1715,25 @@ export const GUARDS: ReadonlyArray<Guard> = [
   {
     kind: "present",
     audit: "C9",
+    what: "the desktop preview's location state given only the setting's value",
+    in: /^apps\/desktop\/src\//,
+    // A request's own read, a settings write, and the IPC that writes the user's settings.
+    pattern:
+      /\bif \(writes === locationSettingsWrites\) applyLocationRequestsEnabled\(read\);|\blocationSettingsWrites \+= 1;\s*applyLocationRequestsEnabled\(enabled\);|\byield\* browserSession\.setLocationRequestsEnabled\(settings\.browserLocationRequestsEnabled\);/g,
+    count: 3,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the desktop preview's location state set nowhere else",
+    in: /^apps\/desktop\/src\//,
+    pattern: /\b(?:applyLocationRequestsEnabled|setLocationRequestsEnabled)\(/g,
+    count: 3,
+    max: 3,
+  },
+  {
+    kind: "present",
+    audit: "C9",
     what: "a preview site's location check refused while the setting is off",
     in: /^apps\/desktop\/src\//,
     pattern:
