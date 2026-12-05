@@ -1895,6 +1895,24 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         ".set(name, stringToBytes(String(value || true)))",
       ],
       [
+        "a PR's forge media on web loaded from the server's copy, the forge's own URL only after it failed",
+        "apps/web/src/components/pullRequest/PullRequestMarkdown.tsx",
+        'assetUrl._tag === "Success" ? assetUrl.url :',
+        'assetUrl._tag === "Success" ? fetchUrl :',
+      ],
+      [
+        "a PR's forge media on web not fetched to learn its kind unless the server has its copy",
+        "apps/web/src/components/pullRequest/PullRequestMarkdown.tsx",
+        ' || assetUrl._tag !== "Success" ? null : src,',
+        " ? null : src,",
+      ],
+      [
+        "a PR's forge video on web playing the source chosen above",
+        "apps/web/src/components/pullRequest/PullRequestMarkdown.tsx",
+        "src={src === null ? null : src + markdownImageSourceFragment(url)}",
+        "src={fetchUrl}",
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",

@@ -1251,6 +1251,21 @@ export const GUARDS: ReadonlyArray<Guard> = [
         /^apps\/web\/src\//,
         /\blinkedTarget !== null && remoteImageMayLoad\(linkedTarget\) \? linkedTarget : null;/,
       ],
+      [
+        "a PR's forge media on web loaded from the server's copy, the forge's own URL only after it failed",
+        /^apps\/web\/src\//,
+        /\bconst src =\s*assetUrl\._tag === "Success" \? assetUrl\.url : assetUrl\._tag === "Failure" \? fetchUrl : null;/,
+      ],
+      [
+        "a PR's forge media on web not fetched to learn its kind unless the server has its copy",
+        /^apps\/web\/src\//,
+        /\bpullRequestMediaKind\(\s*image === undefined \|\| kind !== null \|\| assetUrl\._tag !== "Success" \? null : src,\s*\),/,
+      ],
+      [
+        "a PR's forge video on web playing the source chosen above",
+        /^apps\/web\/src\//,
+        /<MediaVideoPlayer\s+src=\{src === null \? null : src \+ markdownImageSourceFragment\(url\)\}/,
+      ],
     ] as const
   ).map(([what, where, pattern]): Guard => ({
     kind: "present",
