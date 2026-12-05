@@ -19,9 +19,8 @@ set -eu
 
 repo="horststaley/v3studio"
 # The owner's release-signing key, as in packages/shared/src/releaseSignature.ts. Each release's
-# SHA256SUMS must carry its signature. PLACEHOLDER until the owner makes the key: while empty,
-# nothing installs.
-release_key=''
+# SHA256SUMS must carry its signature.
+release_key='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKRK3Xtz4lA2le06CtlOhJ+BT4KXqAI5yNwIaJoK936l'
 base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 t3_home="${T3CODE_HOME:-$HOME/.v3studio}"
 case "$t3_home" in

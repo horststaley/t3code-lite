@@ -4,10 +4,11 @@ import * as Context from "effect/Context";
 
 /**
  * The owner's `ssh-ed25519` release key, which must have signed each release's SHA256SUMS
- * (SHA256SUMS.sig). PLACEHOLDER until the owner makes it: while empty, nothing installs.
+ * (SHA256SUMS.sig); fingerprint SHA256:YGPn3Kiv47BMYkliYKMUlglWhIZnZm+AX3TIGkLlChM.
  * install.sh and install.ps1 keep copies; install.test.ts checks they match.
  */
-export const RELEASE_SIGNING_PUBLIC_KEY = "";
+export const RELEASE_SIGNING_PUBLIC_KEY =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKRK3Xtz4lA2le06CtlOhJ+BT4KXqAI5yNwIaJoK936l";
 
 /** The key the server checks releases with: RELEASE_SIGNING_PUBLIC_KEY, or a test's own. */
 export const ReleaseSigningKey = Context.Reference<string>(

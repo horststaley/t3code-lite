@@ -8,8 +8,8 @@ without it:
   download the archive.
 - The SSH runner's remote script (`packages/ssh/src/tunnel.ts`) checks it on the remote host the
   same way.
-- The server's pinned runtime, which `t3 update`, server self-update and `t3 service install` use,
-  checks it in `apps/server/src/cloud/pinnedRuntime.ts`.
+- The server's pinned runtime, which `v3studio update`, server self-update and
+  `v3studio service install` use, checks it in `apps/server/src/cloud/pinnedRuntime.ts`.
 - The desktop updater checks it before electron-updater downloads anything
   (`apps/desktop/src/updates/DesktopReleaseVerifier.ts`). The signed `SHA256SUMS` must list the
   release's `latest*.yml`, and each file the updater offers must have its sha512 in one of them.
@@ -20,7 +20,8 @@ The public key is built in, in three places that `scripts/install.test.ts` keeps
 - `release_key` in `scripts/install.sh`;
 - `$releaseKey` in `scripts/install.ps1`.
 
-Until the owner adds it, all of them are empty, and every install and update refuses every
+The key is `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKRK3Xtz4lA2le06CtlOhJ+BT4KXqAI5yNwIaJoK936l`, fingerprint
+`SHA256:YGPn3Kiv47BMYkliYKMUlglWhIZnZm+AX3TIGkLlChM`. A build whose key is empty refuses every
 release.
 
 ## Making the key (once)

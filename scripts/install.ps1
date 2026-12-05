@@ -18,9 +18,8 @@ $ErrorActionPreference = "Stop"
 
 $repo = "horststaley/v3studio"
 # The owner's release-signing key, as in packages/shared/src/releaseSignature.ts. Each release's
-# SHA256SUMS must carry its signature. PLACEHOLDER until the owner makes the key: while empty,
-# nothing installs.
-$releaseKey = ''
+# SHA256SUMS must carry its signature.
+$releaseKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKRK3Xtz4lA2le06CtlOhJ+BT4KXqAI5yNwIaJoK936l'
 $baseUrl = if ($env:T3CODE_RELEASE_BASE_URL) { $env:T3CODE_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
 $t3Home = if ($env:T3CODE_HOME) { $env:T3CODE_HOME } else { Join-Path $HOME ".v3studio" }
 $binDir = if ($env:T3CODE_INSTALL_BIN_DIR) { $env:T3CODE_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }

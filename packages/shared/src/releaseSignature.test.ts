@@ -33,9 +33,12 @@ describe("verifyReleaseSignature", () => {
     expect(verify(message, TEST_RELEASE_CHECKSUMS_SIGNATURE, "ssh-rsa AAAA")).toBe(false);
   });
 
-  it("refuses every signature while the release key is a placeholder", () => {
-    expect(RELEASE_SIGNING_PUBLIC_KEY).toBe("");
+  it("checks against the owner's release key by default, and refuses everything with no key", () => {
+    expect(RELEASE_SIGNING_PUBLIC_KEY).toMatch(
+      /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}$/,
+    );
     expect(verifyReleaseSignature(message, TEST_RELEASE_CHECKSUMS_SIGNATURE)).toBe(false);
+    expect(verify(message, TEST_RELEASE_CHECKSUMS_SIGNATURE, "")).toBe(false);
   });
 });
 
