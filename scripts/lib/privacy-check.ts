@@ -383,7 +383,7 @@ const offByDefault = (audit: string, setting: string, what: string): Array<Guard
 // often: one fewer is a view that may load remote images without asking. A new view needs its own call.
 const WEB_IMAGE_GATE_USES =
   /<RemoteImageGate\b|(?<!function )\bremoteImageMayLoad\(|(?<!function )\bremoteImageHost\(/g;
-export const WEB_IMAGE_GATE_USE_COUNT = 6;
+export const WEB_IMAGE_GATE_USE_COUNT = 8;
 const MOBILE_IMAGE_GATE_USES =
   /(?<!function )\buseRemoteImageMayLoad\(\)|<RemoteImagesBar\b|(?<!function )\bremoteImageHost\(/g;
 const MOBILE_IMAGE_GATE_USE_COUNT = 17;
