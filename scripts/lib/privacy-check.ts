@@ -1717,10 +1717,10 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "C9",
     what: "the desktop preview's location state given only the setting's value",
     in: /^apps\/desktop\/src\//,
-    // A request's own read, a settings write, and the IPC that writes the user's settings.
+    // Its first read, a request's own read, a settings write, and the IPC that writes the user's settings.
     pattern:
-      /\bif \(writes === locationSettingsWrites\) applyLocationRequestsEnabled\(read\);|\blocationSettingsWrites \+= 1;\s*applyLocationRequestsEnabled\(enabled\);|\byield\* browserSession\.setLocationRequestsEnabled\(settings\.browserLocationRequestsEnabled\);/g,
-    count: 3,
+      /\blet locationRequestsEnabled = yield\* readLocationRequestsEnabled;|\bif \(writes === locationSettingsWrites\) applyLocationRequestsEnabled\(read\);|\blocationSettingsWrites \+= 1;\s*applyLocationRequestsEnabled\(enabled\);|\byield\* browserSession\.setLocationRequestsEnabled\(settings\.browserLocationRequestsEnabled\);/g,
+    count: 4,
   },
   {
     kind: "present",
@@ -1823,6 +1823,15 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the server saving Publish agent activity as the preferences request says",
     in: /^apps\/server\/src\//,
     pattern: /\bsavePreference\(PUBLISH_AGENT_ACTIVITY_SECRET, input\.publishAgentActivity\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server reporting Publish agent activity off when no choice is stored",
+    in: /^apps\/server\/src\//,
+    // What onboarding's toggle is prefilled from, for an environment linked before the choice was stored.
+    pattern:
+      /\bpublishAgentActivity: Option\.isSome\(publishAgentActivity\)\s*\? bytesToString\(publishAgentActivity\.value\) === "true"\s*: false,/,
   },
   {
     kind: "present",

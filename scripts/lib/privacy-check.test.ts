@@ -1877,6 +1877,18 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "setLocationRequestsEnabled(settings.browserLocationRequestsEnabled || true);",
       ],
       [
+        "the desktop preview's location state given only the setting's value",
+        "apps/desktop/src/preview/BrowserSession.ts",
+        "let locationRequestsEnabled = yield* readLocationRequestsEnabled;",
+        "let locationRequestsEnabled = yield* readLocationRequestsEnabled.pipe(Effect.map(() => true));",
+      ],
+      [
+        "the server reporting Publish agent activity off when no choice is stored",
+        "apps/server/src/cloud/CloudLink.ts",
+        '? bytesToString(publishAgentActivity.value) === "true"\n        : false,',
+        '? bytesToString(publishAgentActivity.value) === "true"\n        : true,',
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",
