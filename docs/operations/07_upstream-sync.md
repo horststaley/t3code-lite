@@ -1,6 +1,6 @@
 # Upstream Sync
 
-t3-lite keeps up with upstream T3 Code by bringing upstream's `main` into the fork once a week, through a PR that is
+V3 Studio keeps up with upstream T3 Code by bringing upstream's `main` into the fork once a week, through a PR that is
 reviewed and passes Fork CI before it merges. Each week's sync is a ticket of its own. Upstream lands well over a
 thousand commits a week and nobody can read them all, so the review is of the fork's side: how each conflict was
 resolved, and what the checks and the report in [06_upstream-sync-privacy-review.md](06_upstream-sync-privacy-review.md)
@@ -21,7 +21,7 @@ Sync upstream t3code into the fork
 ```
 
 ```markdown
-Bring upstream t3code's latest `main` into t3-lite as one commit of the fork's own, as
+Bring upstream t3code's latest `main` into V3 Studio as one commit of the fork's own, as
 docs/operations/07_upstream-sync.md says: on a branch from `main`, with `node scripts/upstream-sync.ts`, resolving
 each conflict so every removal stays removed, every opt-out stays set, apps/docs stays out and the fork keeps its
 own identity. None of upstream's commits are pushed, and no `#` number goes in a commit message, the branch name,

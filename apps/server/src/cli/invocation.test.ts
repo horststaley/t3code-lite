@@ -42,7 +42,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
   it.effect("keeps a user-installed Node reachable when the command runs under sudo", () =>
     Effect.gen(function* () {
       const npx = "/home/theo/.npm/_npx/abc/node_modules/v3studio/dist/bin.mjs";
-      // Under a runner, hints name the fork's `t3`, never npm's `t3` package (upstream's).
+      // Under a runner, hints name the fork's `v3studio`, never npm's `t3` package (upstream's).
       expect(yield* rootCommand({ node: "/usr/bin/node", entry: npx })).toBe(
         "sudo v3studio browser setup",
       );

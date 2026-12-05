@@ -1,6 +1,6 @@
 # Prompt links
 
-A prompt link opens T3 Code with a prefilled draft—useful for sharing prompts or adding one-click fixes in pull request comments.
+A prompt link opens V3 Studio with a prefilled draft—useful for sharing prompts or adding one-click fixes in pull request comments.
 
 Links **never** auto-send or change your permission mode, branch, or worktree. They only open a draft for you to review and send.
 
@@ -28,7 +28,7 @@ Copied links point at the web app you are using, on the address of the server th
 
 ## How links open
 
-A link opens the web app on the server it names. The desktop and mobile apps also open `v3studio://` links, and read links from upstream's hosted app (`app.t3.codes`) pasted into them; tapping one elsewhere doesn't open the mobile app. With T3 Code as your [default browser](./default-browser.md), the desktop app opens links to the servers you've added in the app.
+A link opens the web app on the server it names. The desktop and mobile apps also open `v3studio://` links, and read links from upstream's hosted app (`app.t3.codes`) pasted into them; tapping one elsewhere doesn't open the mobile app. With V3 Studio as your [default browser](./default-browser.md), the desktop app opens links to the servers you've added in the app.
 
 - **No `repo`**: Opens a no-project draft on your last-used machine.
 - **`repo`**: Opens in your most recent project for that repo (or offers **Clone** / **Use without project**).
@@ -36,8 +36,8 @@ A link opens the web app on the server it names. The desktop and mobile apps als
 - **`pr`**: Opens the thread linked to that PR, or prepares a new worktree draft on the PR branch after you confirm checkout.
 - **Thread prompt link** (`https://<your-server>/<environment>/<thread>?prompt=…`): Prefills that thread's composer (asks before overwriting an existing draft).
 
-T3 Code strips invisible characters (such as zero-width and hidden tag characters) and warns you if a prompt contained them.
+V3 Studio strips invisible characters (such as zero-width and hidden tag characters) and warns you if a prompt contained them.
 
 ## Share a thread
 
-**Copy thread** copies the thread as a chip for any composer, with a link: in the web app, `https://<your-server>/threads/<environment>/<thread>` on the address you are using; in the desktop and mobile apps, an in-app `t3-thread://` link that only T3 Code opens. Only someone connected to the machine running that thread can view it.
+**Copy thread** copies the thread as a chip for any composer, with a link: in the web app, `https://<your-server>/threads/<environment>/<thread>` on the address you are using; in the desktop and mobile apps, an in-app `t3-thread://` link that only V3 Studio opens. Only someone connected to the machine running that thread can view it.

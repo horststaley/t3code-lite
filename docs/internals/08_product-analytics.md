@@ -1,6 +1,6 @@
 # Product analytics
 
-t3-lite has no product analytics. The server's analytics delivery, the install and device IDs, the
+V3 Studio has no product analytics. The server's analytics delivery, the install and device IDs, the
 agent feedback reports, and relay tracing to a hosted collector were removed, along with the
 `T3CODE_TELEMETRY_ENABLED` switch. Don't add code that sends data about use, errors, crashes,
 performance, or the machine off the machine without the user asking for it to go there.
