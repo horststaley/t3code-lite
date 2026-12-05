@@ -51,13 +51,14 @@ the PR merges. Done when the PR passes Fork CI, the Privacy job and Build's bund
    subject, and the PR's squash merge keeps it. Never `git merge` upstream's commit itself: that brings its history
    in.
    Before committing, name the app in upstream's new and changed text in docs/ and skills/
-   (`git diff <previous upstream> <upstream> -- docs skills` lists it), which merges without conflicting. Where it
-   means this app, "T3 Code", "T3" alone and "t3-lite" become "V3 Studio", or "the app" where no name is needed,
-   phrases the app's text renames read as it shows them ("V3 Studio server", "V3 Studio home"), and its command `t3`
-   becomes `v3studio`. Keep T3 Tools' services (T3 Connect, T3 Chat, T3 Account, the relay), upstream's product
-   where the text means it (running beside T3 Code, its builds and store apps, `npx t3`), and names that code reads
-   (`T3CODE_*` variables, `t3_*` tools, `t3.json`, paths, and heading anchors the app links to, such as those in
-   `T3_CONNECT_TROUBLESHOOTING_SECTIONS`). Text about upstream's hosted services says they're upstream's.
+   (`git diff <previous upstream> <upstream> -- docs skills` lists it), including text that merged without a
+   conflict. Where it means this app, "T3 Code", "T3" alone and "t3-lite" become "V3 Studio", or "the app" where no
+   name is needed, phrases the app's text renames read as it shows them ("V3 Studio server", "V3 Studio home"), and
+   its command `t3` becomes `v3studio`. Keep T3 Tools' services (T3 Connect, T3 Chat, T3 Account, the relay),
+   upstream's product where the text means it (running beside T3 Code, its builds and store apps, `npx t3`), and
+   names that code reads (`T3CODE_*` variables, `t3_*` tools, `t3.json`, paths, and heading anchors the app links to,
+   such as those in `T3_CONNECT_TROUBLESHOOTING_SECTIONS`). Text about upstream's hosted services says they're
+   upstream's.
 4. `node scripts/upstream-sync.ts report > report.md` prints the PR's report: the upstream range, each conflict,
    what the fork keeps out that came back, branch commits that are upstream's, merges, or have a `#` number in their
    message, any workflow that would start on its own, added lines that name upstream's app ids, URL scheme, home
