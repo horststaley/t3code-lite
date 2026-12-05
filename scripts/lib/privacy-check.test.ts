@@ -2547,6 +2547,42 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  {
+    what: "the desktop update pollers following the saved setting",
+    // Moves the pollers' one start out of syncAutomaticChecks into configure.
+    change: [
+      edit(
+        "apps/desktop/src/updates/DesktopUpdates.ts",
+        "      yield* startUpdatePollers.pipe(Scope.provide(scope));\n",
+        "",
+      ),
+      edit(
+        "apps/desktop/src/updates/DesktopUpdates.ts",
+        "      yield* syncAutomaticChecks;\n    }).pipe(",
+        "      yield* startUpdatePollers;\n    }).pipe(",
+      ),
+    ],
+  },
+  {
+    what: "the startup-recovery window's update check gated on the setting",
+    change: [
+      edit(
+        "apps/desktop/src/app/DesktopStartupRecovery.ts",
+        "(yield* desktopSettings.get).automaticUpdateChecks &&\n",
+        "",
+      ),
+    ],
+  },
+  {
+    what: "the startup-recovery window checking only where the setting or its button allows",
+    change: [
+      edit(
+        "apps/desktop/src/app/DesktopStartupRecovery.ts",
+        "    yield* show();\n",
+        '    yield* show();\n    yield* updates.check("startup-recovery").pipe(Effect.forkScoped);\n',
+      ),
+    ],
+  },
 ];
 
 const guardFor = (what: string, file?: string): Guard => {

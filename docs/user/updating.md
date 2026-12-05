@@ -12,7 +12,7 @@ Click the **Update** button at the bottom of the sidebar (web or desktop) to upd
 
 ## Check for updates
 
-The desktop app doesn't look for a new release by itself. Press **Check for Updates** in **Settings → About**, or turn on **Automatic update checks** there to have it look on GitHub shortly after it starts, every hour, and when your computer wakes. Either way it downloads and installs a release only when you ask, and only one signed with this fork's release key. Setting `T3CODE_DISABLE_AUTO_UPDATE` turns its updater off entirely.
+The desktop app doesn't look for a new release by itself: it looks when you press **Check for Updates** in **Settings → About** or a paired device asks it to update. Turn on **Automatic update checks** there to have it look on GitHub shortly after it starts, every hour, and when your computer wakes. Either way it downloads and installs a release only when you ask, and only one signed with this fork's release key. Setting `T3CODE_DISABLE_AUTO_UPDATE` turns its updater off entirely.
 
 Agents are the same: **Settings → Maintenance → Provider update checks** is off by default, so the server asks npm and the agents' vendors for newer versions only when you update an agent, and the sidebar doesn't mark an agent as outdated. Until you turn it on, you get no notice of new agent versions or security fixes.
 
@@ -52,4 +52,4 @@ Open **Settings → Providers** and click **Update now** on individual providers
 
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the V3 Studio home directory.
-- **Desktop won't start**: Use the recovery window's **Update** button, install the linked last-working version, or **Copy details** for a bug report.
+- **Desktop won't start**: Use the recovery window's **Update** button (with automatic update checks off, press **Check for a newer version** first), install the linked last-working version, or **Copy details** for a bug report.

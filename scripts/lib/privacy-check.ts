@@ -685,8 +685,27 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "U1",
     what: "the desktop update pollers following the saved setting",
     in: DESKTOP_UPDATES,
+    // Pins the pollers' one start (counted above) right after the setting's check.
     pattern:
-      /\bconst enabled = \(yield\* desktopSettings\.get\)\.automaticUpdateChecks;[\s\S]*?\bif \(!enabled \|\| Option\.isNone\(parent\)\) return current;/,
+      /\bconst enabled = \(yield\* desktopSettings\.get\)\.automaticUpdateChecks;[\s\S]*?\bif \(!enabled \|\| Option\.isNone\(parent\)\) return current;\s*const scope = yield\* Scope\.fork\(parent\.value\);\s*yield\* startUpdatePollers\.pipe\(Scope\.provide\(scope\)\);/,
+  },
+  {
+    kind: "present",
+    audit: "U1",
+    what: "the startup-recovery window's update check gated on the setting",
+    in: "apps/desktop/src/app/DesktopStartupRecovery.ts",
+    pattern:
+      /\(yield\* desktopSettings\.get\)\.automaticUpdateChecks &&\s*!\(yield\* Ref\.getAndSet\(checkedRef, true\)\)\s*\)\s*\{\s*yield\* updates\.check\("startup-recovery"\)\.pipe\(Effect\.forkScoped\);/,
+  },
+  {
+    kind: "present",
+    audit: "U1",
+    what: "the startup-recovery window checking only where the setting or its button allows",
+    in: "apps/desktop/src/app/DesktopStartupRecovery.ts",
+    // The gated check above and the Check for a newer version button.
+    pattern: /\bupdates\.check\(/g,
+    count: 2,
+    max: 2,
   },
   {
     kind: "present",

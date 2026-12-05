@@ -1,6 +1,8 @@
 {
   "eb8939d7f18bd058": "Nie udało się uruchomić T3 Code",
   "eb7a98801da6a8d7": "Ten katalog domowy T3 jest niedostępny",
+  "e01b7a9e04385296": "Automatyczne sprawdzanie aktualizacji jest wyłączone. Nowsza wersja może zawierać poprawkę.",
+  "72023955b0aa186d": "Sprawdź, czy jest nowsza wersja",
   "0d4569fb5cff90e0": "Sprawdzanie, czy jest nowsza wersja…",
   "be924a534cb8ecc5": ["Wersja ", ["version"], " jest dostępna. Może zawierać poprawkę."],
   "72dea87608e4858d": ["Zaktualizuj do wersji ", ["version"]],

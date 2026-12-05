@@ -454,8 +454,11 @@ its destination; entries don't repeat that.
   these automatic checks are off by default: they run only while **Automatic update checks**
   (Settings → About; `automaticUpdateChecks` in the desktop settings file,
   `apps/desktop/src/settings/DesktopAppSettings.ts`) is on, and turning it off stops them at once
-  (`apps/desktop/src/updates/DesktopUpdates.ts`, `syncAutomaticChecks`). With it off, the feed is asked
-  only when the user presses Check for Updates, switches the update track, or a paired client asks. Also, for
+  (`apps/desktop/src/updates/DesktopUpdates.ts`, `syncAutomaticChecks`). The window shown when the
+  backend cannot start also checked by itself; with the switch off it waits for its own **Check for a
+  newer version** button (`apps/desktop/src/app/DesktopStartupRecovery.ts`). With it off, the feed is
+  asked only when the user presses that button or Check for Updates, switches the update
+  track, or a paired client asks. Also, for
   an environment the desktop app serves, a client's Update server or Update everything action, or
   the mobile app's update action, from any paired device, has the desktop app check, download and
   install through this feed, and may switch its update channel

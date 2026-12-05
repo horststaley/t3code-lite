@@ -27,18 +27,17 @@ export function AutomaticUpdateChecksRow({
   const change = async (next: boolean) => {
     setIsSaving(true);
     setError(null);
-    try {
-      await bridge.setAutomaticUpdateChecks(next);
-      setEnabled(next);
-    } catch (cause) {
-      setError(
+    // No try/finally: React Compiler skips a component that uses one.
+    const failure = await bridge.setAutomaticUpdateChecks(next).then(
+      () => null,
+      (cause: unknown) =>
         cause instanceof Error
           ? (thrownErrorMessage(cause, m) ?? cause.message)
           : gt`Couldn't change this setting.`,
-      );
-    } finally {
-      setIsSaving(false);
-    }
+    );
+    if (failure === null) setEnabled(next);
+    else setError(failure);
+    setIsSaving(false);
   };
 
   return (
