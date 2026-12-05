@@ -1,6 +1,6 @@
 # Upstream Sync
 
-t3-lite keeps up with upstream T3 Code by bringing upstream's `main` into the fork once a week, through a PR that is
+V3 Studio keeps up with upstream T3 Code by bringing upstream's `main` into the fork once a week, through a PR that is
 reviewed and passes Fork CI before it merges. Each week's sync is a ticket of its own. Upstream lands well over a
 thousand commits a week and nobody can read them all, so the review is of the fork's side: how each conflict was
 resolved, and what the checks and the report in [06_upstream-sync-privacy-review.md](06_upstream-sync-privacy-review.md)
@@ -21,11 +21,16 @@ Sync upstream t3code into the fork
 ```
 
 ```markdown
-Bring upstream t3code's latest `main` into t3-lite as one commit of the fork's own, as
+Bring upstream t3code's latest `main` into V3 Studio as one commit of the fork's own, as
 docs/operations/07_upstream-sync.md says: on a branch from `main`, with `node scripts/upstream-sync.ts`, resolving
 each conflict so every removal stays removed, every opt-out stays set, apps/docs stays out and the fork keeps its
 own identity. None of upstream's commits are pushed, and no `#` number goes in a commit message, the branch name,
 the PR's title or description, or a comment.
+
+Where upstream's new or changed text in docs/ and skills/ calls this app "T3 Code", "T3" or "t3-lite", the sync
+writes "V3 Studio" (or "the app" where no name is needed), and `v3studio` for its command, keeping T3 Tools' services
+(T3 Connect, T3 Chat, T3 Account), upstream's product where the text means it, and names that code reads, as
+docs/operations/07_upstream-sync.md says under "Running a sync".
 
 The PR description carries the script's report with every item answered (docs/operations/06_upstream-sync-privacy-review.md,
 step 4) and says how each conflict was resolved. Whether a new connection stays is the owner's call, asked before
@@ -45,6 +50,15 @@ the PR merges. Done when the PR passes Fork CI, the Privacy job and Build's bund
    with the message `merge` prints: `Sync upstream t3code main at <commit>`. `report` finds the sync commit by that
    subject, and the PR's squash merge keeps it. Never `git merge` upstream's commit itself: that brings its history
    in.
+   Before committing, name the app in upstream's new and changed text in docs/ and skills/
+   (`git diff <previous upstream> <upstream> -- docs skills` lists it), including text that merged without a
+   conflict. Where it means this app, "T3 Code", "T3" alone and "t3-lite" become "V3 Studio", or "the app" where no
+   name is needed, phrases the app's text renames read as it shows them ("V3 Studio server", "V3 Studio home"), and
+   its command `t3` becomes `v3studio`. Keep T3 Tools' services (T3 Connect, T3 Chat, T3 Account, the relay),
+   upstream's product where the text means it (running beside T3 Code, its builds and store apps, `npx t3`), and
+   names that code reads (`T3CODE_*` variables, `t3_*` tools, `t3.json`, paths, and heading anchors the app links to,
+   such as those in `T3_CONNECT_TROUBLESHOOTING_SECTIONS`). Text about upstream's hosted services says they're
+   upstream's.
 4. `node scripts/upstream-sync.ts report > report.md` prints the PR's report: the upstream range, each conflict,
    what the fork keeps out that came back, branch commits that are upstream's, merges, or have a `#` number in their
    message, any workflow that would start on its own, added lines that name upstream's app ids, URL scheme, home

@@ -1,6 +1,6 @@
 # Upstream Sync: Privacy Review
 
-t3-lite removed upstream T3 Code's telemetry and the connections nobody asked it to make, and pointed its
+V3 Studio removed upstream T3 Code's telemetry and the connections nobody asked it to make, and pointed its
 update paths at the fork's own releases. [docs/privacy/outbound-connections.md](../privacy/outbound-connections.md)
 records each connection by id (T1, O5, …) and what was done about it. Every sync of upstream's changes can bring
 those back, or add new ones. This is what whoever brings upstream's changes in runs and reads before the sync PR
@@ -73,7 +73,7 @@ bundles for removed hosts that only a dependency would bring in. That scan runs 
 
    For a new host, also list it in `outbound-hosts.json` with the same answer. For a new package, read what it
    does by itself: usage or error reporting, update checks, remote fonts, scripts or config. For a CLI or agent
-   t3-lite newly starts, find its telemetry and update-check switches; set them as an environment variable or a
+   V3 Studio newly starts, find its telemetry and update-check switches; set them as an environment variable or a
    flag, only where the user set none, and never by writing to the user's own config, then add them to the
    matching opt-out table with a test, and name the release where a switch is read from the CLI's code rather
    than its docs.

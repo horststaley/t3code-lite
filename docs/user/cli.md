@@ -1,8 +1,8 @@
 # CLI reference (`v3studio`)
 
-The `v3studio` command runs and manages T3 Code servers, background services, remote access, threads, workflows, and diagnostics. Run `v3studio --help` or `v3studio <command> --help` for full flags.
+The `v3studio` command runs and manages V3 Studio servers, background services, remote access, threads, workflows, and diagnostics. Run `v3studio --help` or `v3studio <command> --help` for full flags.
 
-See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.sh | sh` or `irm https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.ps1 | iex`).
+See [Install V3 Studio](./install.md#command-line) for installation (`curl -fsSL https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.sh | sh` or `irm https://raw.githubusercontent.com/horststaley/v3studio/main/scripts/install.ps1 | iex`).
 
 ## Running and connecting
 
@@ -48,4 +48,4 @@ See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL h
 | `v3studio doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`).                                     |
 | `v3studio browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser. |
 | `v3studio trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                           |
-| `v3studio triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the T3 triage playbook.                  |
+| `v3studio triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the V3 Studio triage playbook.           |

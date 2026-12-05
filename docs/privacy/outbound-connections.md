@@ -32,9 +32,9 @@ With no setting changed and no account signed in:
   ([U3](#u3-provider-version-checks)).
 - **Provider status checks** start each installed, enabled provider's CLI or SDK at server start,
   and every 5 minutes while a client is in the foreground ([C4](#c4-model-providers)); what that
-  process then sends is the vendor's, except where T3 reads the catalog or limits itself: Cursor's
+  process then sends is the vendor's, except where V3 Studio reads the catalog or limits itself: Cursor's
   with the user's API key, and the model list of a Codex instance signed in with ChatGPT through
-  T3.
+  V3 Studio.
 - **The server runs `git fetch`** against each open project's upstream remote every 30 seconds,
   and asks the forge for its current branch's pull request with whatever forge credentials it
   holds ([C7](#c7-source-control-and-issue-trackers)).
@@ -122,7 +122,7 @@ Where a tool it checked has a switch, #2 turns its reporting off. At start the s
 `DISABLE_ERROR_REPORTING=1`, each only when it is unset, so every command it starts, its terminals
 and its agent shells inherit them (`apps/server/src/cliTelemetryOptOuts.ts`; the two `src auth`
 commands always get `SRC_NO_TELEMETRY=1`). It starts Codex, for provider sessions, text generation
-and `t3 triage --agent codex`, with `-c analytics.enabled=false`, unless the user's Codex
+and `v3studio triage --agent codex`, with `-c analytics.enabled=false`, unless the user's Codex
 `config.toml` or launch arguments set `analytics` (`apps/server/src/provider/codexLaunchArgs.ts`).
 Kiro gets `KIRO_DISABLE_TELEMETRY=1` the same way (#15): its docs name only a saved setting, and
 Kiro CLI 3.8.2's binary names the variable beside `Q_DISABLE_TELEMETRY`, which the Amazon Q Developer
@@ -162,20 +162,20 @@ checks are kept too: the desktop app's, against the fork's own releases
 2. **Upstream controls content the fork's app trusts.** The model manifest comes from
    upstream's `main` branch; through it upstream can block provider sessions, refuse provider
    updates and pick the provider CLI version the app installs ([U2](#u2-model-manifest)).
-   `t3 triage` tells an agent with shell access to fetch a newer playbook from upstream's `main`
+   `v3studio triage` tells an agent with shell access to fetch a newer playbook from upstream's `main`
    and follow it in place of the bundled one, and to file issues on upstream's repository
    ([O3](#o3-triage-playbook-and-issue-filing)). Pairing links open upstream's hosted app, whose
    code reads the environment's pairing credential from the link and pairs with it, and prompt
    links carry the prompt text to upstream's site ([O1](#o1-hosted-web-app-links)). #7 uses the
    bundled manifest and playbook, files no issues, and points pairing, prompt and thread links at
    the environment's own origin.
-3. **Update paths point at upstream's releases.** `t3 update`, `t3 up`, `t3 service install`, server
+3. **Update paths point at upstream's releases.** `v3studio update`, `v3studio up`, `v3studio service install`, server
    updates started from a client on a background-service server (a desktop-served one updates
    through its own feed, [U1](#u1-desktop-auto-update)), the release lookups in Settings and the
    mobile app, the mobile app's over-the-air updates, the runtime the desktop app installs on an SSH
    host, and the `t3` npm launcher and install scripts all resolve upstream's builds, so following
    them would replace the fork's code with upstream's ([I1](#i1-installing-the-t3-cli),
-   [U4](#u4-t3-cli-release-lookups-and-t3-update), [U5](#u5-mobile-environment-update-check),
+   [U4](#u4-v3studio-cli-release-lookups-and-v3studio-update), [U5](#u5-mobile-environment-update-check),
    [U6](#u6-mobile-over-the-air-updates), [U7](#u7-ssh-host-runtime-download)). #7 points them
    at the fork's own releases, drops the npm lookups and removes over-the-air updates.
 
@@ -245,7 +245,7 @@ its destination; entries don't repeat that.
   | `provider.request.completed`           | `ProviderUsageAnalytics.ts:425`                                                                | each run settles                                                                    | the same, summed per request                                                                                                                        |
   | `mcp.tool.invoked`                     | `apps/server/src/mcp/McpHttpServer.ts:1240`                                                    | each failed MCP tool call, and each handoff tool call                               | tool name, caller and target provider and model, outcome, depth, duration, handoff settings (`apps/server/src/telemetry/ProviderDimensions.ts:240`) |
   | `mcp.delegated_task.finished`          | `apps/server/src/telemetry/DelegatedTaskAnalytics.ts:62`                                       | a delegated task finishes                                                           | status, caller and target provider and model, duration                                                                                              |
-  | `chatgpt.auth.*`, `chatgpt.transfer.*` | `apps/server/src/provider/CodexChatGptAuth.ts:125`, `:148`                                     | ChatGPT sign-in through T3                                                          | flow, outcome, duration, failure stage, account counts                                                                                              |
+  | `chatgpt.auth.*`, `chatgpt.transfer.*` | `apps/server/src/provider/CodexChatGptAuth.ts:125`, `:148`                                     | ChatGPT sign-in through V3 Studio                                                   | flow, outcome, duration, failure stage, account counts                                                                                              |
   | `agent.feedback`                       | see T3                                                                                         |                                                                                     |                                                                                                                                                     |
 
   Client props come from the WebSocket URL (`ws.ts:860`): surface, app version, OS, device
@@ -312,7 +312,7 @@ its destination; entries don't repeat that.
 - **Risk:** low. Opt-in and scrubbed; conversation text leaves only when the user includes it in
   an approved report.
 - **Recommendation:** remove under GEN-4. Removed by #2: the `t3_feedback` tool, the
-  `t3 feedback` command, the feedback store and its delivery, the feedback cards and the agent
+  `v3studio feedback` command, the feedback store and its delivery, the feedback cards and the agent
   feedback setting. A saved setting and threads holding a past feedback card still load; the
   setting is ignored and the card isn't shown.
 
@@ -477,7 +477,7 @@ its destination; entries don't repeat that.
   `apps/mobile/src/features/threads/ThreadSettingsSheet.tsx:1163`, `apps/server/src/ws.ts:2655`); a
   failed, undecodable or older response is retried after 5 minutes
   (`apps/server/src/provider/ModelManifest.ts:37`, `:249`, `:265`); at once, bypassing those limits,
-  after a provider update through T3 or a provider refresh the user starts (`forceRefresh`, `:285`);
+  after a provider update through V3 Studio or a provider refresh the user starts (`forceRefresh`, `:285`);
   on by default.
 - **Data sent:** a plain GET.
 - **User's control:** the provider update checks setting (`enableProviderUpdateChecks`,
@@ -520,7 +520,7 @@ its destination; entries don't repeat that.
   only through the gated advisory, the update runner or the install-state subscriptions below.
   Install-state
   subscriptions: `apps/server/src/provider/providerInstallation.ts:179` (routed at
-  `apps/server/src/ws.ts:2739`) runs `checkForUpdate`: for a T3-managed Codex install,
+  `apps/server/src/ws.ts:2739`) runs `checkForUpdate`: for a V3 Studio-managed Codex install,
   `apps/server/src/provider/CodexInstallation.ts:355`, `:328` (npm's latest and the release's
   checksum list from `github.com/openai/codex/releases`, `:40`, `:336`, at most hourly, `:37`); for
   Antigravity, `apps/server/src/provider/AntigravityInstallation.ts:1533`, `:1224` (the Cloud Run
@@ -540,7 +540,7 @@ its destination; entries don't repeat that.
 - **Category:** update check.
 - **Risk:** low: version lookups that name only the package or channel.
 - **Recommendation:** keep. Since #5, the provider CLIs' own update checks are off where the
-  server starts them, since T3 offers their updates itself: every provider CLI's environment
+  server starts them, since V3 Studio offers their updates itself: every provider CLI's environment
   (`packages/provider-core/src/server/instanceEnvironment.ts`) carries Claude Code's
   `DISABLE_AUTOUPDATER=1`, `OPENCODE_DISABLE_AUTOUPDATE=true`, Pi's `PI_SKIP_VERSION_CHECK=1` and
   Kiro's `KIRO_NO_AUTO_UPDATE=1` (documented for Windows), unless the user set them. A terminal
@@ -575,13 +575,13 @@ its destination; entries don't repeat that.
   Graphite's `gt`, which forge discovery runs as `gt version` when it is the `gt` on the `PATH`,
   checks for upgrades in its command runner and documents no switch.
 
-#### U4. `t3` CLI release lookups and `t3 update`
+#### U4. `v3studio` CLI release lookups and `v3studio update`
 
 - **Component:** server and CLI.
 - **Code:** `apps/server/src/cloud/npmRelease.ts:66` (and `npm view t3@<spec>` at `:90`), queried by
   the update track dialog through `packages/client-runtime/src/state/server.ts:1706` (refreshed
   every 5 minutes while open); `apps/server/src/cli/update.ts:121` and
-  `packages/shared/src/cliRelease.ts:6`, `:135` (`t3 update`);
+  `packages/shared/src/cliRelease.ts:6`, `:135` (`v3studio update`);
   `apps/server/src/cloud/pinnedRuntime.ts:153` (the pinned runtime the background service and server
   self-update install); server self-update `apps/server/src/cloud/selfUpdate.ts:148` (release base
   URL: a managed mirror or `T3CODE_RELEASE_BASE_URL`, else upstream's,
@@ -594,25 +594,25 @@ its destination; entries don't repeat that.
   outdated-host update (`packages/client-runtime/src/connection/outdatedHostUpdate.ts:82`, offered
   at `apps/web/src/components/ServerUpdateAction.tsx:430` from
   `apps/web/src/components/settings/SavedEnvironmentRows.tsx:403` and at
-  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:220`); `t3 service
-  install` at `apps/server/src/cloud/bootService.ts:1320`, also reached from `t3 up` and `t3
-  connect` (`apps/server/src/cli/up.ts:396`, `:495`) and the deprecated `t3 service update`
+  `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx:220`); `v3studio service
+  install` at `apps/server/src/cloud/bootService.ts:1320`, also reached from `v3studio up` and `v3studio
+  connect` (`apps/server/src/cli/up.ts:396`, `:495`) and the deprecated `v3studio service update`
   (`apps/server/src/cli/service.ts:281`) through `reconcileService`
   (`apps/server/src/cli/service.ts:111`, `:145`).
 - **Destination:** `registry.npmjs.org` (package `t3`, upstream's) and `api.github.com` /
   `github.com` releases of `pingdotgg/t3code`.
-- **Trigger:** opening the update track dialog; running `t3 update`; a client's Update server or
-  Update everything action; `t3 service install`, `t3 up` or `t3 connect`, which download the
+- **Trigger:** opening the update track dialog; running `v3studio update`; a client's Update server or
+  Update everything action; `v3studio service install`, `v3studio up` or `v3studio connect`, which download the
   runtime only when this version's isn't already pinned
   (`apps/server/src/cloud/pinnedRuntime.ts:525`). Not in the background.
-- **Data sent:** the version or channel. `t3 update` sends a GitHub token to `api.github.com`
+- **Data sent:** the version or channel. `v3studio update` sends a GitHub token to `api.github.com`
   when the user passes one, and otherwise `GH_TOKEN` or `GITHUB_TOKEN` from the environment if
   set (`apps/server/src/cli/update.ts:85`).
 - **User's control:** these run only on those actions. `T3CODE_RELEASE_BASE_URL` repoints the
-  runtime download of `t3 update`, server self-update and `t3 service install` (with `t3 up` and
-  `t3 connect`) (`apps/server/src/cli/update.ts:576`, `apps/server/src/cloud/bootService.ts:828`),
-  though `t3 update` still looks up the version on upstream's GitHub
-  (`apps/server/src/cli/update.ts:472`); a managed policy mirror repoints `t3 update`'s lookup and
+  runtime download of `v3studio update`, server self-update and `v3studio service install` (with `v3studio up` and
+  `v3studio connect`) (`apps/server/src/cli/update.ts:576`, `apps/server/src/cloud/bootService.ts:828`),
+  though `v3studio update` still looks up the version on upstream's GitHub
+  (`apps/server/src/cli/update.ts:472`); a managed policy mirror repoints `v3studio update`'s lookup and
   download (`apps/server/src/cli/update.ts:443`, `:473`) and the self-update download, but not the
   service install's.
 - **Category:** update check.
@@ -620,12 +620,12 @@ its destination; entries don't repeat that.
   fork's.
 - **Recommendation:** remove under GEN-1, or point them at the fork's own releases. Done by #7,
   pointed at the fork: the one release-repository constant (`CLI_RELEASE_REPOSITORY`,
-  `packages/shared/src/cliRelease.ts`) is `horststaley/v3studio`, so `t3 update`, the pinned
-  runtime, server self-update and `t3 service install` resolve the fork's GitHub releases. The
+  `packages/shared/src/cliRelease.ts`) is `horststaley/v3studio`, so `v3studio update`, the pinned
+  runtime, server self-update and `v3studio service install` resolve the fork's GitHub releases. The
   update track dialog's lookup (`apps/server/src/cloud/npmRelease.ts`, its RPC name kept for older
   clients) reads the fork's release list instead of npm; a GitHub release carries no database
   migration number, so a switch that crosses tracks stops at its "predates database checks"
-  notice until the fork's releases publish one. Like `t3 update`, it lists releases from GitHub,
+  notice until the fork's releases publish one. Like `v3studio update`, it lists releases from GitHub,
   not a `T3CODE_RELEASE_BASE_URL` mirror, and unlike it, sends no GitHub token, so it is subject to
   GitHub's unauthenticated rate limit. The fork has published no releases yet, so these paths find
   none until it does.
@@ -685,10 +685,10 @@ its destination; entries don't repeat that.
   the archive, then runs it); default base URL `packages/shared/src/cliRelease.ts:45`.
 - **Destination:** `github.com` release downloads of `pingdotgg/t3code`, fetched by the remote
   host with `curl` or `wget`.
-- **Trigger:** the user adds or opens an SSH environment whose host has no matching `t3`
+- **Trigger:** the user adds or opens an SSH environment whose host has no matching `v3studio`
   runtime.
 - **Data sent:** GETs for the checksum list and the archive, from the SSH host.
-- **User's control:** `T3CODE_RELEASE_BASE_URL` picks a mirror; installing `t3` on the host
+- **User's control:** `T3CODE_RELEASE_BASE_URL` picks a mirror; installing `v3studio` on the host
   first skips the download.
 - **Category:** update check (a runtime install).
 - **Risk:** meaningful for a fork: the SSH host runs upstream's build, checked only against a
@@ -859,12 +859,12 @@ its destination; entries don't repeat that.
   `packages/provider-opencode/src/server/driver.ts:581`), and for Cursor with the user's API key
   or a `CURSOR_AUTH_TOKEN` from the server's environment, which goes to a custom endpoint if one
   is set (`packages/provider-cursor/src/server/usageLimits.ts:65`, `:71`, `:76`); for a Codex
-  instance signed in with ChatGPT through T3, each status check also reads the model list from
+  instance signed in with ChatGPT through V3 Studio, each status check also reads the model list from
   `api.openai.com/v1/models` with the ChatGPT access token
   (`apps/server/src/provider/Drivers/CodexManagedProvider.ts:73`, `:148`, `:224`,
   `apps/server/src/provider/CodexChatGptModels.ts:39`); usage access
   (`packages/contracts/src/providerInstance.ts:85`,
-  `packages/provider-core/src/server/usageLimits.ts:146`) gates only T3's own reads of a
+  `packages/provider-core/src/server/usageLimits.ts:146`) gates only V3 Studio's own reads of a
   provider's sign-in files: Claude's organization ID and reset credits
   (`apps/server/src/provider/Drivers/ClaudeDriver.ts:225`, `:388`) and OpenCode's legacy Go-key
   usage (`packages/provider-opencode/src/server/driver.ts:567`); title generation sends the first
@@ -872,7 +872,7 @@ its destination; entries don't repeat that.
 - **Data sent:** prompts, conversation and file content the agent reads, and the user's
   credentials for that provider.
 - **User's control:** which providers are enabled and configured; the health refresh interval;
-  each instance's usage access, for T3's own reads of the provider's sign-in files.
+  each instance's usage access, for V3 Studio's own reads of the provider's sign-in files.
 - **Category:** user-requested service.
 - **Risk:** low: status checks run in the background for every installed, enabled CLI with no
   setting changed, on whatever sign-in it holds (including a `CURSOR_AUTH_TOKEN` from the
@@ -1063,7 +1063,7 @@ its destination; entries don't repeat that.
   on (off by default), the hourly storage cleanup contacts each project's remote for worktrees not
   already due for removal and, for the on-merge rule, asks the forge for the branch's pull request.
   With the beta workflows setting on (off by default, `packages/contracts/src/settings.ts:1558`),
-  workflow files in the T3 home that trigger on opened issues or pull requests, or wait on a pull
+  workflow files in the V3 Studio home that trigger on opened issues or pull requests, or wait on a pull
   request, have the server read the forge or tracker about once a minute from a 15-second sweep,
   client connected or not (`apps/server/src/workflows/WorkflowEngine.ts:82`, `:87`, `:499`, `:603`,
   `:885`, `:1327`). Forge discovery runs each installed forge CLI's version and auth status (`gh`,
@@ -1184,7 +1184,7 @@ its destination; entries don't repeat that.
 
 - **Component:** server, desktop, mobile, `packages/shared`.
 - **Code:** `apps/server/src/preview/PreviewBrowser.ts:88`; address-bar search templates
-  `packages/shared/src/preview.ts:102`; `t3 browser setup` (`apps/server/src/cli/browser.ts:106`)
+  `packages/shared/src/preview.ts:102`; `v3studio browser setup` (`apps/server/src/cli/browser.ts:106`)
   runs `apt-get update` and `apt-get install` (`:218`, `:225`, `:235`); page loads through the
   server's headless browser (`apps/server/src/preview/ServerBrowser.ts:2472`) or the desktop
   app's Electron session (`apps/desktop/src/preview/Manager.ts:2254`), opened by the user or by
@@ -1200,7 +1200,7 @@ its destination; entries don't repeat that.
   `apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift:277`).
 - **Destination:** `storage.googleapis.com` (Chrome for Testing); the search engine the user
   picks (DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom URL); the distribution's
-  package mirrors, when the user runs `t3 browser setup`; any site the user or an agent opens;
+  package mirrors, when the user runs `v3studio browser setup`; any site the user or an agent opens;
   Chromium's network location service (Google's, from Electron's defaults; not observed) when a
   site in the desktop preview asks for the user's location and the user allows it.
 - **Trigger:** the user presses Download in Settings → Browser or on a server preview, or turns on
@@ -1236,7 +1236,7 @@ its destination; entries don't repeat that.
   `apps/server/src/device/sshDeviceScript.ts:110`, `:123`).
 - **Destination:** `api.expo.dev` (EAS), or the user's own SSH and device hosts;
   `registry.npmjs.org` for `agent-device@0.21.41` and `expo-device-hub@0.26.1`, locally or on
-  the SSH host. A hub set to WebRTC transport (T3 doesn't choose it for hubs it launches) would
+  the SSH host. A hub set to WebRTC transport (V3 Studio doesn't choose it for hubs it launches) would
   use `expo-device-hub`'s default STUN servers, `stun.l.google.com`, for the hub and the viewing
   client (`packages/client-runtime/src/device/stream.ts:946`).
 - **Trigger:** the user opens a device on that host (Devices, a Labs feature); the tools install
@@ -1320,11 +1320,11 @@ its destination; entries don't repeat that.
   and `storage.googleapis.com`; the package registries and vendor download hosts those
   package managers and updaters use; `claude.ai` and `chatgpt.com` install scripts, and whatever
   they download.
-- **Trigger:** the user installs or updates a provider through T3, or presses Enter on the
+- **Trigger:** the user installs or updates a provider through V3 Studio, or presses Enter on the
   command the Welcome page types in; no provider updates on its own.
 - **Data sent:** plain GETs; what the package managers and updaters send by themselves is outside
   this audit (see Limits).
-- **User's control:** installing through T3, or installing the CLI another way.
+- **User's control:** installing through V3 Studio, or installing the CLI another way.
 - **Category:** user-requested service.
 - **Risk:** low: the Welcome page's install scripts are piped to a shell with no checksum,
   though only after the user presses Enter; the other installs are plain downloads.
@@ -1533,7 +1533,7 @@ its destination; entries don't repeat that.
     it made iOS (through Apple's CDN) and Android fetch upstream's association files on install,
     by themselves. The app still reads `app.t3.codes` links pasted into it; tapping one elsewhere
     no longer opens it.
-  - The boot-failure page's issue link names the fork's tracker, and its triage command is `t3
+  - The boot-failure page's issue link names the fork's tracker, and its triage command is `v3studio
     triage`.
 
   Kept, as the owner chose: the legal, download and docs links, T3 Connect's sign-in page and its
@@ -1600,7 +1600,7 @@ its destination; entries don't repeat that.
 
 #### O3. Triage playbook and issue filing
 
-- **Component:** CLI (`t3 triage`) and server (in-app triage).
+- **Component:** CLI (`v3studio triage`) and server (in-app triage).
 - **Code:** `apps/server/src/triage/triagePrompt.ts:37` (fetch a newer playbook from upstream's
   `main` and follow it), `:101` (search upstream's issues), `:138` (file an issue on upstream's
   repository with the user's `gh`); `apps/server/src/cli/triage.ts:172`; in-app triage
@@ -1608,7 +1608,7 @@ its destination; entries don't repeat that.
   (`apps/server/src/triage/TriageService.ts:19`, `:100`).
 - **Destination:** `raw.githubusercontent.com` and `github.com` / `api.github.com`, upstream's
   `pingdotgg/t3code`.
-- **Trigger:** the user runs `t3 triage` or starts triage in the app; the agent asks before
+- **Trigger:** the user runs `v3studio triage` or starts triage in the app; the agent asks before
   filing.
 - **Data sent:** the issue text the user approves, which describes their machine and problem.
 - **User's control:** running triage; approving the issue.
@@ -1917,7 +1917,7 @@ its destination; entries don't repeat that.
   (`aiserver.v1.AnalyticsService` with `TrackEvents`, a SHA-256 prompt hash module) and Statsig's
   client (`statsigapi.net`, `featureassets.org`, `prodregistryv2.org`, `api.statsigcdn.com`, and
   `cloudflare-dns.com` for a DNS-over-HTTPS TXT lookup of `featureassets.org` from its fallback
-  resolver), as `patches/@cursor__sdk@1.5.4.patch` shows. T3 loads that SDK only for a Cursor
+  resolver), as `patches/@cursor__sdk@1.5.4.patch` shows. V3 Studio loads that SDK only for a Cursor
   provider with the user's API key (C4), through `createRequire`
   (`packages/provider-cursor/src/server/sdk.ts`), so the package's `require` entry,
   `dist/cjs/index.js`, kept outside the server's bundle (`scripts/lib/cli-external-packages.ts`).
