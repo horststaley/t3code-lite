@@ -664,7 +664,8 @@ export const GUARDS: ReadonlyArray<Guard> = [
     kind: "absent",
     audit: "U3",
     what: "the agents' on-request version check turned on outside Check agents now's request",
-    pattern: /\bUpdateCheckRequested\s*,/,
+    // Anything but reading it (`yield*`), its definition or its key: provided, curried, aliased, layered.
+    pattern: /(?<!yield\*\s*(?:[\w$]+\.)?|export const |\/)\bUpdateCheckRequested\b/,
     except: "apps/server/src/ws.ts",
     code: true,
   },
@@ -682,7 +683,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     audit: "U3",
     what: "one place turning the agents' on-request version check on",
     in: "apps/server/src/ws.ts",
-    pattern: /\bUpdateCheckRequested\s*,/g,
+    pattern: /(?<!yield\*\s*(?:[\w$]+\.)?)\bUpdateCheckRequested\b/g,
     max: 1,
   },
   {
@@ -696,18 +697,28 @@ export const GUARDS: ReadonlyArray<Guard> = [
   ...[
     [CHECK_AGENTS_WEB, "onClick"],
     [CHECK_AGENTS_MOBILE, "onPress"],
-  ].map(([file, handler]): Present => ({
-    kind: "present",
-    audit: "U3",
-    what: `Check agents now's request sent only from its button's ${handler}`,
-    in: file!,
-    // The handler's opening, then the request, with no other handler between them.
-    pattern: new RegExp(
-      `${handler}=\\{\\(\\) => \\{(?:(?!=\\{\\(\\) =>)[\\s\\S]){0,600}?input: \\{ checkForUpdates: true \\}`,
-      "g",
-    ),
-    max: 1,
-  })),
+  ].flatMap(([file, handler]): Present[] => [
+    {
+      kind: "present",
+      audit: "U3",
+      what: `Check agents now's request sent from its button's ${handler}`,
+      in: file!,
+      // The handler's opening, then the request, with no other handler between them.
+      pattern: new RegExp(
+        `${handler}=\\{\\(\\) => \\{(?:(?!=\\{\\(\\) =>)[\\s\\S]){0,600}?input: \\{ checkForUpdates: true \\}`,
+        "g",
+      ),
+      max: 1,
+    },
+    {
+      kind: "present",
+      audit: "U3",
+      what: `Check agents now's request sent only from its button's ${handler}, once`,
+      in: file!,
+      pattern: /\bcheckForUpdates:\s*true\b/g,
+      max: 1,
+    },
+  ]),
   {
     kind: "present",
     audit: "U1",
