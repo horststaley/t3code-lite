@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest or free-space query.
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ModelManifest from "./ModelManifest.ts";
 import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
@@ -16,6 +17,7 @@ import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -1221,15 +1223,36 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
   );
 
   let lastUpdateCheck: number | undefined;
+  // The lookup under way, which a check arriving meanwhile waits for instead of repeating.
+  let releaseLookup: Deferred.Deferred<void> | undefined;
   const refreshRelease = Effect.fn("AntigravityInstallation.refreshRelease")(function* (
     explicit = false,
   ) {
     if (options.releaseAsset !== undefined || !supported) return;
-    if (!explicit && !(yield* options.updateChecksEnabled ?? Effect.succeed(true))) return;
+    const requested = explicit || (yield* ProviderLatestVersions.UpdateCheckRequested);
+    if (!requested && !(yield* options.updateChecksEnabled ?? Effect.succeed(true))) return;
     const now = yield* Clock.currentTimeMillis;
-    if (!explicit && lastUpdateCheck !== undefined && now - lastUpdateCheck < UPDATE_CHECK_INTERVAL)
+    if (
+      !requested &&
+      lastUpdateCheck !== undefined &&
+      now - lastUpdateCheck < UPDATE_CHECK_INTERVAL
+    )
       return;
     lastUpdateCheck = now;
+    const done = yield* Deferred.make<void>();
+    const running = releaseLookup;
+    if (running !== undefined) return yield* Deferred.await(running);
+    releaseLookup = done;
+    yield* lookUpRelease.pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          releaseLookup = undefined;
+          return Deferred.succeed(done, undefined);
+        }),
+      ),
+    );
+  });
+  const lookUpRelease = Effect.gen(function* () {
     const musl =
       platform === "linux" &&
       (yield* fs.exists(

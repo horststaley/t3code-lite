@@ -20,6 +20,7 @@ import * as Stream from "effect/Stream";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ProviderHost from "./ProviderHost.ts";
+import * as ProviderLatestVersions from "./ProviderLatestVersions.ts";
 import {
   applyUsageLimitsUpdate,
   makeUsageLimits,
@@ -153,10 +154,15 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   const recheckPendingRef = yield* Ref.make(false);
   const refreshIntervalChanges = yield* Queue.sliding<void>(1);
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
+  // Whether that fiber serves a check the user asked for, which a plain refresh must not cut short.
+  const enrichmentRequestedRef = yield* Ref.make(false);
   const enrichmentBarrierRef = yield* Ref.make<{
     readonly generation: number;
     readonly done: Deferred.Deferred<void>;
   } | null>(null);
+  // The version a check the user asked for found stays offered, with update checks off too,
+  // until the installed version changes.
+  const requestedAdvisoryRef = yield* Ref.make<ServerProvider["versionAdvisory"]>(undefined);
   const scope = yield* Effect.scope;
   const awaitEnrichmentOnRefresh =
     input.enrichSnapshot !== undefined && input.awaitEnrichmentOnRefresh === true;
@@ -174,11 +180,29 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
 
   const publishEnrichedSnapshot = Effect.fn("publishEnrichedSnapshot")(function* (
     generation: number,
-    nextSnapshot: ServerProvider,
+    enrichedSnapshot: ServerProvider,
   ) {
+    const found =
+      Boolean(enrichedSnapshot.versionAdvisory?.latestVersion) &&
+      (yield* ProviderLatestVersions.UpdateCheckRequested);
+    if (found) yield* Ref.set(requestedAdvisoryRef, enrichedSnapshot.versionAdvisory);
+    const requestedAdvisory = yield* Ref.get(requestedAdvisoryRef);
+    const nextSnapshot = requestedAdvisory
+      ? keepKnownLatestVersion(
+          { ...enrichedSnapshot, versionAdvisory: requestedAdvisory },
+          enrichedSnapshot,
+        )
+      : enrichedSnapshot;
     const snapshotToPublish = yield* Ref.modify(snapshotStateRef, (state) => {
       if (state.enrichmentGeneration !== generation) {
-        return [null, state] as const;
+        if (!found || requestedAdvisory === undefined) return [null, state] as const;
+        // A newer refresh overtook the user's check: what the check found joins the current snapshot.
+        const current = keepKnownLatestVersion(
+          { ...state.snapshot, versionAdvisory: requestedAdvisory },
+          state.snapshot,
+        );
+        if (current === state.snapshot) return [null, state] as const;
+        return [state.published ? current : null, { ...state, snapshot: current }] as const;
       }
       // Enrichment must not revert usage updates newer than its input snapshot.
       const merged = withUsageLimits(
@@ -210,6 +234,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
       input.enrichSnapshot && snapshot.enabled
         ? { generation, done: yield* Deferred.make<void>() }
         : null;
+    const requested = yield* ProviderLatestVersions.UpdateCheckRequested;
     yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         // Publish the replacement barrier before interrupting the previous fiber so callers waiting
@@ -222,7 +247,9 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
             ? Effect.void
             : Deferred.succeed(previousBarrier.done, undefined).pipe(Effect.asVoid);
         const previousFiber = yield* Ref.getAndSet(enrichmentFiberRef, null);
-        if (previousFiber) {
+        // A plain refresh lets the user's check finish; its answer then joins the newer snapshot.
+        const previousRequested = yield* Ref.getAndSet(enrichmentRequestedRef, requested);
+        if (previousFiber && (requested || !previousRequested)) {
           yield* restore(Fiber.interrupt(previousFiber).pipe(Effect.ignore)).pipe(
             Effect.ensuring(releasePrevious),
           );

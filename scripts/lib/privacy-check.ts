@@ -287,6 +287,23 @@ const CLI_UPDATE_CHECKS = "apps/server/src/cliUpdateCheckOptOuts.ts";
 const PROVIDER_UPDATE_CHECKS = "packages/provider-core/src/server/instanceEnvironment.ts";
 const DESKTOP_SETTINGS = "apps/desktop/src/settings/DesktopAppSettings.ts";
 const DESKTOP_UPDATES = "apps/desktop/src/updates/DesktopUpdates.ts";
+const CHECK_AGENTS_WEB = "apps/web/src/components/settings/CheckAgentsNowRow.tsx";
+const CHECK_AGENTS_MOBILE =
+  "apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx";
+// Besides its buttons, where Check agents now's request field appears: declared, keyed and read.
+const CHECK_AGENTS_PLUMBING: ReadonlyArray<readonly [string, string, RegExp]> = [
+  [
+    "packages/contracts/src/rpc.ts",
+    "declared, optional and with no default",
+    /^\s*checkForUpdates: Schema\.optional\(Schema\.Boolean\),$/gm,
+  ],
+  [
+    "packages/client-runtime/src/state/server.ts",
+    "kept apart from plain refreshes on the client",
+    /^\s*input\.checkForUpdates \?\? false,$/gm,
+  ],
+  ["apps/server/src/ws.ts", "read by the server", /\bif \(input\.checkForUpdates === true\) \{/g],
+];
 const CLERK_MOUNTS = [
   "apps/web/src/components/clerk/BrowserManagedAuthShell.tsx",
   "apps/web/src/components/clerk/ElectronManagedAuthShell.tsx",
@@ -648,6 +665,115 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern:
       /\bupdateChecksEnabled: settings\.getSettings\.pipe\(\s*Effect\.map\(\(value\) => value\.enableProviderUpdateChecks\),\s*Effect\.orElseSucceed\(\(\) => false\),?\s*\),/,
   },
+  // GEN-37: Check agents now, the one way past the setting, runs only when the user presses it.
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the agents' on-request version check off unless a request turns it on",
+    in: "packages/provider-core/src/server/ProviderLatestVersions.ts",
+    pattern:
+      /\bexport const UpdateCheckRequested = Context\.Reference<boolean>\(\s*"[^"]+",\s*\{ defaultValue: \(\) => false \},?\s*\);/,
+  },
+  {
+    kind: "absent",
+    audit: "U3",
+    what: "the agents' on-request version check turned on outside Check agents now's request",
+    // Anything but reading it (`yield*`): provided, curried, aliased, layered, or defined again.
+    pattern: /(?<!yield\*\s*(?:[\w$]+\.)?)\bUpdateCheckRequested\b/,
+    except: exactPaths([
+      "apps/server/src/ws.ts",
+      "packages/provider-core/src/server/ProviderLatestVersions.ts",
+    ]),
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the agents' on-request version check only defined where it is defined",
+    in: "packages/provider-core/src/server/ProviderLatestVersions.ts",
+    // Its name and its key, and nothing else there.
+    pattern: /(?<!yield\*\s*(?:[\w$]+\.)?)\bUpdateCheckRequested\b/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "U3",
+    what: "the agents' on-request version check turned on only for Check agents now's request",
+    in: "apps/server/src/ws.ts",
+    pattern:
+      /\bif \(input\.checkForUpdates === true\) \{(?:(?!\n {12}\})[\s\S])*?\.pipe\(Effect\.provideService\(ProviderLatestVersions\.UpdateCheckRequested, true\)\);\s*return \{ providers: \[\] \};\s*\}/g,
+    max: 1,
+  },
+  {
+    kind: "present",
+    audit: "U3",
+    what: "one place turning the agents' on-request version check on",
+    in: "apps/server/src/ws.ts",
+    pattern: /(?<!yield\*\s*(?:[\w$]+\.)?)\bUpdateCheckRequested\b/g,
+    max: 1,
+  },
+  {
+    kind: "absent",
+    audit: "U3",
+    what: "Check agents now's request sent from anywhere but its button",
+    // Any value, literal or not, shorthand included. The desktop's own updater (U1) shares the name.
+    pattern: /\bcheckForUpdates\b/,
+    except: exactPaths([
+      CHECK_AGENTS_WEB,
+      CHECK_AGENTS_MOBILE,
+      ...CHECK_AGENTS_PLUMBING.map(([file]) => file),
+      "apps/desktop/src/electron/ElectronUpdater.ts",
+      "apps/desktop/src/updates/DesktopUpdates.ts",
+      "apps/desktop/src/updates/updatesTestHarness.ts",
+      "apps/desktop/src/window/DesktopApplicationMenu.ts",
+    ]),
+    code: true,
+  },
+  // The request's field, as declared, as keyed on the client and as read by the server, and nothing more.
+  ...CHECK_AGENTS_PLUMBING.flatMap(([file, role, line]): Present[] => [
+    {
+      kind: "present",
+      audit: "U3",
+      what: `Check agents now's request field ${role}`,
+      in: file,
+      pattern: line,
+      max: 1,
+    },
+    {
+      kind: "present",
+      audit: "U3",
+      what: `Check agents now's request field ${role}, and named nowhere else there`,
+      in: file,
+      pattern: /\bcheckForUpdates\b/g,
+      max: 1,
+    },
+  ]),
+  ...[
+    [CHECK_AGENTS_WEB, "onClick"],
+    [CHECK_AGENTS_MOBILE, "onPress"],
+  ].flatMap(([file, handler]): Present[] => [
+    {
+      kind: "present",
+      audit: "U3",
+      what: `Check agents now's request sent from its button's ${handler}`,
+      in: file!,
+      // The handler's opening, then the request, with no other handler between them.
+      pattern: new RegExp(
+        `${handler}=\\{\\(\\) => \\{(?:(?!=\\{\\(\\) =>)[\\s\\S]){0,600}?input: \\{ checkForUpdates: true \\}`,
+        "g",
+      ),
+      max: 1,
+    },
+    {
+      kind: "present",
+      audit: "U3",
+      what: `Check agents now's request sent only from its button's ${handler}, once`,
+      in: file!,
+      pattern: /\bcheckForUpdates\b/g,
+      max: 1,
+    },
+  ]),
   {
     kind: "present",
     audit: "U1",
