@@ -245,7 +245,10 @@ interface Present {
   readonly kind: "present";
   readonly audit: string;
   readonly what: string;
-  /** The files to look in, or the patch pnpm-workspace.yaml's patchedDependencies applies to a package. */
+  /**
+   * The file to look in; a pattern, for the shipped files it matches, counted together so the code may
+   * move among them; or the patch pnpm-workspace.yaml's patchedDependencies applies to a package.
+   */
   readonly in: PathMatch | { readonly patchOf: string };
   readonly pattern: RegExp;
   readonly count?: number;
@@ -352,6 +355,42 @@ export const PREVIEW_WEB_PREFERENCES_USES: Readonly<Record<string, number>> = {
   "apps/desktop/src/ipc/methods/preview.ts": 1,
   "apps/desktop/src/electron/ElectronWindow.ts": 11,
 };
+
+// Settings are wire contracts, so their schemas live in packages/contracts.
+const CONTRACTS = /^packages\/contracts\/src\//;
+
+/** Guards that keep a setting GEN-13 turned off off: its schema's default, and no code turning it on. */
+const offByDefault = (audit: string, setting: string, what: string): Array<Guard> => [
+  {
+    kind: "present",
+    audit,
+    what: `${what} off by default (${setting})`,
+    in: CONTRACTS,
+    pattern: new RegExp(
+      `\\b${setting}: Schema\\.Boolean\\.pipe\\(\\s*Schema\\.withDecodingDefault\\(Effect\\.succeed\\(false\\)\\),?\\s*\\),`,
+    ),
+  },
+  {
+    kind: "absent",
+    audit,
+    what: `${what} turned on in code (${setting})`,
+    pattern: new RegExp(`\\b${setting}\\s*(:|(?:\\?\\?|\\|\\|)?=|\\?\\?|\\|\\|)\\s*true\\b`),
+    code: true,
+  },
+];
+
+// Where the web app and the mobile app call the remote image gate (not where they define it), and how
+// often: one fewer is a view that may load remote images without asking. A new view needs its own call.
+const WEB_IMAGE_GATE_USES =
+  /<RemoteImageGate\b|(?<!function )\bremoteImageMayLoad\(|(?<!function )\bremoteImageHost\(/g;
+export const WEB_IMAGE_GATE_USE_COUNT = 8;
+const MOBILE_IMAGE_GATE_USES =
+  /(?<!function )\buseRemoteImageMayLoad\(\)|<RemoteImagesBar\b|(?<!function )\bremoteImageHost\(/g;
+const MOBILE_IMAGE_GATE_USE_COUNT = 17;
+// Where the mobile app hands the gate's answer, `mayLoad`, to a helper that decides with it.
+const MOBILE_IMAGE_GATE_HANDOFFS =
+  /\b(?:modelChipIcon|modelChipIconUri)\(model, mayLoad\)|\bresolvePreviewUri\(item, controller\.signal, mayLoad\)|\bpresentation\(url, \{[^}]*\}, mayLoad\)|\bmarkdownWithHeldBackVideoText\(markdown, mayLoad\)|\bmessageImageGallery\(\s*entry\.message,\s*\{[^}]*\},\s*mayLoad,?\s*\)/g;
+const MOBILE_IMAGE_GATE_HANDOFF_COUNT = 12;
 
 export const GUARDS: ReadonlyArray<Guard> = [
   // Telemetry, removed by #2.
@@ -1023,6 +1062,880 @@ export const GUARDS: ReadonlyArray<Guard> = [
     pattern: /["'`]react-grab(\/(?!primitives["'`])[^"'`]*)?["'`]/,
     code: true,
   },
+
+  // Defaults GEN-13 set (#10, #12): what third parties see waits for the user.
+  ...offByDefault("O2", "remoteImagesAutoLoad", "remote images loading without asking"),
+  // The client's hold O2's and C9's location setting; the server's, O7's and C9's download setting.
+  ...(
+    [
+      ["DEFAULT_CLIENT_SETTINGS", "ClientSettingsSchema", "O2"],
+      ["DEFAULT_SERVER_SETTINGS", "ServerSettings", "O7"],
+    ] as const
+  ).map(([name, schema, audit]): Guard => ({
+    kind: "present",
+    audit,
+    what: `${name} decoded from ${schema} alone, so it keeps its defaults`,
+    in: CONTRACTS,
+    pattern: new RegExp(
+      `\\b${name}(?::\\s*\\w+)?\\s*=\\s*Schema\\.decodeSync\\(${schema}\\)\\(\\{\\}\\);`,
+    ),
+  })),
+  {
+    kind: "present",
+    audit: "O2",
+    what: "no site's images allowed by default (remoteImageAllowedHosts)",
+    in: CONTRACTS,
+    pattern:
+      /\bremoteImageAllowedHosts: Schema\.Array\(Schema\.String\)\.pipe\(\s*Schema\.withDecodingDefault\(Effect\.succeed\(\[\]\)\),?\s*\),/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "a remote image loading without asking only when the setting is on or its host allowed",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bif \(settings\.remoteImagesAutoLoad\) return true;\s*const host = remoteImageHost\(src\);\s*return host === null \|\| settings\.remoteImageAllowedHosts\.includes\(host\);/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile app's remote images held back unless the user turned the setting on",
+    in: /^apps\/mobile\/src\//,
+    pattern: /\bconst remoteImagesAutoLoad = storedPreferences\?\.remoteImagesAutoLoad === true;/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web gate showing a remote image only when the decision allows it or the user loaded it",
+    in: /^apps\/web\/src\//,
+    pattern:
+      /\bconst allowed = useClientSettings\(\(settings\) => remoteImageAllowed\(props\.src, settings\)\);[\s\S]*?\bif \(host === null \|\| allowed \|\| loadedRemoteImages\.has\(props\.src\)\) return props\.children;/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web gate's check for views outside it asking the same decision",
+    in: /^apps\/web\/src\//,
+    pattern:
+      /\breturn remoteImageAllowed\(src, getClientSettings\(\)\) \|\| loadedRemoteImages\.has\(src\);/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile gate asking the decision with the user's settings",
+    in: /^apps\/mobile\/src\//,
+    pattern:
+      /\bconst settings = \{ remoteImagesAutoLoad, remoteImageAllowedHosts \};\s*return \(href: string\) => loaded\.has\(href\) \|\| remoteImageAllowed\(href, settings\);/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "no site's images allowed by default on mobile",
+    in: /^apps\/mobile\/src\//,
+    pattern: /\bstoredPreferences\?\.remoteImageAllowedHosts \?\? NO_HOSTS;/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile app's fallback list of allowed hosts empty",
+    in: /^apps\/mobile\/src\//,
+    pattern: /\bNO_HOSTS: ReadonlyArray<string> = \[\];/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web and desktop Markdown views, gallery and tool icons asking the remote image gate",
+    in: /^apps\/web\/src\//,
+    pattern: WEB_IMAGE_GATE_USES,
+    count: WEB_IMAGE_GATE_USE_COUNT,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile Markdown views, PR views, viewer, composer and tool icons asking the remote image gate",
+    in: /^apps\/mobile\/src\//,
+    pattern: MOBILE_IMAGE_GATE_USES,
+    count: MOBILE_IMAGE_GATE_USE_COUNT,
+  },
+  ...(
+    [
+      [
+        "a remote favicon or provider logo shown on web only when the setting is on",
+        /^apps\/web\/src\//,
+        /\bconst remoteImagesAutoLoad = useClientSettings\(\(settings\) => settings\.remoteImagesAutoLoad\);[\s\S]*?\bsrc !== null && \(remoteImagesAutoLoad \|\| remoteImageHost\(src\) === null\);/,
+      ],
+      [
+        "a remote favicon or provider logo shown on mobile only when the setting is on",
+        /^apps\/mobile\/src\//,
+        /!!source && \(remoteImagesAutoLoad \|\| remoteImageHost\(source\) === null\);/,
+      ],
+      [
+        "a PR's remote media the server can't fetch held back unless the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bheldBack: !proxied && !mayLoad\(url\),/,
+      ],
+      [
+        "a Markdown video on mobile left as text unless the gate allows every source",
+        /^apps\/mobile\/src\//,
+        /&& mayLoad\(src\) && mayLoad\(decoded\);\s*\}\);\s*if \(sources\.length > 0 && allowed\) continue;/,
+      ],
+      [
+        "the mobile viewer's gallery showing an image only when the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\breturn mayLoad\(uri\) \|\| \(remoteImageHost\(href\) !== null && mayLoad\(href\)\);/,
+      ],
+      [
+        "a mobile chat image resolved only when the gate allows it, else held back",
+        /^apps\/mobile\/src\//,
+        /\bif \(mayLoad\(image\.href\)\) return resolveImageSource\?\.\(image\) \?\? null;[\s\S]*?\breturn Promise\.reject\(new Error\("Image held back until the user loads it"\)\);/,
+      ],
+      [
+        "a mobile chat image block drawn only when the server fetches it or the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bif \(!renderImage \|\| !\(serverFetchesImage\?\.\(block\.url\) \|\| mayLoad\(block\.url\)\)\) \{\s*return undefined;/,
+      ],
+      [
+        "a mobile chat video block held back unless the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\(block: MarkdownVideoBlock\) =>\s*mayLoad\(block\.url\) \? undefined : heldBackVideo\(block\.url\),/,
+      ],
+      [
+        "a provider's remote logo in the mobile composer only when the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bif \(isRasterIconUrl\(model\.iconUrl\) && mayLoad\(model\.iconUrl\)\) \{/,
+      ],
+      [
+        "the mobile viewer opening a remote URL the server can't fetch only when the gate allows it",
+        /^apps\/mobile\/src\//,
+        /\bconst loaded = mayLoad\(item\.resource\.url\) \|\| \(!!item\.directUrl && mayLoad\(item\.directUrl\)\);\s*if \(loaded\) return item\.resource\.url;/,
+      ],
+      [
+        "the mobile viewer keeping the gate's answer from when it opened",
+        /^apps\/mobile\/src\//,
+        /\bconst \[mayLoad\] = useState\(\(\) => currentMayLoad\);/,
+      ],
+      [
+        "a PR's swipable gallery on mobile showing only what the gate allows",
+        /^apps\/mobile\/src\//,
+        /\bgallery\.filter\(\(item\) => !\("uri" in item\) \|\| mayLoad\(item\.uri\)\);/,
+      ],
+      [
+        "a chat message's gallery on mobile leaving out what the gate holds back",
+        /^apps\/mobile\/src\//,
+        /\bif \("uri" in preview\.source && !galleryImageMayLoad\(mayLoad, href, preview\.source\.uri\)\) \{\s*continue;/,
+      ],
+      [
+        "a PR body's gallery on mobile showing only what the gate allows",
+        /^apps\/mobile\/src\//,
+        /\breturn !\("uri" in item\) \|\| galleryImageMayLoad\(mayLoad, href, item\.uri\) \? \[item\] : \[\];/,
+      ],
+      // Each pins the condition and the source it hands the gate; the gate counts hold the gate itself, so a
+      // wrapper component around it may take its place here.
+      [
+        "web Markdown audio from another site behind the remote image gate",
+        /^apps\/web\/src\//,
+        /\breturn imageSource\._tag === "Direct" \? \(\s*<\w+ src=\{imageSource\.uri\}/,
+      ],
+      [
+        "web Markdown images and videos from another site behind the remote image gate",
+        /^apps\/web\/src\//,
+        /\bif \(imageSource\._tag === "Direct"\) \{\s*const mediaSrc = resolveProtocolRelativeMediaUrl\(imageSource\.uri\);[\s\S]*?\breturn \(\s*<\w+ src=\{mediaSrc\}/,
+      ],
+      [
+        "web Markdown media falling back to the forge's site behind the remote image gate",
+        /^apps\/web\/src\//,
+        /\breturn fallbackSrc === undefined \? \(\s*media\s*\) : \(\s*<\w+ src=\{fallbackSrc\}/,
+      ],
+      [
+        "the web gallery opening a linked remote image only when the gate allows it",
+        /^apps\/web\/src\//,
+        /\blinkedTarget !== null && remoteImageMayLoad\(linkedTarget\) \? linkedTarget : null;/,
+      ],
+      [
+        "a PR's forge media on web loaded from the server's copy, the forge's own URL only after it failed",
+        /^apps\/web\/src\//,
+        /\bconst src =\s*assetUrl\._tag === "Success" \? assetUrl\.url : assetUrl\._tag === "Failure" \? fetchUrl : null;/,
+      ],
+      [
+        "a PR's forge media on web not fetched to learn its kind unless the server has its copy",
+        /^apps\/web\/src\//,
+        /\bpullRequestMediaKind\(\s*image === undefined \|\| kind !== null \|\| assetUrl\._tag !== "Success" \? null : src,\s*\),/,
+      ],
+      [
+        "a PR's forge video on web playing the source chosen above",
+        /^apps\/web\/src\//,
+        /<MediaVideoPlayer\s+src=\{src === null \? null : src \+ markdownImageSourceFragment\(url\)\}/,
+      ],
+      [
+        "web Markdown media loaded from the server's copy, the forge's own URL only after it failed",
+        /^apps\/web\/src\//,
+        /\bconst fallbackSrc = assetUrl\._tag === "Failure" \? props\.fallbackSrc : undefined;[\s\S]*?\bconst src =\s*assetUrl\._tag === "Success"\s*\? assetUrl\.url \+ \(props\.srcFragment \?\? ""\)\s*: fallbackSrc === undefined\s*\? null\s*: fallbackSrc \+ \(props\.srcFragment \?\? ""\);/,
+      ],
+      [
+        "web Markdown media handing its image and video the source chosen above",
+        /^apps\/web\/src\//,
+        /<ChatMarkdownVideo\s+src=\{src\}\s+sourceFailed=\{unavailable\}[\s\S]*?<ChatMarkdownImage\s+key=\{[^}]*\}\s+src=\{src\}\s+sourceFailed=\{unavailable\}/,
+      ],
+      [
+        "the web viewer's player given the source chosen above",
+        /^apps\/web\/src\//,
+        /<MediaVideoPlayer\s+src=\{src\}\s+label=\{item\.name\}\s+sourceFailed=\{assetUrl\._tag === "Failure"\}/,
+      ],
+      [
+        "the web viewer playing a server asset's video only from the server's copy",
+        /^apps\/web\/src\//,
+        /\bconst src = asset\s*\? assetUrl\._tag === "Success"\s*\? assetUrl\.url \+ \(item\.srcFragment \?\? ""\)\s*: null\s*: item\.src;/,
+      ],
+      [
+        "a PR's forge media on mobile loaded from the server's copy when the server fetches it",
+        /^apps\/mobile\/src\//,
+        /\breturn {\s*uri: asset\._tag === "Success" \? asset\.url : null,\s*proxied: true,\s*unavailable: asset\._tag === "Failure",\s*};/,
+      ],
+      [
+        "a PR's forge video on mobile playing the server's copy when the server fetches it",
+        /^apps\/mobile\/src\//,
+        /\bsource: proxied \? source : { uri: url },\s*resolvePlaybackUri: resource && proxied \? async \(\) => \(await refresh\(\)\) \?\? null : undefined,/,
+      ],
+      [
+        "a server asset's video on mobile playing only from the server's copy",
+        /^apps\/mobile\/src\//,
+        /\bif \("uri" in source\) return source\.uri;\s*return assetUrl === null \? null : assetUrl \+ \(source\.srcFragment \?\? ""\);/,
+      ],
+      [
+        "the mobile viewer showing a server asset from the server's copy",
+        /^apps\/mobile\/src\//,
+        /\bconst url = await refreshAssetUrl\(item\.environmentId, item\.resource, signal\)[\s\S]*?\}\);\s*return { uri: url \+ \(item\.srcFragment \?\? ""\) };/,
+      ],
+    ] as const
+  ).map(([what, where, pattern]): Guard => ({
+    kind: "present",
+    audit: "O2",
+    what,
+    in: where,
+    pattern,
+  })),
+  ...(
+    [
+      [
+        "web tool icons, a site's favicon and a provider's logo, each asking whether it loads",
+        /^apps\/web\/src\//,
+        /\breturn loads\(src\) \?/g,
+        2,
+      ],
+      [
+        "mobile tool icons, a site's favicon and a provider's logo, each asking whether it loads",
+        /^apps\/mobile\/src\//,
+        /\breturn loads\(source\) \?/g,
+        2,
+      ],
+      [
+        "a PR's held-back media on mobile showing the remote images bar in each of its views",
+        /^apps\/mobile\/src\//,
+        /\bif \(media\.heldBack\) \{\s*return <RemoteImagesBar\b/g,
+        3,
+      ],
+      [
+        "a PR's held-back media on mobile not fetched to learn its kind",
+        /^apps\/mobile\/src\//,
+        /\bkind === null && !media\.heldBack \? media\.uri : null\),/g,
+        1,
+      ],
+    ] as const
+  ).map(([what, where, pattern, count]): Guard => ({
+    kind: "present",
+    audit: "O2",
+    what,
+    in: where,
+    pattern,
+    count,
+  })),
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the mobile composer, chat links, viewer, chat gallery and chat Markdown handing on the gate's own answer",
+    in: /^apps\/mobile\/src\//,
+    pattern: MOBILE_IMAGE_GATE_HANDOFFS,
+    count: MOBILE_IMAGE_GATE_HANDOFF_COUNT,
+  },
+  ...(
+    [
+      [
+        "the web gate loading an image only from its Load button",
+        /^apps\/web\/src\//,
+        /\bloadedRemoteImages\.add\(/g,
+        /\bconst load = \(event: MouseEvent\) => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*loadedRemoteImages\.add\(props\.src\);/g,
+        1,
+      ],
+      [
+        "the web gate allowing a site only from its Always load button",
+        /^apps\/web\/src\//,
+        /\bremoteImageAllowedHosts: \[\.\.\./g,
+        /\bconst alwaysLoad = \(event: MouseEvent\) => \{\s*const allowedHosts = getClientSettings\(\)\.remoteImageAllowedHosts;\s*if \(!allowedHosts\.includes\(host\)\) \{\s*void updateClientSettings\(\{ remoteImageAllowedHosts: \[\.\.\./g,
+        1,
+      ],
+      [
+        "the mobile gate loading images only from its buttons or a tap on a held-back image",
+        /^apps\/mobile\/src\//,
+        /(?<!function )\bloadRemoteImages\(/g,
+        /\bonPress=\{\(\) => loadRemoteImages\(props\.hrefs\)\}|\bonPress=\{\(\) => \{\s*allowRemoteImageHosts\(hosts\);\s*loadRemoteImages\(props\.hrefs\);|\(\{ url \}\) => \{\s*if \(!mayLoad\(url\)\) loadRemoteImages\(\[url\]\);/g,
+        3,
+      ],
+      [
+        "the mobile gate allowing a site only from its Always load button",
+        /^apps\/mobile\/src\//,
+        /(?<!const )\ballowRemoteImageHosts\(/g,
+        /\bonPress=\{\(\) => \{\s*allowRemoteImageHosts\(hosts\);/g,
+        1,
+      ],
+    ] as const
+  ).flatMap(([what, where, write, handler, count]): ReadonlyArray<Guard> => [
+    {
+      kind: "present",
+      audit: "O2",
+      what: `${what} (no other caller)`,
+      in: where,
+      pattern: write,
+      count,
+      max: count,
+    },
+    { kind: "present", audit: "O2", what, in: where, pattern: handler, count },
+  ]),
+  {
+    kind: "absent",
+    audit: "O2",
+    what: "a site's images allowed in code, not by the user",
+    // Writing a host list literally, as a property or a (typed) variable: one that starts with a host, names one in
+    // quotes, or opens on a line of its own. The user's own additions spread the list they had and add a variable,
+    // on one line.
+    pattern:
+      /\bremoteImageAllowedHosts\s*(?::[^=\n]*)?(?:\?\?|\|\||&&)?[:=]\s*\[(?:\s*$|\s*(?!\.\.\.|\])\S|[^\]]*["'`])/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "the web gate's consent handlers, called only by its two buttons",
+    in: /^apps\/web\/src\//,
+    // From the handlers' definitions to the markup nothing runs, so neither is called on its own.
+    pattern:
+      /\bconst load = \(event: MouseEvent\) => \{[^}]*\};\s*const alwaysLoad = \(event: MouseEvent\) => \{[\s\S]*?\bload\(event\);\s*\};\s*return \([\s\S]*?onClick=\{load\}[\s\S]*?onClick=\{alwaysLoad\}/,
+  },
+  {
+    kind: "present",
+    audit: "O2",
+    what: "<source> dropped from chat Markdown, where it would load outside the remote image gate",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\btagNames: \(defaultSchema\.tagNames \?\? \[\]\)\.filter\(\(tagName\) => tagName !== "source"\),/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "agent HTML pages' local-content policy (inline content and the server's own files)",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bHTML_LOCAL_CONTENT_POLICY =\s*"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'";/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the server's HTML policy built from the sandbox and the local-content policy",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bHTML_CONTENT_SECURITY_POLICY = `\$\{HTML_SANDBOX_POLICY\}; \$\{HTML_LOCAL_CONTENT_POLICY\}`;/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "HTML pages served under the local-content policy unless the viewer asked for remote content",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /"Content-Security-Policy": options\?\.remoteContent\s*\?\s*HTML_SANDBOX_POLICY\s*:\s*HTML_CONTENT_SECURITY_POLICY,/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "remote content served only for a key the server signed for the page",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bonNone: \(\) => Effect\.succeed\(false\),\s*onSome: \(key\) => verifyHtmlRemoteContentKey\(token, key\)/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a remote-content key checked against the server's signature for the page, refused on error",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\breturn yield\* signer\s*\.verify\(`\$\{HTML_REMOTE_CONTENT_KEY_PREFIX\}\$\{token\}`, key\)\s*\.pipe\(Effect\.orElseSucceed\(\(\) => false\)\);/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    // MCP apps carry their own policy (O8).
+    what: "served HTML getting remote content only when asked for, or as an MCP app",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bremoteContent: asset\.remoteContent === true \|\| asset\.renderIntent === "mcp-app",/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a guest page's remote content served only to the guest page's own request",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\.get\(HTML_REMOTE_CONTENT_PARAM\) ===\s*"1" && request\.headers\["sec-fetch-site"\] === "same-origin",\s*\);/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "draft HTML attachments previewed under the local-content policy",
+    in: /^apps\/web\/src\//,
+    pattern: /\bwithHtmlLocalContentPolicy\(/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the app showing an agent page's image only if the page itself could load it",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\breturn page\.searchParams\.has\(HTML_REMOTE_CONTENT_PARAM\) \|\| new URL\(src\)\.origin === page\.origin;/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the app dropping an agent page's image the page itself couldn't load",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bif \(pageSrc !== undefined && !htmlRenderPageMayLoad\(pageSrc, src\)\) return undefined;/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the draft HTML policy tag built from the local-content policy",
+    in: /^packages\/shared\/src\//,
+    pattern:
+      /\bconst policy = `<meta http-equiv="Content-Security-Policy" content="\$\{HTML_LOCAL_CONTENT_POLICY\}">`;/,
+  },
+  ...offByDefault(
+    "O7",
+    "allowAgentHtmlRemoteContent",
+    "the server's HTML render loading remote content",
+  ),
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the server's HTML render reading its remote-content setting, off when unreadable",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bsettings\.allowAgentHtmlRemoteContent\),\s*Effect\.orElseSucceed\(\(\) => false\),\s*\);/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the headless render's proxy allowing remote hosts only with the setting",
+    in: /^apps\/server\/src\//,
+    pattern: /\bmakePublicProxy\(\{ allowRemote: input\.remoteContent \}\)/,
+  },
+  ...(
+    [
+      [
+        "both HTML renders passing the setting's answer on to the headless browser",
+        /\bremoteContent: allowRemote,/g,
+        2,
+      ],
+      [
+        "the headless browser passing the render's answer on to its page and its proxy",
+        /\bremoteContent: input\.remoteContent,/g,
+        2,
+      ],
+    ] as const
+  ).map(([what, pattern, count]): Guard => ({
+    kind: "present",
+    audit: "O7",
+    what,
+    in: /^apps\/server\/src\//,
+    pattern,
+    count,
+  })),
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the web and mobile apps reading an agent page's image request with the page's URL",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    pattern: /\breadHtmlRenderImageRequest\((?:event\.data, src|message, pageSrc)\)/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "no other code reading an agent page's image request, which could leave out the page's URL",
+    in: /^(?:apps|packages)\//,
+    pattern: /(?<!function )\breadHtmlRenderImageRequest\(/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "both of the server's HTML renders (measure and screenshot) taking the setting",
+    in: /^apps\/server\/src\//,
+    pattern: /\bconst allowRemote = yield\* remoteContent;/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "the headless render's proxy refusing every remote host without the setting",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bif \(!options\.allowRemote\) \{\s*refusedHosts\.add\(request\.host\);\s*return refuse\(client, 2\);/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a signed HTML asset served with remote content only for the key in its own request",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bremoteContent: yield\* Option\.match\(\s*Option\.fromNullishOr\(url\.value\.searchParams\.get\(HTML_REMOTE_CONTENT_PARAM\)\),\s*\{\s*onNone: \(\) => Effect\.succeed\(false\),\s*onSome: \(key\) => verifyHtmlRemoteContentKey\(token, key\),\s*\},?\s*\),\s*\}/,
+  },
+  {
+    kind: "present",
+    audit: "O7",
+    what: "a guest render served with remote content only as its own request asks",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bconst remoteContent = yield\* remoteContentParam;[\s\S]*?\bfileName: htmlRenderFileName\(title\),\s*remoteContent,\s*\}\)/,
+  },
+  {
+    kind: "absent",
+    audit: "O7",
+    what: "agent HTML's remote content turned on in code",
+    // The always-open proxy publicProxy.ts exports for its tests may stay, but nothing may render through it.
+    pattern:
+      /\bremoteContent\s*(?:[:=]|(?:\?\?|\|\|)=)\s*true\b|(?<!export const publicProxy = makePublicProxy\(\{ )\ballowRemote\s*(?:[:=]|(?:\?\?|\|\|)=)\s*true\b|\byield\* publicProxy\b/,
+    code: true,
+  },
+  ...offByDefault("C9", "allowHeadlessBrowserDownload", "the headless browser downloading unasked"),
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the preview browser's download gated on its setting, off when unreadable",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\ballowDownload: serverSettings\.getSettings\.pipe\(\s*Effect\.map\(\(settings\) => settings\.allowHeadlessBrowserDownload\),\s*Effect\.orElseSucceed\(\(\) => false\),?\s*\),/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    // Left out, allowDownload defaults to downloading.
+    what: "one preview browser made, the one given the download setting",
+    in: /^apps\/server\/src\//,
+    // Any call, with an object literal or an options value.
+    pattern: /\bmakePreviewBrowser\(/g,
+    max: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the preview browser's download gate reading the setting it's given",
+    in: /^apps\/server\/src\//,
+    pattern: /\bconst allowDownload = options\.allowDownload \?\? Effect\.succeed\((true|false)\);/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "a render or server preview downloading the headless browser only when allowed",
+    in: /^apps\/server\/src\//,
+    pattern: /\byield\* join\(release, yield\* allowDownload\)/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the headless browser left uninstalled when its download isn't allowed",
+    in: /^apps\/server\/src\//,
+    pattern: /\bif \(!start\) return \{ _tag: "absent" \} as const;/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the headless browser's unasked-for install reached only from the user's request",
+    in: /^apps\/server\/src\//,
+    // `install` downloads without asking the setting; its one caller is the RPC the user's Install button sends.
+    pattern: /\bpreviewBrowser\.install\b/g,
+    count: 1,
+    max: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the headless browser's unasked-for install answering the user's Install request",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\[WS_METHODS\.previewInstallBrowser\]: \(_input\) =>\s*previewBrowser\.install\.pipe\(/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the Install request sent only by the clients' download hooks",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    // Web's and mobile's `useInstallHeadlessBrowser` run the RPC; mobile's permission check reads it too.
+    pattern: /\bpreviewEnvironment\.installBrowser\b(?!\.permissionAtom)/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the download hooks sending the Install request only from their install function",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    // Each hook's whole body, so an effect added to the hook that installs on mount fails.
+    pattern:
+      /\bexport function useInstallHeadlessBrowser\((?:environmentId: EnvironmentId)?\) {\s*const run = useAtomCommand\(previewEnvironment\.installBrowser, { reportFailure: false }\);\s*const \[download, setDownload\] = useState<HeadlessBrowserDownload \| null>\(null\);\s*const install = \((?:environmentId: EnvironmentId)?\): Promise<void> => {\s*const next = async \(\) => {\s*const result = await run\({ environmentId, input: {} }\);\s*if \(result\._tag === "Failure"\) throw squashAtomCommandFailure\(result\);\s*return result\.value;\s*};\s*setDownload\({ downloadedBytes: 0, totalBytes: 0 }\);\s*return installUntilDone\(next, setDownload\)\.finally\(\(\) => setDownload\(null\)\);\s*};\s*return { install, download };\s*}/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the download hooks used only by the three Download buttons' views",
+    in: /^apps\/(?:web|mobile)\/src\//,
+    pattern: /(?<!function )\buseInstallHeadlessBrowser\(/g,
+    count: 3,
+    max: 3,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the web download hook's install called only by its two Download buttons",
+    in: /^apps\/web\/src\//,
+    // Settings → Browser and the server preview's "needs a browser" notice; no other call (the cap below).
+    pattern:
+      /onClick={\(\) => {\s*(?:if \(environmentId === null\) return;\s*)?void browserDownload\.install\(environmentId\)/g,
+    count: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the web download hook's install called nowhere else",
+    in: /^apps\/web\/src\//,
+    pattern: /\bbrowserDownload\.install\(/g,
+    count: 2,
+    max: 2,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the mobile download hook's install called only by its Download button",
+    in: /^apps\/mobile\/src\//,
+    pattern: /onPress={\(\) => {\s*void install\(\)\.then\(/g,
+    count: 1,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the mobile download hook's install called nowhere else",
+    in: /^apps\/mobile\/src\//,
+    pattern: /(?<![.\w])install\(\)/g,
+    count: 1,
+    max: 1,
+  },
+  ...offByDefault(
+    "C9",
+    "browserLocationRequestsEnabled",
+    "preview sites asking for the user's location",
+  ),
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the desktop preview reading its location setting, off when unreadable",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\bOption\.exists\(\(settings\) => settings\.browserLocationRequestsEnabled\)\),\s*Effect\.orElseSucceed\(\(\) => false\),\s*\);/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "a preview site's location request refused without a prompt while the setting is off",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\bconst enabled = locationRequestsEnabled;\s*if \(enabled\) \{\s*confirmOriginPermission\(webContents, permission, requestingUrl, callback\);\s*return;\s*\}\s*callback\(false\);/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the desktop preview's location state taking the setting's value as it is",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\bconst applyLocationRequestsEnabled = \(enabled: boolean\) => {\s*locationRequestsEnabled = enabled;/,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the desktop preview's location state given only the setting's value",
+    in: /^apps\/desktop\/src\//,
+    // Its first read, a request's own read, a settings write, and the IPC that writes the user's settings.
+    pattern:
+      /\blet locationRequestsEnabled = yield\* readLocationRequestsEnabled;|\bif \(writes === locationSettingsWrites\) applyLocationRequestsEnabled\(read\);|\blocationSettingsWrites \+= 1;\s*applyLocationRequestsEnabled\(enabled\);|\byield\* browserSession\.setLocationRequestsEnabled\(settings\.browserLocationRequestsEnabled\);/g,
+    count: 4,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "the desktop preview's location state set nowhere else",
+    in: /^apps\/desktop\/src\//,
+    pattern: /\b(?:applyLocationRequestsEnabled|setLocationRequestsEnabled)\(/g,
+    count: 3,
+    max: 3,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "a preview site's location check refused while the setting is off",
+    in: /^apps\/desktop\/src\//,
+    pattern:
+      /\(permission !== "geolocation" \|\| locationRequestsEnabled\) &&\s*permissionDecisions\[permission\]\.get\(permissionOrigin\(requestingOrigin\) \?\? ""\) ===\s*true\s*\);/,
+  },
+  {
+    kind: "absent",
+    audit: "C9",
+    what: "the desktop preview's location requests turned on in code",
+    in: /^apps\/desktop\/src\//,
+    except: /\.test\.ts$/,
+    pattern:
+      /\b(apply|set)LocationRequestsEnabled\(\s*true\b|\blocationRequestsEnabled\s*(?:\?\?|\|\|)?=\s*true\b/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "C9",
+    what: "location among the permissions the desktop preview grants without asking",
+    in: /^apps\/desktop\/src\//,
+    pattern: /\bALLOWED_PREVIEW_PERMISSIONS\b[^=]*=\s*new Set\(\[[^\]]*["'`]geolocation["'`]/g,
+    count: 0,
+    max: 0,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Publish agent activity starting off in T3 Connect onboarding",
+    in: /^apps\/web\/src\//,
+    pattern: /\bconst \[publishAgentActivity, setPublishAgentActivity\] = useState\(false\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Publish agent activity set back to off when T3 Connect onboarding opens",
+    in: /^apps\/web\/src\//,
+    pattern: /\bsetPublishAgentActivity\(false\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "T3 Connect onboarding publishing only as its toggle says",
+    in: /^apps\/web\/src\//,
+    pattern: /\bmanagedTunnel: exposeEnvironment,\s*publish: publishAgentActivity,/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the onboarding's Publish agent activity choice passed on as the preferences it saves",
+    in: /^apps\/web\/src\//,
+    pattern: /\bpublishAgentActivity: desired\.publish,/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the web's preferences command sending its input as it is",
+    in: /^apps\/web\/src\//,
+    pattern: /\}\) => updateCloudPreferences\(input\),/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the web's preferences request carrying the caller's Publish agent activity choice",
+    in: /^apps\/web\/src\//,
+    pattern:
+      /\bconst { target, \.\.\.payload } = input;\s*return yield\* connectRequest\([\s\S]*?request: \({ client, headers }\) => client\.preferences\({ headers, payload }\),/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server's preferences route passing the request on as it is",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\.handle\("preferences", \({ payload }\) =>\s*requireEnvironmentScope\(AuthRelayWriteScope\)\.pipe\(\s*Effect\.andThen\(toHttpError\(cloudLink\.updatePreferences\(payload\)\)\),/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server's preferences update saving its input as it is",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bfunction\* \(input: EnvironmentCloudPreferencesRequest\) {\s*yield\* savePreferences\(input\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server storing a preference as the value it's given",
+    in: /^apps\/server\/src\//,
+    pattern:
+      /\bconst savePreference = \(name: string, value: boolean\) =>\s*secrets\s*\.set\(name, stringToBytes\(String\(value\)\)\)\s*\.pipe\(Effect\.catch\(internalError\("persist-preferences"\)\)\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server saving Publish agent activity as the preferences request says",
+    in: /^apps\/server\/src\//,
+    pattern: /\bsavePreference\(PUBLISH_AGENT_ACTIVITY_SECRET, input\.publishAgentActivity\);/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "the server reporting Publish agent activity off when no choice is stored",
+    in: /^apps\/server\/src\//,
+    // What onboarding's toggle is prefilled from, for an environment linked before the choice was stored.
+    pattern:
+      /\bpublishAgentActivity: Option\.isSome\(publishAgentActivity\)\s*\? bytesToString\(publishAgentActivity\.value\) === "true"\s*: false,/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "T3 Connect onboarding prefilling Publish agent activity only from the environment's own choice",
+    in: /^apps\/web\/src\//,
+    pattern: /\bsetPublishAgentActivity\(linkStateData\.publishAgentActivity\);/,
+  },
+  {
+    kind: "absent",
+    audit: "C3",
+    what: "Publish agent activity turned on by the onboarding's code",
+    pattern: /\bsetPublishAgentActivity\(\s*true\s*\)/,
+    code: true,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Android's Firebase auto-init off until the user turns on push",
+    in: /^apps\/mobile\/modules\/.*\/AndroidManifest\.xml$/,
+    pattern:
+      /<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" \/>/,
+  },
+  {
+    kind: "present",
+    audit: "C3",
+    what: "Android's Firebase auto-init turned on in a manifest element, on one line or several",
+    in: /^apps\/mobile\/.*\.xml$/,
+    pattern:
+      /<meta-data\b[^>]*(firebase_messaging_auto_init_enabled["'][^>]*android:value\s*=\s*["']true["']|android:value\s*=\s*["']true["'][^>]*firebase_messaging_auto_init_enabled["'])/g,
+    count: 0,
+    max: 0,
+  },
+  {
+    kind: "absent",
+    audit: "C3",
+    what: "Android's Firebase auto-init turned on",
+    pattern:
+      /\bsetAutoInitEnabled\(\s*true\b|\bisAutoInitEnabled\s*=\s*true\b|firebase_messaging_auto_init_enabled\b.*\btrue\b/,
+    code: true,
+  },
 ];
 
 // Hosts a built bundle must not contain, from shipped code or from a dependency. The source checks can't see
@@ -1061,8 +1974,13 @@ const matchesPath = (match: PathMatch, path: string) =>
 // `#` starts a comment in shell, YAML, Ruby, TOML and Gradle's neighbours, but a private member in JS and TS.
 const C_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*)/;
 const HASH_COMMENT_LINE = /^\+?\s*(\/\/|\/\*|\*|#)/;
+const XML_COMMENT_LINE = /^\+?\s*<!--/;
 const commentLine = (path: string) =>
-  /\.([cm]?[jt]sx?|kt|kts|swift|java|patch|css)$/.test(path) ? C_COMMENT_LINE : HASH_COMMENT_LINE;
+  /\.([cm]?[jt]sx?|kt|kts|swift|java|patch|css)$/.test(path)
+    ? C_COMMENT_LINE
+    : path.endsWith(".xml")
+      ? XML_COMMENT_LINE
+      : HASH_COMMENT_LINE;
 
 /** A line up to a trailing `// comment`: a `//` after whitespace, outside any quotes (so not a URL's). */
 function withoutTrailingComment(line: string): string {
@@ -1076,9 +1994,16 @@ function withoutTrailingComment(line: string): string {
 // Block comments, JSX's `{/* ... */}` included, are blanked keeping their line breaks, then comment lines and
 // trailing `//` comments go. A `/*` inside a string can blank too much, which makes a required setting look
 // missing: a loud failure, never a silent pass.
+const blankComments = (text: string, comment: RegExp) =>
+  text.replace(comment, (found) => found.replace(/[^\n]/g, ""));
+// A `/*` opens a comment only where code could start one, after a space, a line start (or a patch's added-line
+// `+`) or `(,;{[`; in a
+// string or glob such as `${origin}/*` or "*/*", it's text, so the code after it still counts.
+const BLOCK_COMMENT = /(?<=^\+?|[\s(,;{[])\/\*[\s\S]*?\*\//gm;
+const withoutXmlComments = (text: string) => blankComments(text, /<!--[\s\S]*?-->/g);
+
 const withoutComments = (path: string, text: string) =>
-  text
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""))
+  (path.endsWith(".xml") ? withoutXmlComments(text) : blankComments(text, BLOCK_COMMENT))
     .split("\n")
     .filter((line) => !commentLine(path).test(line))
     .map(withoutTrailingComment)
@@ -1186,8 +2111,10 @@ export function checkGuards(
           ? shipped
           : tree.paths.filter((p) => matchesPath(guard.in!, p))) {
           if (guard.except !== undefined && matchesPath(guard.except, path)) continue;
-          const text = tree.read(path);
-          if (text === undefined) continue;
+          const raw = tree.read(path);
+          if (raw === undefined) continue;
+          // An XML comment can span lines, so it's blanked first, keeping line numbers.
+          const text = guard.code && path.endsWith(".xml") ? withoutXmlComments(raw) : raw;
           const lines = text.split("\n");
           lines.forEach((line, index) => {
             if (guard.code && commentLine(path).test(line)) return;
@@ -1218,10 +2145,25 @@ export function checkGuards(
               ? 1
               : 0;
         };
-        const satisfies = (path: string) => {
-          const count = countIn(path);
-          return count >= (guard.count ?? 1) && count <= max;
-        };
+        const within = (count: number) => count >= (guard.count ?? 1) && count <= max;
+        if (where instanceof RegExp) {
+          const count = files
+            .filter(isShippedSource)
+            .reduce((total, path) => total + countIn(path), 0);
+          if (!within(count)) {
+            findings.push({
+              audit: guard.audit,
+              message:
+                count > max
+                  ? `${guard.what}: found ${count} times, at most ${max} allowed`
+                  : count > 0
+                    ? `${guard.what}: found ${count} times, at least ${guard.count ?? 1} needed`
+                    : `${guard.what}: no longer found`,
+            });
+          }
+          break;
+        }
+        const satisfies = (path: string) => within(countIn(path));
         // Every patch pnpm applies to the package must keep the setting; elsewhere one file is enough.
         const failing = patch ? files.find((path) => !satisfies(path)) : undefined;
         // A cap with no minimum (`count: 0`) holds for a file that is gone too.
