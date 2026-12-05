@@ -79,12 +79,13 @@ function decodeReference(reference: string): string {
 }
 
 // A page's inline script, whose strings show once it runs: escapes ("T\u0033") resolved, not
-// character references.
-const INLINE_SCRIPT = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+// character references. Its tag ends at the first ">" outside a quoted attribute value.
+const INLINE_SCRIPT = /<script\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/script\s*>/gi;
 
 /**
- * A page, once renamed as written, as it shows: its inline scripts' strings as they evaluate, and its
- * other text with character references decoded.
+ * A page, once renamed as written, as it shows: inline scripts' strings with escapes resolved, the
+ * rest with character references decoded. It runs no code and renders no styles, so a "T3" a script
+ * builds ("T" + "3"), `innerHTML` re-parses or a stylesheet escapes (`"T\33"`) is beyond it.
  */
 const pageShown = (path: string, renamed: string): string =>
   renamed
@@ -202,6 +203,12 @@ it("reads a string's text as it ships, escapes and character references resolved
       String.raw`<p>T&#51;</p><script>const a = "T\u0033 thread", b = "&#51;";</script>`,
     ),
   ).toBe("<p>T3</p>T3 thread");
+  expect(
+    shorthandLeft(
+      "apps/web/index.html",
+      String.raw`<script data-note="1 > 0">window.notice = "T\u0033 thread";</script>`,
+    ),
+  ).toBe("T3 thread");
 });
 
 it("takes upstream's full name with a plain space only in text that ships as written", () => {
