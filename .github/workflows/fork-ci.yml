@@ -670,9 +670,10 @@ jobs:
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null
 
-  # Builds a whole release (installers, CLI archives, unsigned APK, SHA256SUMS) when started by hand
-  # with release_build, to show a release builds before the owner makes one. It isn't part of
-  # `check`, and it publishes nothing.
+  # Builds a whole release (installers, CLI archives, SHA256SUMS) when started by hand with
+  # release_build, to show a release builds before the owner makes one. It passes no secrets, so it
+  # takes a release's path without the Android key and leaves the APK out (the android job above
+  # builds it). It isn't part of `check`, and it publishes nothing.
   release_build:
     name: Release build
     if: inputs.release_build

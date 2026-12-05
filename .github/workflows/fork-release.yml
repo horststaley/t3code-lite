@@ -85,8 +85,8 @@ jobs:
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
-      sign_apk: true
-    # Only the APK is signed in CI; the desktop builds get no secrets.
+    # Only the APK is signed in CI; the desktop builds get no secrets. With none of these set, the
+    # release leaves the APK out; with only some, the build fails.
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -136,16 +136,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.preflight.outputs.tag }}
           REF: ${{ needs.preflight.outputs.ref }}
+          APK: ${{ needs.build.outputs.apk }}
         run: |
           set -euo pipefail
+          notes=()
+          skipped="This release has no Android APK: the repository has no Android signing key (the ANDROID_* secrets) yet."
+          [[ "$APK" == signed ]] || notes=(--notes "$skipped")
           gh release create "$TAG" release-assets/* \
             --draft \
             --target "$REF" \
             --title "V3 Studio $TAG" \
-            --generate-notes
+            --generate-notes "${notes[@]}"
           {
             echo "### Draft $TAG created"
             echo
+            [[ "$APK" == signed ]] || printf '%s\n\n' "$skipped"
             echo "Check it, then sign and publish it on your own machine:"
             echo
             echo '```sh'
