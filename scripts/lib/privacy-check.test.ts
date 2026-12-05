@@ -1913,6 +1913,48 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         "src={fetchUrl}",
       ],
       [
+        "web Markdown media loaded from the server's copy, the forge's own URL only after it failed",
+        "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+        '? assetUrl.url + (props.srcFragment ?? "")',
+        '? (props.fallbackSrc ?? assetUrl.url) + (props.srcFragment ?? "")',
+      ],
+      [
+        "the web viewer playing a server asset's video only from the server's copy",
+        "apps/web/src/components/chat/ExpandedImageDialog.tsx",
+        '? assetUrl.url + (item.srcFragment ?? "")\n      : null\n    : item.src;',
+        '? assetUrl.url + (item.srcFragment ?? "")\n      : item.src\n    : item.src;',
+      ],
+      [
+        "a PR's forge media on mobile loaded from the server's copy when the server fetches it",
+        "apps/mobile/src/features/pull-requests/pullRequestMediaSource.ts",
+        'uri: asset._tag === "Success" ? asset.url : null,',
+        'uri: asset._tag === "Success" ? url : null,',
+      ],
+      [
+        "a PR's forge video on mobile playing the server's copy when the server fetches it",
+        "apps/mobile/src/features/pull-requests/PullRequestMedia.tsx",
+        "source: proxied ? source : { uri: url },",
+        "source: { uri: url },",
+      ],
+      [
+        "a PR's forge video on mobile playing the server's copy when the server fetches it",
+        "apps/mobile/src/features/pull-requests/PullRequestMedia.tsx",
+        "? async () => (await refresh()) ?? null",
+        "? async () => url",
+      ],
+      [
+        "a server asset's video on mobile playing only from the server's copy",
+        "apps/mobile/src/lib/videoPreviewSource.ts",
+        'return assetUrl === null ? null : assetUrl + (source.srcFragment ?? "");',
+        'return assetUrl === null ? null : source.resource.url + (source.srcFragment ?? "");',
+      ],
+      [
+        "the mobile viewer showing a server asset from the server's copy",
+        "apps/mobile/src/components/ui/FilePreviewSession.tsx",
+        'return { uri: url + (item.srcFragment ?? "") };',
+        'return { uri: (item.directUrl ?? url) + (item.srcFragment ?? "") };',
+      ],
+      [
         "the server's preferences route passing the request on as it is",
         "apps/server/src/cloud/http.ts",
         "cloudLink.updatePreferences(payload)",

@@ -1266,6 +1266,36 @@ export const GUARDS: ReadonlyArray<Guard> = [
         /^apps\/web\/src\//,
         /<MediaVideoPlayer\s+src=\{src === null \? null : src \+ markdownImageSourceFragment\(url\)\}/,
       ],
+      [
+        "web Markdown media loaded from the server's copy, the forge's own URL only after it failed",
+        /^apps\/web\/src\//,
+        /\bconst fallbackSrc = assetUrl\._tag === "Failure" \? props\.fallbackSrc : undefined;[\s\S]*?\bconst src =\s*assetUrl\._tag === "Success"\s*\? assetUrl\.url \+ \(props\.srcFragment \?\? ""\)\s*: fallbackSrc === undefined\s*\? null\s*: fallbackSrc \+ \(props\.srcFragment \?\? ""\);/,
+      ],
+      [
+        "the web viewer playing a server asset's video only from the server's copy",
+        /^apps\/web\/src\//,
+        /\bconst src = asset\s*\? assetUrl\._tag === "Success"\s*\? assetUrl\.url \+ \(item\.srcFragment \?\? ""\)\s*: null\s*: item\.src;/,
+      ],
+      [
+        "a PR's forge media on mobile loaded from the server's copy when the server fetches it",
+        /^apps\/mobile\/src\//,
+        /\breturn {\s*uri: asset\._tag === "Success" \? asset\.url : null,\s*proxied: true,\s*unavailable: asset\._tag === "Failure",\s*};/,
+      ],
+      [
+        "a PR's forge video on mobile playing the server's copy when the server fetches it",
+        /^apps\/mobile\/src\//,
+        /\bsource: proxied \? source : { uri: url },\s*resolvePlaybackUri: resource && proxied \? async \(\) => \(await refresh\(\)\) \?\? null : undefined,/,
+      ],
+      [
+        "a server asset's video on mobile playing only from the server's copy",
+        /^apps\/mobile\/src\//,
+        /\bif \("uri" in source\) return source\.uri;\s*return assetUrl === null \? null : assetUrl \+ \(source\.srcFragment \?\? ""\);/,
+      ],
+      [
+        "the mobile viewer showing a server asset from the server's copy",
+        /^apps\/mobile\/src\//,
+        /\bconst url = await refreshAssetUrl\(item\.environmentId, item\.resource, signal\)[\s\S]*?\}\);\s*return { uri: url \+ \(item\.srcFragment \?\? ""\) };/,
+      ],
     ] as const
   ).map(([what, where, pattern]): Guard => ({
     kind: "present",
