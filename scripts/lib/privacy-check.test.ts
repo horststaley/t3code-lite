@@ -1919,6 +1919,24 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
         '? (props.fallbackSrc ?? assetUrl.url) + (props.srcFragment ?? "")',
       ],
       [
+        "web Markdown media handing its image and video the source chosen above",
+        "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+        "<ChatMarkdownVideo\n        src={src}",
+        "<ChatMarkdownVideo\n        src={props.fallbackSrc ?? src}",
+      ],
+      [
+        "web Markdown media handing its image and video the source chosen above",
+        "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
+        "\n        src={src}\n        sourceFailed={unavailable}\n        unavailableDetail={unavailableDetail}\n        alt={props.alt}\n        copyMarkdown={props.copyMarkdown}\n        standalone",
+        "\n        src={props.fallbackSrc ?? src}\n        sourceFailed={unavailable}\n        unavailableDetail={unavailableDetail}\n        alt={props.alt}\n        copyMarkdown={props.copyMarkdown}\n        standalone",
+      ],
+      [
+        "the web viewer's player given the source chosen above",
+        "apps/web/src/components/chat/ExpandedImageDialog.tsx",
+        "      src={src}\n      label={item.name}",
+        "      src={item.src}\n      label={item.name}",
+      ],
+      [
         "the web viewer playing a server asset's video only from the server's copy",
         "apps/web/src/components/chat/ExpandedImageDialog.tsx",
         '? assetUrl.url + (item.srcFragment ?? "")\n      : null\n    : item.src;',

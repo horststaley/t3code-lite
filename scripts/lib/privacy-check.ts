@@ -1272,6 +1272,16 @@ export const GUARDS: ReadonlyArray<Guard> = [
         /\bconst fallbackSrc = assetUrl\._tag === "Failure" \? props\.fallbackSrc : undefined;[\s\S]*?\bconst src =\s*assetUrl\._tag === "Success"\s*\? assetUrl\.url \+ \(props\.srcFragment \?\? ""\)\s*: fallbackSrc === undefined\s*\? null\s*: fallbackSrc \+ \(props\.srcFragment \?\? ""\);/,
       ],
       [
+        "web Markdown media handing its image and video the source chosen above",
+        /^apps\/web\/src\//,
+        /<ChatMarkdownVideo\s+src=\{src\}\s+sourceFailed=\{unavailable\}[\s\S]*?<ChatMarkdownImage\s+key=\{[^}]*\}\s+src=\{src\}\s+sourceFailed=\{unavailable\}/,
+      ],
+      [
+        "the web viewer's player given the source chosen above",
+        /^apps\/web\/src\//,
+        /<MediaVideoPlayer\s+src=\{src\}\s+label=\{item\.name\}\s+sourceFailed=\{assetUrl\._tag === "Failure"\}/,
+      ],
+      [
         "the web viewer playing a server asset's video only from the server's copy",
         /^apps\/web\/src\//,
         /\bconst src = asset\s*\? assetUrl\._tag === "Success"\s*\? assetUrl\.url \+ \(item\.srcFragment \?\? ""\)\s*: null\s*: item\.src;/,
