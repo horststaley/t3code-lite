@@ -214,6 +214,14 @@ jobs:
             echo "::error::The APK doesn't carry versionCode ${T3CODE_ANDROID_VERSION_CODE}."
             exit 1
           fi
+          # ML Kit's usage log has no Firebase datatransport backend to upload through.
+          manifest="$("$aapt2" dump xmltree --file AndroidManifest.xml "$src")"
+          grep -q 'E: application' <<<"$manifest"
+          if grep -E 'TransportBackendDiscovery|:name\([^)]*\)="backend:' <<<"$manifest"; then
+            echo "::error::The APK registers a Firebase datatransport backend, which would upload ML Kit's usage log to Google."
+            exit 1
+          fi
+          echo "The APK's manifest registers no Firebase datatransport backend." | tee -a "$GITHUB_STEP_SUMMARY"
           name="${ARTIFACT_PREFIX}-${APP_VARIANT}-${T3CODE_ANDROID_VERSION_CODE}"
           mkdir -p "$RUNNER_TEMP/apk"
           cp "$src" "$RUNNER_TEMP/apk/$name-unsigned.apk"

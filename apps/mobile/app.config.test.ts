@@ -87,3 +87,11 @@ it.each(["abcde12345", "ABCDE1234", "ABCDE-1234"])(
     );
   },
 );
+
+it.each(["development", "preview", "production"])(
+  "discards ML Kit's usage log unsent for APP_VARIANT=%j",
+  async (variant) => {
+    const config = await loadConfig(variant);
+    expect(config.plugins).toContain("./plugins/withAndroidNoDatatransportUpload.cjs");
+  },
+);

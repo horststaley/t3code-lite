@@ -111,7 +111,7 @@ reports while a T3 Connect tunnel runs ([C1](#c1-t3-connect)), and the bundled C
 analytics, loaded only for a Cursor provider, which #17 patches out; its Statsig client contacts no
 Statsig server (see Limits). Google's ML Kit logs usage during Android voice input
 ([C8](#c8-speech)) and in the Android pairing QR scanner (see Limits), by Google's documentation,
-with no switch; the owner keeps it, to be looked at again once GEN-15 builds the app. What the
+with no switch; since GEN-35 the app's build leaves it no backend to upload through (C8). What the
 package managers
 the server starts send by themselves was not audited. The forge CLIs' own telemetry was checked; the
 paragraph below says what was found, and anything else they send by themselves was not audited.
@@ -1162,8 +1162,22 @@ its destination; entries don't repeat that.
   and version, a per-installation identifier, performance metrics such as latency, the API
   configuration, input and output sizes, the feature version, event types and error codes; GenAI
   features such as `genai-speech-recognition` add user or device identifiers and the configured
-  languages. It lists no audio or transcript. The owner keeps it (#17), to be looked at again once
-  GEN-15 builds the app.
+  languages. It lists no audio or transcript. ML Kit's loggers (common, vision, barcode scanning
+  and GenAI speech) hand it to Firebase datatransport in the app's own process, whose CCT backend
+  posts it to `firebaselogging.googleapis.com`; GEN-16's Android check (#30) saw the QR scanner's
+  log go there. Since GEN-35, `apps/mobile/plugins/withAndroidNoDatatransportUpload.cjs` removes
+  datatransport's `TransportBackendDiscovery` service, whose meta-data names its backends, from
+  the merged manifest. datatransport 3.1.9, the version the APK links, then finds no backend: it
+  drops each event as it is logged and deletes any batch an earlier install stored, unsent
+  (`DefaultScheduler.schedule`, `Uploader.logAndUpdateState`). ML Kit logs with `Transport.send`,
+  which ignores that result, so scanning and transcription carry on. GEN-16's check, run on this
+  change (Fork CI run 47539311183), logged "Transport backend 'cct' is not registered" for 20
+  events in the app's process, four as the scanner opened; the app paired and reached no host. The
+  removal covers every datatransport user in the app, Firebase Messaging's delivery metrics (C3)
+  among them, and `.github/workflows/android-apk.yml` fails a build whose APK still registers a
+  backend. Not covered: a later ML Kit or datatransport release that uploads another way (a
+  backend found elsewhere, or a client of its own), and what Google Play services logs on its own.
+  Voice input wasn't observed, since its model doesn't run on the emulator.
 - **Trigger:** the user picks a cloud speech provider with a key, downloads a local model, or uses
   voice input on Android; opening OpenRouter's speech settings has the server fetch OpenRouter's
   public transcription catalog, cached 10 minutes, with or without a saved key
@@ -1914,8 +1928,10 @@ its destination; entries don't repeat that.
   (GEN-14, #15, lists it in `docs/user/telemetry.md`): the data C8 lists for every ML Kit feature,
   and no image or barcode contents; the barcode scanner's extra auto-zoom data (a session id, zoom
   changes and a predicted barcode box) comes only with auto zoom, which `expo-camera`'s camera view
-  doesn't turn on, and the app doesn't call the code scanner's `launchScanner`. The owner keeps it
-  (#17); iOS scans with Apple's AVFoundation, with no Google SDK. GEN-15's release APK build
+  doesn't turn on, and the app doesn't call the code scanner's `launchScanner`. GEN-16's Android
+  check (#30) saw the app upload it to `firebaselogging.googleapis.com` about 20 seconds after the
+  scanner opened; GEN-35 blocks that upload as C8 says. iOS scans with Apple's AVFoundation, with no
+  Google SDK. GEN-15's release APK build
   (`android-apk.yml`, step "Summarize what the APK carries", versionCode 29940230) lists these
   Google libraries in the release runtime classpath: ML Kit's `barcode-scanning`,
   `barcode-scanning-common`, `common`, `vision-common` and `vision-interfaces` (the QR scanner),
