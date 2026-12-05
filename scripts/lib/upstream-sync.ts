@@ -66,7 +66,9 @@ export function identityLines(lines: ReadonlyArray<AddedLine>): Array<AddedLine>
  * Upstream code the fork leaves out at the owner's choice, beyond what the privacy check guards: every sync drops it
  * again. Upstream's docs site (apps/docs) builds with blume, which brings in Vercel's analytics. Its marketing site
  * (apps/marketing) brings in Astro's telemetry and names upstream's security address, the AUR packages install
- * upstream's builds, and the web app's app-link files name upstream's Apple team and Android signing key (GEN-15).
+ * upstream's builds, and the web app's app-link files name upstream's Apple team and Android signing key (GEN-15). V3 Studio has no
+ * T3 Connect, so T3 Tools' relay service and the workflows that deploy it, or put Connect's settings into macOS
+ * preview builds, stay out too (GEN-33).
  */
 export const KEPT_OUT: ReadonlyArray<string> = [
   "apps/docs",
@@ -75,6 +77,12 @@ export const KEPT_OUT: ReadonlyArray<string> = [
   ".github/workflows/publish-aur.yml",
   "scripts/aur-release.test.ts",
   "apps/web/public/.well-known",
+  "infra/relay",
+  ".github/workflows/deploy-relay.yml",
+  ".github/workflows/relay-preview.yml",
+  ".github/workflows/relay-preview-cleanup.yml",
+  ".github/workflows/desktop-macos-preview.yml",
+  ".github/workflows/desktop-macos-preview-publish.yml",
 ];
 // The kept-out packages, files and folders, and the docs and marketing paths from the root (after a character no path
 // holds, or pnpm's `-C`), ended by a character no name continues with or by pnpm's `...`. It reads words whose brace

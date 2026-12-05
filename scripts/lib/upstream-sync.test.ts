@@ -147,6 +147,30 @@ describe("keptOut", () => {
       ],
     );
   });
+
+  it("finds T3 Tools' relay service and its workflows, and not the fork's own", () => {
+    assert.deepStrictEqual(
+      keptOut([
+        "infra/relay/package.json",
+        "infra/relay-old/x.ts",
+        "infra/task-cache/package.json",
+        ".github/workflows/deploy-relay.yml",
+        ".github/workflows/relay-preview.yml",
+        ".github/workflows/relay-preview-cleanup.yml",
+        ".github/workflows/desktop-macos-preview.yml",
+        ".github/workflows/desktop-macos-preview-publish.yml",
+        ".github/workflows/release-desktop.yml",
+      ]),
+      [
+        "infra/relay/package.json",
+        ".github/workflows/deploy-relay.yml",
+        ".github/workflows/relay-preview.yml",
+        ".github/workflows/relay-preview-cleanup.yml",
+        ".github/workflows/desktop-macos-preview.yml",
+        ".github/workflows/desktop-macos-preview-publish.yml",
+      ],
+    );
+  });
 });
 
 describe("expandBraces", () => {

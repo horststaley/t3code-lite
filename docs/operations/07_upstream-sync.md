@@ -93,6 +93,14 @@ the repository root (after `./`, any character a path can't hold, or pnpm's `-C`
 `AGENTS.md`, the privacy audit and the privacy check's tests name `apps/marketing` only to describe it, so the check
 skips them.
 
+V3 Studio has no T3 Connect (GEN-33), so `KEPT_OUT` also lists T3 Tools' relay service, `infra/relay`, and the
+workflows that deploy it (`deploy-relay.yml`, `relay-preview.yml`, `relay-preview-cleanup.yml`) or copy Connect's
+settings into upstream's macOS preview builds (`desktop-macos-preview.yml`, `desktop-macos-preview-publish.yml`).
+`merge` deletes them again too. Take out what upstream adds for the relay alone with them: its entry in `knip.jsonc`,
+its line in `scripts/release-smoke.ts`, and any `patchedDependencies` entry for a package only the relay uses (pnpm
+fails the install on a patch nothing uses). The privacy check guards the rest of Connect's removal; see
+[06](06_upstream-sync-privacy-review.md).
+
 ## Resolving conflicts
 
 Most conflicts are upstream changing what the fork removed, renamed or switched off. Resolve each so that:

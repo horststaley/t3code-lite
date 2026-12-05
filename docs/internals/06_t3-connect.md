@@ -1,5 +1,10 @@
 # T3 Connect
 
+> V3 Studio has no T3 Connect: no build or server can turn it on, and the relay service is deleted
+> ([02 · T3 Connect (removed)](../operations/02_connect-setup.md)). This page describes upstream's design, for
+> reading T3 Connect's code, which stays in the source unused. The relay files it links are in upstream's
+> repository, not this one.
+
 T3 Connect uses Clerk for cloud identity. The relay manages environment links, bootstrap
 credentials, and managed tunnel allocations. Regular HTTP and WebSocket traffic goes directly from
 clients to the environment's tunnel hostname—the relay Worker is not in the data path.
@@ -11,7 +16,7 @@ traces. Opt-in offline holding stores raw webhook requests in a per-link Durable
 ([`HookInboxObject.ts`](../../infra/relay/src/hooks/HookInboxObject.ts)) rather than Queues or
 Postgres because held requests need per-link ordering, retry timing, and larger payload limits.
 
-Deployment and Clerk configuration live in the [Connect setup runbook](../operations/02_connect-setup.md).
+Upstream's deployment and Clerk configuration are in its own Connect setup runbook.
 
 ## The relay is a trusted broker
 

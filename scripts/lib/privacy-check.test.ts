@@ -337,6 +337,152 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
       ),
     ],
   },
+  // T3 Connect, removed by GEN-33.
+  {
+    what: "the server's relay URL setting replaced by a config that always fails",
+    change: [
+      edit(
+        "apps/server/src/cloud/publicConfig.ts",
+        "export const relayUrlConfig: Config.Config<string> = connectRemoved;",
+        "export const relayUrlConfig = makeRelayUrlConfig();",
+      ),
+    ],
+  },
+  {
+    what: "the CLI's Clerk sign-in setting replaced by a config that always fails",
+    change: [
+      edit(
+        "apps/server/src/cloud/publicConfig.ts",
+        "export const cloudCliOAuthConfig: Config.Config<CloudCliOAuthConfig> = connectRemoved;",
+        "export const cloudCliOAuthConfig = makeCloudCliOAuthConfig();",
+      ),
+    ],
+  },
+  {
+    what: "the config that always fails, with no setting read",
+    change: [
+      edit(
+        "apps/server/src/cloud/publicConfig.ts",
+        "const connectRemoved = Config.fail(",
+        `const connectRemoved = Config.NonEmptyString("T3CODE_RELAY_URL").pipe(Config.orElse(() => Config.fail(`,
+      ),
+    ],
+  },
+  {
+    what: "the server's T3 Connect config switch set off",
+    change: [
+      edit(
+        "apps/server/src/cloud/publicConfig.ts",
+        "export const hasCloudPublicConfig = false;",
+        "export const hasCloudPublicConfig = Boolean(process.env.T3CODE_RELAY_URL);",
+      ),
+    ],
+  },
+  {
+    what: "a relay URL or Clerk setting read by the server's own config factories outside tests",
+    change: [serverProbe(`const relayUrl = yield* makeRelayUrlConfig();`)],
+  },
+  {
+    what: "a relay URL or Clerk setting read from the environment",
+    change: [serverProbe(`const relayUrl = yield* Config.NonEmptyString("T3CODE_RELAY_URL");`)],
+  },
+  {
+    what: "the relay URL and Clerk settings dropped from what builds get",
+    change: [
+      edit(
+        "scripts/lib/public-config.ts",
+        "([name]) => !CONNECT_SETTING.test(name),",
+        "([name]) => name !== undefined,",
+      ),
+    ],
+  },
+  {
+    what: "the relay URL and Clerk settings taken out of the build's own environment",
+    change: [
+      edit(
+        "scripts/lib/public-config.ts",
+        "if (CONNECT_SETTING.test(name)) delete process.env[name];",
+        "if (CONNECT_SETTING.test(name)) continue;",
+      ),
+    ],
+  },
+  {
+    what: "a relay URL or Clerk setting in .env.example",
+    change: [
+      edit(
+        ".env.example",
+        "# Do not add",
+        "T3CODE_RELAY_URL=https://relay.example.test\n# Do not add",
+      ),
+    ],
+  },
+  {
+    what: "T3 Connect refused by every running server's policy",
+    change: [
+      edit(
+        "apps/server/src/policy/ManagedPolicy.ts",
+        "return ManagedPolicy.of({ ...policy, connectRemoved: true });",
+        "return policy;",
+      ),
+    ],
+  },
+  {
+    what: "the policy's Connect check refusing a server marked connectRemoved",
+    change: [
+      edit("apps/server/src/policy/managedLimits.ts", "policy.connectRemoved !== true &&", ""),
+    ],
+  },
+  {
+    what: "a server marked as allowed T3 Connect",
+    change: [serverProbe(`const policy = { ...managedPolicy, connectRemoved: false };`)],
+  },
+  {
+    what: "the CLI's connect command added only where tests ask for it",
+    change: [
+      edit(
+        "apps/server/src/binCli.ts",
+        "...(cloudEnabled ? [connectCommand] : []),",
+        "connectCommand,",
+      ),
+    ],
+  },
+  {
+    what: "a connect command outside T3 Connect's own CLI module",
+    change: [serverProbe(`export const connect = Command.make("connect", {});`)],
+  },
+  {
+    what: "T3 Tools' relay service",
+    change: [add("infra/relay/package.json", `{ "name": "t3code-relay" }`)],
+  },
+  ...[
+    "deploy-relay.yml",
+    "relay-preview.yml",
+    "relay-preview-cleanup.yml",
+    "desktop-macos-preview.yml",
+    "desktop-macos-preview-publish.yml",
+  ].map((name) => ({
+    what: `the relay or macOS preview workflow ${name}`,
+    change: [add(`.github/workflows/${name}`, "on: workflow_dispatch\n")],
+  })),
+  {
+    what: "the desktop app's script sources without Clerk or Cloudflare's Turnstile",
+    change: [
+      edit(
+        "apps/desktop/src/electron/ElectronProtocol.ts",
+        `const scriptSources = ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'"];`,
+        `const scriptSources = ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", clerkOrigin];`,
+      ),
+    ],
+  },
+  {
+    what: "Cloudflare's Turnstile, which only Clerk's sign-in loads",
+    change: [
+      add(
+        "apps/desktop/src/privacyProbe.ts",
+        `const turnstile = "https://challenges.cloudflare.com";`,
+      ),
+    ],
+  },
   {
     what: "Clerk loaded on the web and desktop only once T3 Connect is started",
     change: [
@@ -3299,6 +3445,8 @@ describe("scanBundle", () => {
         text: `@import url("https://fonts.googleapis.com/css2?family=Geist:wght@500");`,
       },
       { path: "dist/c.js", text: `const ingest = "https://ingest.t3.codes";` },
+      { path: "dist/h.js", text: `const relay = "https://relay.t3.codes";` },
+      { path: "dist/i.js", text: `const key = "pk_live_Y2xlcmsudDMuY29kZXMk";` },
       { path: "dist/d.js", text: "nothing to see" },
       { path: "dist/e.js", text: 'const css = "https://fonts.bunny.net/css?family=inter";' },
       { path: "dist/f.js", text: 'const google = "https://fonts.googleapis.com/css";' },
@@ -3313,6 +3461,8 @@ describe("scanBundle", () => {
         ["dist/a.js", 2, "O10"],
         ["dist/b.css", 1, "O10"],
         ["dist/c.js", 1, "T1"],
+        ["dist/h.js", 1, "C1"],
+        ["dist/i.js", 1, "C1"],
         ["dist/e.js", 1, "O9"],
         ["dist/f.js", 1, "O9"],
         ["dist/g.css", 1, "O9"],
