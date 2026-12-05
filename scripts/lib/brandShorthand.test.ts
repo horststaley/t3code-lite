@@ -19,8 +19,9 @@ const SHIPPED = [
   "apps/mobile/app.config.ts",
   "scripts/build-desktop-artifact.ts",
 ];
-// The page shell, which the build renames whole.
-const PAGE_SHELL = "apps/web/index.html";
+// The web build's pages (the app's shell and the EPUB viewer), which it renames whole.
+const PAGES = "apps/web/*.html";
+const isPage = (at: string) => at.endsWith(".html");
 // Whose product name the desktop build renames into the app's name.
 const DESKTOP_PACKAGE = "apps/desktop/package.json";
 const NOT_SHIPPED = /\.test\.|\/test\/|\/__tests__\/|testkit|\/fixtures\//;
@@ -60,7 +61,7 @@ function decodeJsxText(text: string): string {
   return shown;
 }
 
-// An HTML character reference, which the page shell's rename sees as written.
+// An HTML character reference, which a page's rename sees as written.
 const CHARACTER_REFERENCE = /&(?:#\d+|#x[\da-f]+|[a-z][\da-z]*);/gi;
 
 const stringsOf = (value: unknown): ReadonlyArray<string> =>
@@ -102,10 +103,8 @@ function shippedStrings(): ReadonlyArray<Shown> {
     if (NOT_SHIPPED.test(path) || UNCHECKED.has(path)) continue;
     strings.push(...stringsIn(path, read(path)));
   }
-  strings.push({
-    at: PAGE_SHELL,
-    text: read(PAGE_SHELL),
-  });
+  for (const path of NodeFS.globSync(PAGES, { cwd: ROOT }))
+    strings.push({ at: path, text: read(path) });
   const desktop: { productName?: string } = JSON.parse(read(DESKTOP_PACKAGE));
   if (desktop.productName) strings.push({ at: DESKTOP_PACKAGE, text: desktop.productName });
   const bundle: { files: ReadonlyArray<string> } = JSON.parse(read(GNOME_BUNDLE));
@@ -121,11 +120,10 @@ function shippedStrings(): ReadonlyArray<Shown> {
 function shorthandLeft(at: string, text: string): string | undefined {
   const asWritten = at.startsWith(NOT_RENAMED);
   const renamed = asWritten ? text : rebrandText(text);
-  // The page shell is renamed as written, so a "T3" spelt with a reference shows only once decoded.
-  const decoded =
-    at === PAGE_SHELL
-      ? renamed.replaceAll(CHARACTER_REFERENCE, (reference) => decodeJsxText(reference))
-      : renamed;
+  // A page is renamed as written, so a "T3" spelt with a reference shows only once decoded.
+  const decoded = isPage(at)
+    ? renamed.replaceAll(CHARACTER_REFERENCE, (reference) => decodeJsxText(reference))
+    : renamed;
   // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
   const shown = decoded.replaceAll(/[ \t\r\n]+/g, " ");
   const left = shown.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
@@ -152,9 +150,9 @@ it("reads a string's text as it ships, escapes and character references resolved
     { at: "apps/web/src/a.tsx:1", text: "T3 is ready" },
     { at: "apps/web/src/a.tsx:1", text: "T3 is" },
   ]);
-  expect(shorthandLeft(PAGE_SHELL, "<title>T&#51; thread &amp; T&#x33;&nbsp;Code</title>")).toBe(
-    "<title>T3 thread & T3\u00a0Code</title>",
-  );
+  expect(
+    shorthandLeft("apps/web/index.html", "<title>T&#51; thread &amp; T&#x33;&nbsp;Code</title>"),
+  ).toBe("<title>T3 thread & T3\u00a0Code</title>");
 });
 
 it("takes upstream's full name with a plain space only in text that ships as written", () => {
