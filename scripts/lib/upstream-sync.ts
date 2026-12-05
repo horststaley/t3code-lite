@@ -81,13 +81,14 @@ export const KEPT_OUT: ReadonlyArray<string> = [
   ".github/workflows/desktop-macos-preview.yml",
   ".github/workflows/desktop-macos-preview-publish.yml",
 ];
-// The kept-out packages, files and folders, and the docs and marketing paths from the root (after a character no path
-// holds, or pnpm's `-C`), ended by a character no name continues with or by pnpm's `...`. It reads words whose brace
-// lists are expanded, so a brace left in one is part of a name (`apps/docs{x}` is another folder).
+// The kept-out packages, files and folders, and the docs, marketing and relay paths from the root (after a character no
+// path holds, or pnpm's `-C`), ended by a character no name continues with or by pnpm's `...`. It reads words whose
+// brace lists are expanded, so a brace left in one is part of a name (`apps/docs{x}` is another folder).
 const KEPT_OUT_MENTION = new RegExp(
-  "(@t3tools/(docs|marketing)|packaging/aur)([^A-Za-z0-9_.{}-]|\\.\\.\\.|$)|copy-docs\\.mjs|publish-aur\\.yml|" +
+  "(@t3tools/(docs|marketing)|packaging/aur|t3code-relay)([^A-Za-z0-9_.{}-]|\\.\\.\\.|$)|copy-docs\\.mjs|" +
+    "(publish-aur|deploy-relay|relay-preview(-cleanup)?|desktop-macos-preview(-publish)?)\\.yml|" +
     "apple-app-site-association\\.json|assetlinks\\.json|public/\\.well-known([^A-Za-z0-9_.{}-]|$)|" +
-    "(^|[^A-Za-z0-9_./{}-]|-C)(\\./)?apps/(docs|marketing)([^A-Za-z0-9_.{}-]|\\.\\.\\.|$)",
+    "(^|[^A-Za-z0-9_./{}-]|-C)(\\./)?(apps/(docs|marketing)|infra/relay)([^A-Za-z0-9_.{}-]|\\.\\.\\.|$)",
 );
 
 /**
@@ -96,7 +97,7 @@ const KEPT_OUT_MENTION = new RegExp(
  * `apps/d\ocs`).
  */
 export const KEPT_OUT_CANDIDATE =
-  "docs|marketing|aur|well-known|assetlinks|apple-app-site-association|\\{.*(,|\\.\\.).*\\}|\\\\";
+  "docs|marketing|aur|relay|macos-preview|well-known|assetlinks|apple-app-site-association|\\{.*(,|\\.\\.).*\\}|\\\\";
 
 // Bash's brace expansion (its braces.c), for one word: no quoting or command substitution, which the check reads through.
 
@@ -263,8 +264,8 @@ export const unlinked = (text: string) => text.replace(/#(?=\d)/g, "# ");
 
 /**
  * Where naming the kept-out code is no sign of it: upstream sources kept for reference, this tool and its doc, and
- * files that name the marketing app's path only to describe it (the agents' guide, the privacy audit, and the privacy
- * check's tests of paths that ship nothing).
+ * files that name the marketing app's or the relay's paths only to describe them (the agents' guide, the privacy audit,
+ * the privacy check, its tests and docs, and the MCP evals' sample commands).
  */
 export const KEPT_OUT_MENTION_EXEMPT: ReadonlyArray<string> = [
   ".repos",
@@ -274,6 +275,11 @@ export const KEPT_OUT_MENTION_EXEMPT: ReadonlyArray<string> = [
   "scripts/lib/upstream-sync.ts",
   "scripts/lib/upstream-sync.test.ts",
   "docs/operations/07_upstream-sync.md",
+  "docs/operations/02_connect-setup.md",
+  "docs/operations/06_upstream-sync-privacy-review.md",
+  "scripts/lib/privacy-check.ts",
+  "evals/mcp-tool-use/cases/secrets.ndjson",
+  "evals/mcp-tool-use/secret-grading.test.ts",
 ];
 
 /** The paths among `paths` that the fork keeps out. */
