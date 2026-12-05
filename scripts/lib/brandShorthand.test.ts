@@ -67,8 +67,36 @@ function decodeJsx(element: string): string {
 }
 
 // An HTML character reference, which a page's rename sees as written. A browser decodes a numeric
-// one with its semicolon left out too ("T&#51 server").
+// one with its semicolon left out too ("T&#51 server"), and a hex one with either "x".
 const CHARACTER_REFERENCE = /&(?:#\d+;?|#x[\da-f]+;?|[a-z][\da-z]*;)/gi;
+
+/** What a browser shows for a character reference: a numeric one by its code point. */
+function decodeReference(reference: string): string {
+  const numeric = /^&#(?:x([\da-f]+)|(\d+));?$/i.exec(reference);
+  if (numeric === null) return decodeJsx(`<>${reference}</>`);
+  const point = numeric[1] === undefined ? Number(numeric[2]) : Number.parseInt(numeric[1], 16);
+  return point <= 0x10ffff ? String.fromCodePoint(point) : "\ufffd";
+}
+
+// A page's inline script, whose strings show once it runs: escapes ("T\u0033") resolved, not
+// character references.
+const INLINE_SCRIPT = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+
+/**
+ * A page, once renamed as written, as it shows: its inline scripts' strings as they evaluate, and its
+ * other text with character references decoded.
+ */
+const pageShown = (path: string, renamed: string): string =>
+  renamed
+    .split(INLINE_SCRIPT)
+    .map((part, index) =>
+      index % 2 === 1
+        ? stringsIn(path, part)
+            .map(({ text }) => text)
+            .join(" ")
+        : part.replaceAll(CHARACTER_REFERENCE, decodeReference),
+    )
+    .join("");
 
 const stringsOf = (value: unknown): ReadonlyArray<string> =>
   typeof value === "string"
@@ -130,12 +158,8 @@ function shippedStrings(): ReadonlyArray<Shown> {
 function shorthandLeft(at: string, text: string): string | undefined {
   const asWritten = at.startsWith(NOT_RENAMED);
   const renamed = asWritten ? text : rebrandText(text);
-  // A page is renamed as written, so a "T3" spelt with a reference shows only once decoded.
-  const decoded = isPage(at)
-    ? renamed.replaceAll(CHARACTER_REFERENCE, (reference) =>
-        decodeJsx(`<>${reference.endsWith(";") ? reference : `${reference};`}</>`),
-      )
-    : renamed;
+  // A page is renamed as written, so a "T3" spelt with a reference or an escape shows only once read.
+  const decoded = isPage(at) ? pageShown(at, renamed) : renamed;
   // JSX and wrapped text break lines where a page shows a space; a no-break space stays.
   const shown = decoded.replaceAll(/[ \t\r\n]+/g, " ");
   const left = shown.replaceAll(KEPT_T3_NAME, "").replaceAll(STYLESHEET_COMMENT, "");
@@ -169,9 +193,15 @@ it("reads a string's text as it ships, escapes and character references resolved
   expect(
     shorthandLeft("apps/web/index.html", "<title>T&#51; thread &amp; T&#x33;&nbsp;Code</title>"),
   ).toBe("<title>T3 thread & T3\u00a0Code</title>");
-  expect(shorthandLeft("apps/web/index.html", "Restart the T&#51 server, T&#x33 thread")).toBe(
-    "Restart the T3 server, T3 thread",
-  );
+  expect(
+    shorthandLeft("apps/web/index.html", "Restart the T&#51 server, T&#x33 thread, T&#X33; home"),
+  ).toBe("Restart the T3 server, T3 thread, T3 home");
+  expect(
+    shorthandLeft(
+      "apps/web/index.html",
+      String.raw`<p>T&#51;</p><script>const a = "T\u0033 thread", b = "&#51;";</script>`,
+    ),
+  ).toBe("<p>T3</p>T3 thread");
 });
 
 it("takes upstream's full name with a plain space only in text that ships as written", () => {
