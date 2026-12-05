@@ -11175,7 +11175,7 @@
   "5f22769ea6e0ca23": "Mobile clients",
   "e3fdf96d0915cc82": "Mobile devices that get notifications from your environments.",
   "fe4e834cd36123fe": "No mobile clients",
-  "a05aef7280289836": "Install the Android app from this fork's releases page, or build the phone app from source, and sign in to T3 Connect to get push notifications and Live Activities.",
+  "ac63863fbf895aa1": "Build the phone app from source and sign in to T3 Connect to get push notifications and Live Activities. The Android app also comes with this fork's releases once the fork has its Android signing key.",
   "de111af2fe5653a6": "Could not load mobile clients",
   "789f6d23627d33da": "T3 Connect settings",
   "095fd3460c161958": "It's no longer on your T3 Connect account.",
@@ -17093,7 +17093,7 @@
   "0be6b2546df12f66": "Stop",
   "7dbd7e8943e8931f": "Opening microphone…",
   "efa31f38b611e912": "Could not play this recording. Try recording again.",
-  "053c5ab7239b3acd": "The Android app is an APK on this fork's releases page. There is no iPhone build; build it from source.",
+  "5f56cee023fcab39": "The Android app comes as an APK with this fork's releases once the fork has its Android signing key. Until then, and for iPhone, build the app from source.",
   "72d72a452aed7f1d": "Releases",
   "3f2d35c74165d3fb": [
     "We do not recommend managing multiple ",

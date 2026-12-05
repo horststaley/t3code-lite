@@ -11441,7 +11441,7 @@
   "5f22769ea6e0ca23": "Clients mobiles",
   "e3fdf96d0915cc82": "Appareils mobiles qui reçoivent les notifications de vos environnements.",
   "fe4e834cd36123fe": "Aucun client mobile",
-  "a05aef7280289836": "Installez l’app Android depuis la page des versions de ce fork, ou compilez l’app mobile depuis le code source, puis connectez-vous à T3 Connect pour recevoir les notifications push et les Live Activities.",
+  "ac63863fbf895aa1": "Compilez l’app mobile depuis le code source, puis connectez-vous à T3 Connect pour recevoir les notifications push et les Live Activities. L’app Android sera aussi fournie avec les versions de ce fork dès que le fork aura sa clé de signature Android.",
   "de111af2fe5653a6": "Impossible de charger les clients mobiles",
   "789f6d23627d33da": "Paramètres T3 Connect",
   "095fd3460c161958": "Il ne figure plus sur votre compte T3 Connect.",
@@ -17391,7 +17391,7 @@
   "0be6b2546df12f66": "Arrêter",
   "7dbd7e8943e8931f": "Ouverture du microphone…",
   "efa31f38b611e912": "Impossible de lire cet enregistrement. Essayez de réenregistrer.",
-  "053c5ab7239b3acd": "L’app Android est un APK sur la page des versions de ce fork. Il n’y a pas de version iPhone : compilez-la depuis le code source.",
+  "5f56cee023fcab39": "L’app Android sera fournie en APK avec les versions de ce fork dès que le fork aura sa clé de signature Android. D’ici là, et pour l’iPhone, compilez l’app depuis le code source.",
   "72d72a452aed7f1d": "Versions",
   "3f2d35c74165d3fb": [
     "Nous déconseillons de gérer plusieurs comptes ",

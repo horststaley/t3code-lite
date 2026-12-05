@@ -73,7 +73,7 @@ Nothing moves over by itself. To start with your T3 Code threads and settings, f
 
 ## Mobile app
 
-The Android app is an APK on this fork's [GitHub releases](https://github.com/horststaley/v3studio/releases), outside Google Play, as **Settings → About → Mobile app** says:
+The Android app comes as an APK with this fork's [GitHub releases](https://github.com/horststaley/v3studio/releases), outside Google Play, once the fork has its Android signing key, as **Settings → About → Mobile app** says. Until then, build the app from source (see the [mobile app's README](../../apps/mobile/README.md)). Once a release carries the APK:
 
 1. On the phone, download `v3studio-<version>-android.apk` from the latest release.
 2. Open it, and allow your browser or file manager to install unknown apps when Android asks.

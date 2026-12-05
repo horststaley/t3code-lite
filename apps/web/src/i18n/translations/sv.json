@@ -11313,7 +11313,7 @@
   "5f22769ea6e0ca23": "Mobilklienter",
   "e3fdf96d0915cc82": "Mobila enheter som får aviseringar från dina miljöer.",
   "fe4e834cd36123fe": "Inga mobilklienter",
-  "a05aef7280289836": "Installera Android-appen från den här forkens releasesida, eller bygg mobilappen från källkoden, och logga in på T3 Connect för att få pushnotiser och Live Activities.",
+  "ac63863fbf895aa1": "Bygg mobilappen från källkoden och logga in på T3 Connect för att få pushnotiser och Live Activities. Android-appen kommer också med den här forkens releaser när forken har sin Android-signeringsnyckel.",
   "de111af2fe5653a6": "Kunde inte läsa in mobilklienter",
   "789f6d23627d33da": "T3 Connect-inställningar",
   "095fd3460c161958": "Den finns inte längre på ditt T3 Connect-konto.",
@@ -17209,7 +17209,7 @@
   "0be6b2546df12f66": "Stoppa",
   "7dbd7e8943e8931f": "Öppnar mikrofonen…",
   "efa31f38b611e912": "Kunde inte spela upp inspelningen. Försök spela in igen.",
-  "053c5ab7239b3acd": "Android-appen är en APK på den här forkens releasesida. Det finns ingen iPhone-version; bygg den från källkoden.",
+  "5f56cee023fcab39": "Android-appen kommer som en APK med den här forkens releaser när forken har sin Android-signeringsnyckel. Fram till dess, och för iPhone, bygg appen från källkoden.",
   "72d72a452aed7f1d": "Releaser",
   "3f2d35c74165d3fb": [
     "Vi rekommenderar inte att du hanterar flera ",
