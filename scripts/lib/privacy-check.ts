@@ -713,7 +713,7 @@ export const GUARDS: ReadonlyArray<Guard> = [
     what: "the startup-recovery window's button checking only from its Ask offer",
     in: "apps/desktop/src/app/DesktopStartupRecovery.ts",
     pattern:
-      /\bcase "check":\s*if \(current\._tag === "Ask"\) yield\* updates\.check\("startup-recovery"\);\s*return;/,
+      /\bcase "check":\s*if \(current\._tag === "Ask" \|\| \(yield\* retryCheck\)\)\s*yield\* updates\.check\("startup-recovery"\);\s*return;/,
   },
   {
     kind: "present",

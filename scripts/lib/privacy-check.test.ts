@@ -2589,7 +2589,7 @@ const CASES: ReadonlyArray<{ what: string; in?: string; change: ReadonlyArray<Ch
     change: [
       edit(
         "apps/desktop/src/app/DesktopStartupRecovery.ts",
-        '        if (current._tag === "Ask") yield* updates.check("startup-recovery");\n',
+        '        if (current._tag === "Ask" || (yield* retryCheck)) yield* updates.check("startup-recovery");\n',
         "",
       ),
       edit(

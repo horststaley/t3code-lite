@@ -82,6 +82,19 @@ export function resolveStartupRecoveryOffer(
   return { _tag: "Releases" };
 }
 
+/** With automatic checks off, a failed check would leave nothing to try it again but a relaunch. */
+export function canRetryStartupRecoveryCheck(
+  update: DesktopUpdateState,
+  automaticChecks: boolean,
+): boolean {
+  return (
+    !automaticChecks &&
+    update.enabled &&
+    update.status === "error" &&
+    update.errorContext === "check"
+  );
+}
+
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -146,6 +159,7 @@ function buildStartupRecoveryHtml(input: {
   readonly appVersion: string;
   readonly failure: BackendStartupFailure;
   readonly offer: StartupRecoveryOffer;
+  readonly retryCheck: boolean;
   readonly logDir: string;
 }): string {
   const offer = describeOffer(input.offer);
@@ -165,7 +179,7 @@ pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:
 <h1>${title}</h1>
 <p>${escapeHtml(input.failure.reason)}</p>
 <p>${escapeHtml(offer.text)}</p>
-<div class="actions">${offer.action}${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg({ context: "button, quits the app" })`Quit`))}</div>
+<div class="actions">${offer.action}${input.retryCheck ? actionLink("check", m(msg("Check for a newer version"))) : ""}${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg({ context: "button, quits the app" })`Quit`))}</div>
 <pre>${escapeHtml(output.length > 0 ? output : m(msg("The server wrote no output.")))}</pre>
 <p class="muted">${escapeHtml(m(msg`Version ${{ version: input.appVersion }}. T3 Code tries again in the background. Logs: ${{ logDir: input.logDir }}`))}</p>
 </body></html>`;
@@ -230,6 +244,12 @@ export const listen: Effect.Effect<
     ),
   );
 
+  const retryCheck = Effect.all([Ref.get(updateStateRef), desktopSettings.get]).pipe(
+    Effect.map(([state, settings]) =>
+      canRetryStartupRecoveryCheck(state, settings.automaticUpdateChecks),
+    ),
+  );
+
   const render = Effect.gen(function* () {
     const window = yield* Ref.get(windowRef);
     const failure = yield* Ref.get(failureRef);
@@ -238,6 +258,7 @@ export const listen: Effect.Effect<
       appVersion: environment.appVersion,
       failure: failure.value,
       offer: yield* offer,
+      retryCheck: yield* retryCheck,
       logDir: environment.logDir,
     });
     if ((yield* Ref.getAndSet(renderedHtmlRef, html)) === html) return;
@@ -251,7 +272,7 @@ export const listen: Effect.Effect<
     const current = yield* offer;
     switch (action) {
       case "check":
-        if (current._tag === "Ask") yield* updates.check("startup-recovery");
+        if (current._tag === "Ask" || (yield* retryCheck)) yield* updates.check("startup-recovery");
         return;
       case "update": {
         if (current._tag !== "Update") return;

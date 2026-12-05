@@ -18,7 +18,11 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 
 import { createInitialDesktopUpdateState } from "../updates/updateMachine.ts";
-import { listen, resolveStartupRecoveryOffer } from "./DesktopStartupRecovery.ts";
+import {
+  canRetryStartupRecoveryCheck,
+  listen,
+  resolveStartupRecoveryOffer,
+} from "./DesktopStartupRecovery.ts";
 
 const withAutomaticChecks = DesktopAppSettings.layerTest({
   ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
@@ -118,6 +122,27 @@ describe("resolveStartupRecoveryOffer", () => {
     expect(resolveStartupRecoveryOffer(updateState({ status: "up-to-date" }), null)).toEqual({
       _tag: "Releases",
     });
+  });
+});
+
+describe("canRetryStartupRecoveryCheck", () => {
+  it("offers the check again after it failed, only while automatic checks are off", () => {
+    const failed = updateState({ status: "error", errorContext: "check" });
+    expect(canRetryStartupRecoveryCheck(failed, false)).toBe(true);
+    expect(canRetryStartupRecoveryCheck(failed, true)).toBe(false);
+    expect(
+      canRetryStartupRecoveryCheck(
+        updateState({ status: "error", errorContext: "download" }),
+        false,
+      ),
+    ).toBe(false);
+    expect(canRetryStartupRecoveryCheck(updateState({ status: "up-to-date" }), false)).toBe(false);
+    expect(
+      canRetryStartupRecoveryCheck(
+        updateState({ status: "error", errorContext: "check", enabled: false }),
+        false,
+      ),
+    ).toBe(false);
   });
 });
 
