@@ -9926,7 +9926,7 @@
   "474db3fce8eb73f9": "Mises à jour",
   "09f80834666668e9": "Vérifier les mises à jour des fournisseurs",
   "7baeba88b961ec4c": "Paramètre propre à l’environnement. Sélectionnez Tous les projets pour le modifier.",
-  "bb0e120d2404a5cd": "Vérifie si des versions plus récentes des CLI de fournisseurs installées sont disponibles.",
+  "d9602d90903c1f7d": "Interroge npm et les sites des éditeurs pour trouver des versions plus récentes des CLI. Désactivé : aucune alerte de nouvelle version ni de correctif de sécurité tant que vous ne l’activez pas.",
   "c215cdcdd8d10f69": "Poursuivre après un redémarrage",
   "cc219dda86f357ab": "Reprend les fils interrompus après une mise à jour ou un redémarrage.",
   "ed2b58aa84b4ca1c": "Empêcher la mise en veille pendant que les agents travaillent",

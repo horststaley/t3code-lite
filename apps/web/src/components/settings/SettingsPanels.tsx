@@ -38,6 +38,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
+import { AutomaticUpdateChecksRow } from "./AutomaticUpdateChecksRow";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { ForkNoticeSettingsRow } from "./ForkNoticeSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
@@ -373,6 +374,12 @@ function AboutVersionSection() {
           </Tooltip>
         }
       />
+      {hasDesktopBridge ? (
+        <AutomaticUpdateChecksRow
+          unavailable={updateState?.enabled === false}
+          managed={updatesDenial}
+        />
+      ) : null}
       {hasDesktopBridge ? (
         <SettingsRow
           {...setting("update-track")}
@@ -2420,7 +2427,7 @@ export function MaintenanceSettingsPanel() {
           serverScoped
           settingKeys={["enableProviderUpdateChecks"]}
           {...setting("provider-update-checks")}
-          description={gt`Check installed provider CLIs for newer available versions.`}
+          description={gt`Looks up newer versions of installed provider CLIs on npm and their vendors' sites. With this off, you get no notice of new versions or security fixes until you turn it on.`}
           resetAction={
             settings.enableProviderUpdateChecks !==
             DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks ? (

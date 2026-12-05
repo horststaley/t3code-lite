@@ -299,7 +299,7 @@ export const AntigravityDriver: ProviderDriver<
     );
     const updateChecksEnabled = host.settings.get.pipe(
       Effect.map((current) => current.enableProviderUpdateChecks),
-      Effect.orElseSucceed(() => true),
+      Effect.orElseSucceed(() => false),
     );
     const updateManagedRuntime: ProviderMaintenanceManagedAction["run"] = Effect.fn(
       "AntigravityDriver.updateManagedRuntime",

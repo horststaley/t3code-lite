@@ -9881,7 +9881,7 @@
   "474db3fce8eb73f9": "Actualizaciones",
   "09f80834666668e9": "Buscar actualizaciones de proveedores",
   "7baeba88b961ec4c": "Ajuste de todo el entorno. Selecciona Todos los proyectos para cambiarlo.",
-  "bb0e120d2404a5cd": "Busca versiones más recientes de las CLI de proveedores instaladas.",
+  "d9602d90903c1f7d": "Consulta en npm y en los sitios de los proveedores si hay versiones más nuevas de las CLI. Desactivado: no sabrás de nuevas versiones ni correcciones de seguridad hasta que lo actives.",
   "c215cdcdd8d10f69": "Continuar tras reiniciar",
   "cc219dda86f357ab": "Reanuda los hilos interrumpidos tras una actualización o un reinicio.",
   "ed2b58aa84b4ca1c": "Mantener activo mientras trabajan los agentes",

@@ -18,7 +18,8 @@ merges.
   and the server's own files until the viewer presses Load remote content, and the server's render loads
   remote content only with its setting on (O7); the headless browser downloads only when the user asks, and
   the desktop preview refuses location requests without a prompt (C9); Publish agent activity starts off in
-  T3 Connect onboarding, and Android's Firebase auto-init stays off (C3). These guards read a folder rather
+  T3 Connect onboarding, and Android's Firebase auto-init stays off (C3). GEN-36's are guarded the same way:
+  the desktop app's automatic update checks (U1) and the provider update checks (U3) start off. These guards read a folder rather
   than a file where they can, so the code may move within it.
 - **Shipped source names a new host:** every host the apps', packages' and install scripts' source names, in an
   absolute URL or as a quoted host name such as `"region1.v2.argotunnel.com"` or IP address (local-network

@@ -7,6 +7,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as DesktopUpdates from "../../updates/DesktopUpdates.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -54,6 +55,25 @@ export const installUpdate = DesktopIpc.makeIpcMethod({
     if (expectedVersion === undefined) return yield* updates.install;
     const { accepted, completed, state } = yield* updates.installPrepared(expectedVersion);
     return { accepted, completed, state };
+  }),
+});
+
+export const getAutomaticUpdateChecks = DesktopIpc.makeSyncIpcMethod({
+  channel: IpcChannels.UPDATE_GET_AUTOMATIC_CHECKS_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.updates.getAutomaticChecks")(function* () {
+    const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
+    return (yield* appSettings.get).automaticUpdateChecks;
+  }),
+});
+
+export const setAutomaticUpdateChecks = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_SET_AUTOMATIC_CHECKS_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.updates.setAutomaticChecks")(function* (enabled) {
+    const updates = yield* DesktopUpdates.DesktopUpdates;
+    yield* updates.setAutomaticChecks(enabled);
   }),
 });
 

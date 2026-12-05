@@ -27,6 +27,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import * as DesktopBackendManager from "../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
@@ -216,6 +217,10 @@ export class DesktopUpdates extends Context.Service<
     readonly emitState: Effect.Effect<void>;
     readonly disabledReason: Effect.Effect<Option.Option<string>>;
     readonly configure: Effect.Effect<void, never, Scope.Scope>;
+    /** Saves the automatic checks setting and starts or stops them; Check for updates works either way. */
+    readonly setAutomaticChecks: (
+      enabled: boolean,
+    ) => Effect.Effect<void, DesktopAppSettings.DesktopSettingsWriteError>;
     /** `minimumVersion` is a track switch's checked release; nothing older is offered after. */
     readonly setChannel: (
       channel: DesktopUpdateChannel,
@@ -416,6 +421,9 @@ export const make = Effect.gen(function* () {
   >([]);
   const finishedUpdateActions = yield* PubSub.unbounded<UpdateAction>();
   const updaterConfiguredRef = yield* Ref.make(false);
+  // The pollers run in a scope of their own under configure's, which turning them off closes.
+  const configureScopeRef = yield* Ref.make(Option.none<Scope.Scope>());
+  const pollersScopeRef = yield* SynchronizedRef.make(Option.none<Scope.Closeable>());
   const lastCheckFailedRef = yield* Ref.make(false);
   const lastLoggedDownloadMilestoneRef = yield* Ref.make(-1);
   const notAppliedVersionRef = yield* Ref.make(Option.none<string>());
@@ -1251,6 +1259,23 @@ export const make = Effect.gen(function* () {
     );
   }).pipe(Effect.withSpan("desktop.updates.startPollers"));
 
+  // Reads the setting under the lock, so concurrent toggles leave the pollers as the last one saved.
+  const syncAutomaticChecks = SynchronizedRef.updateEffect(pollersScopeRef, (current) =>
+    Effect.gen(function* () {
+      const enabled = (yield* desktopSettings.get).automaticUpdateChecks;
+      if (Option.isSome(current)) {
+        if (enabled) return current;
+        yield* Scope.close(current.value, Exit.void);
+        return Option.none<Scope.Closeable>();
+      }
+      const parent = yield* Ref.get(configureScopeRef);
+      if (!enabled || Option.isNone(parent)) return current;
+      const scope = yield* Scope.fork(parent.value);
+      yield* startUpdatePollers.pipe(Scope.provide(scope));
+      return Option.some(scope);
+    }),
+  ).pipe(Effect.withSpan("desktop.updates.syncAutomaticChecks"));
+
   const handleUpdateAvailable = Effect.fn("desktop.updates.handleUpdateAvailable")(function* (
     raw: unknown,
   ) {
@@ -1546,8 +1571,14 @@ export const make = Effect.gen(function* () {
         runEffect(handleUpdateDownloaded(info));
       });
 
-      yield* startUpdatePollers;
+      yield* Ref.set(configureScopeRef, Option.some(yield* Effect.scope));
+      yield* syncAutomaticChecks;
     }).pipe(Effect.withSpan("desktop.updates.configure")),
+    setAutomaticChecks: Effect.fn("desktop.updates.setAutomaticChecks")(function* (enabled) {
+      yield* Effect.annotateCurrentSpan({ enabled });
+      yield* desktopSettings.setAutomaticUpdateChecks(enabled);
+      yield* syncAutomaticChecks;
+    }),
     setChannel: Effect.fn("desktop.updates.setChannel")(function* (
       nextChannel: DesktopUpdateChannel,
       options?: { readonly minimumVersion?: string | undefined },

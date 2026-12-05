@@ -1240,6 +1240,9 @@ export interface DesktopBridge {
     minimumVersion?: string,
   ) => Promise<DesktopUpdateState>;
   checkForUpdate: () => Promise<DesktopUpdateCheckResult>;
+  /** Whether the app checks its release feed by itself; off by default. */
+  getAutomaticUpdateChecks: () => boolean;
+  setAutomaticUpdateChecks: (enabled: boolean) => Promise<void>;
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;

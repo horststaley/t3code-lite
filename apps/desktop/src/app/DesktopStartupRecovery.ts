@@ -15,6 +15,7 @@ import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m } from "../i18n/messages.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
@@ -30,6 +31,7 @@ const { logInfo, logWarning } = DesktopObservability.makeComponentLogger(
 );
 
 export type StartupRecoveryOffer =
+  | { readonly _tag: "Ask" }
   | { readonly _tag: "Checking" }
   | { readonly _tag: "Update"; readonly version: string }
   | { readonly _tag: "Downloading"; readonly version: string; readonly percent: number | null }
@@ -37,7 +39,14 @@ export type StartupRecoveryOffer =
   | { readonly _tag: "Releases" }
   | { readonly _tag: "ManagedPolicy" };
 
-const STARTUP_RECOVERY_ACTIONS = ["update", "reinstall", "releases", "copy", "quit"] as const;
+const STARTUP_RECOVERY_ACTIONS = [
+  "check",
+  "update",
+  "reinstall",
+  "releases",
+  "copy",
+  "quit",
+] as const;
 type StartupRecoveryAction = (typeof STARTUP_RECOVERY_ACTIONS)[number];
 
 /** Prefer a newer build, then the last build that started on this machine, then the releases page. */
@@ -45,6 +54,7 @@ export function resolveStartupRecoveryOffer(
   update: DesktopUpdateState,
   lastStartedVersion: string | null,
   managedPolicy = false,
+  automaticChecks = true,
 ): StartupRecoveryOffer {
   if (update.status === "downloading" && update.availableVersion !== null) {
     return {
@@ -59,6 +69,8 @@ export function resolveStartupRecoveryOffer(
   if (updateVersion !== null && updateVersion !== update.notAppliedVersion) {
     return { _tag: "Update", version: updateVersion };
   }
+  // With automatic checks off, the release feed is asked only after the user presses the button.
+  if (update.enabled && update.status === "idle" && !automaticChecks) return { _tag: "Ask" };
   // A newer release can know a key this one refuses; an older one or the releases page cannot help.
   if (managedPolicy) return { _tag: "ManagedPolicy" };
   if (update.enabled && (update.status === "idle" || update.status === "checking")) {
@@ -68,6 +80,19 @@ export function resolveStartupRecoveryOffer(
     return { _tag: "Reinstall", version: lastStartedVersion };
   }
   return { _tag: "Releases" };
+}
+
+/** With automatic checks off, a failed check would leave nothing to try it again but a relaunch. */
+export function canRetryStartupRecoveryCheck(
+  update: DesktopUpdateState,
+  automaticChecks: boolean,
+): boolean {
+  return (
+    !automaticChecks &&
+    update.enabled &&
+    update.status === "error" &&
+    update.errorContext === "check"
+  );
 }
 
 const escapeHtml = (value: string) =>
@@ -82,6 +107,11 @@ const actionLink = (action: StartupRecoveryAction, label: string, primary = fals
 
 function describeOffer(offer: StartupRecoveryOffer): { text: string; action: string } {
   switch (offer._tag) {
+    case "Ask":
+      return {
+        text: m(msg("Automatic update checks are off. A newer version can contain a fix.")),
+        action: actionLink("check", m(msg("Check for a newer version")), true),
+      };
     case "Checking":
       return { text: m(msg("Checking for a newer version…")), action: "" };
     case "Update":
@@ -129,6 +159,7 @@ function buildStartupRecoveryHtml(input: {
   readonly appVersion: string;
   readonly failure: BackendStartupFailure;
   readonly offer: StartupRecoveryOffer;
+  readonly retryCheck: boolean;
   readonly logDir: string;
 }): string {
   const offer = describeOffer(input.offer);
@@ -148,7 +179,7 @@ pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:
 <h1>${title}</h1>
 <p>${escapeHtml(input.failure.reason)}</p>
 <p>${escapeHtml(offer.text)}</p>
-<div class="actions">${offer.action}${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg({ context: "button, quits the app" })`Quit`))}</div>
+<div class="actions">${offer.action}${input.retryCheck ? actionLink("check", m(msg("Check for a newer version"))) : ""}${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg({ context: "button, quits the app" })`Quit`))}</div>
 <pre>${escapeHtml(output.length > 0 ? output : m(msg("The server wrote no output.")))}</pre>
 <p class="muted">${escapeHtml(m(msg`Version ${{ version: input.appVersion }}. T3 Code tries again in the background. Logs: ${{ logDir: input.logDir }}`))}</p>
 </body></html>`;
@@ -159,6 +190,7 @@ export const listen: Effect.Effect<
   void,
   never,
   | DesktopState.DesktopState
+  | DesktopAppSettings.DesktopAppSettings
   | DesktopUpdates.DesktopUpdates
   | DesktopEnvironment.DesktopEnvironment
   | ElectronApp.ElectronApp
@@ -170,6 +202,7 @@ export const listen: Effect.Effect<
 > = Effect.gen(function* () {
   const { primaryBackendStartup, quitting } = yield* DesktopState.DesktopState;
   const updates = yield* DesktopUpdates.DesktopUpdates;
+  const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const electronApp = yield* ElectronApp.ElectronApp;
   const electronShell = yield* ElectronShell.ElectronShell;
@@ -196,13 +229,24 @@ export const listen: Effect.Effect<
   const { latest, changes: updateChanges } = yield* updates.subscribe;
   const updateStateRef = yield* Ref.make(latest);
 
-  const offer = Effect.all([Ref.get(updateStateRef), Ref.get(failureRef)]).pipe(
-    Effect.map(([state, failure]) =>
+  const offer = Effect.all([
+    Ref.get(updateStateRef),
+    Ref.get(failureRef),
+    desktopSettings.get,
+  ]).pipe(
+    Effect.map(([state, failure, settings]) =>
       resolveStartupRecoveryOffer(
         state,
         lastStartedVersion,
         Option.exists(failure, ({ managedPolicy }) => managedPolicy),
+        settings.automaticUpdateChecks,
       ),
+    ),
+  );
+
+  const retryCheck = Effect.all([Ref.get(updateStateRef), desktopSettings.get]).pipe(
+    Effect.map(([state, settings]) =>
+      canRetryStartupRecoveryCheck(state, settings.automaticUpdateChecks),
     ),
   );
 
@@ -214,6 +258,7 @@ export const listen: Effect.Effect<
       appVersion: environment.appVersion,
       failure: failure.value,
       offer: yield* offer,
+      retryCheck: yield* retryCheck,
       logDir: environment.logDir,
     });
     if ((yield* Ref.getAndSet(renderedHtmlRef, html)) === html) return;
@@ -226,6 +271,9 @@ export const listen: Effect.Effect<
     yield* logInfo("startup recovery action", { action });
     const current = yield* offer;
     switch (action) {
+      case "check":
+        if (current._tag === "Ask" || (yield* retryCheck)) yield* updates.check("startup-recovery");
+        return;
       case "update": {
         if (current._tag !== "Update") return;
         let { downloadedVersion } = yield* updates.getState;
@@ -372,7 +420,10 @@ export const listen: Effect.Effect<
         // The backend manager already logs each failure's reason.
         yield* logWarning("primary backend failing to start");
         yield* show();
-        if (!(yield* Ref.getAndSet(checkedRef, true))) {
+        if (
+          (yield* desktopSettings.get).automaticUpdateChecks &&
+          !(yield* Ref.getAndSet(checkedRef, true))
+        ) {
           yield* updates.check("startup-recovery").pipe(Effect.forkScoped);
         }
       }),

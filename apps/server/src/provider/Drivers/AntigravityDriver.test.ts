@@ -371,6 +371,19 @@ const layerTest = ProviderHostLive.layer.pipe(
   Layer.provideMerge(layerDeps),
 );
 
+// Provider update checks are off by default; the advisory tests turn them on.
+const withUpdateChecks = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const host = yield* ProviderHost.ProviderHost;
+    const settings = { ...(yield* host.settings.get), enableProviderUpdateChecks: true };
+    return yield* effect.pipe(
+      Effect.provideService(ProviderHost.ProviderHost, {
+        ...host,
+        settings: { ...host.settings, get: Effect.succeed(settings) },
+      }),
+    );
+  });
+
 it.layer(layerTest)("AntigravityDriver", (it) => {
   it.effect("starts a PATH agy from the version and commands in the saved provider status", () =>
     Effect.gen(function* () {
@@ -720,24 +733,26 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   it.effect.skipIf(windowsHost)(
     "reports an outdated managed runtime as a provider update (#43402)",
     () =>
-      Effect.gen(function* () {
-        const h = yield* makeHarness({ installState: outdatedManagedRuntime });
-        h.controls.selected = yield* h.makeExecutable("1.5.17", { agentVersion: "1.5.17" });
-        yield* h.refresh();
-        const snapshot = yield* h.instance.snapshot.getSnapshot;
-        expect(snapshot.versionAdvisory?.status).toBe("behind_latest");
-        expect(snapshot.versionAdvisory?.latestVersion).toBe("1.5.18");
-        expect(snapshot.versionAdvisory?.canUpdate).toBe(true);
-        // An install replaces the runtime before the next probe reads its version.
-        yield* SubscriptionRef.set(h.installState, {
-          ...outdatedManagedRuntime,
-          installedVersion: "1.5.18",
-        });
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory?.status).toBe("current");
-        yield* h.instance.invalidateCaches ?? Effect.void;
-        expect(h.updateCheckInvalidations()).toBe(1);
-        yield* h.assertClosed;
-      }),
+      withUpdateChecks(
+        Effect.gen(function* () {
+          const h = yield* makeHarness({ installState: outdatedManagedRuntime });
+          h.controls.selected = yield* h.makeExecutable("1.5.17", { agentVersion: "1.5.17" });
+          yield* h.refresh();
+          const snapshot = yield* h.instance.snapshot.getSnapshot;
+          expect(snapshot.versionAdvisory?.status).toBe("behind_latest");
+          expect(snapshot.versionAdvisory?.latestVersion).toBe("1.5.18");
+          expect(snapshot.versionAdvisory?.canUpdate).toBe(true);
+          // An install replaces the runtime before the next probe reads its version.
+          yield* SubscriptionRef.set(h.installState, {
+            ...outdatedManagedRuntime,
+            installedVersion: "1.5.18",
+          });
+          expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory?.status).toBe("current");
+          yield* h.instance.invalidateCaches ?? Effect.void;
+          expect(h.updateCheckInvalidations()).toBe(1);
+          yield* h.assertClosed;
+        }),
+      ),
   );
 
   it.effect.skipIf(windowsHost)(
@@ -745,7 +760,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
     () =>
       Effect.gen(function* () {
         const host = yield* ProviderHost.ProviderHost;
-        const baseSettings = yield* host.settings.get;
+        const baseSettings = { ...(yield* host.settings.get), enableProviderUpdateChecks: true };
         const settingsRef = yield* SubscriptionRef.make(baseSettings);
         const h = yield* makeHarness({ installState: outdatedManagedRuntime }).pipe(
           Effect.provideService(ProviderHost.ProviderHost, {
@@ -797,21 +812,23 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   it.effect.skipIf(windowsHost)(
     "checks for an update and offers it when the managed runtime cannot resolve",
     () =>
-      Effect.gen(function* () {
-        // A pre-CLI install: the installer refuses it but keeps its version.
-        const h = yield* makeHarness({
-          installState: { ...outdatedManagedRuntime, phase: "failed", installedVersion: "1.4.5" },
-        });
-        h.controls.failResolution = true;
-        yield* h.instance.snapshot.refresh;
-        yield* Deferred.await(h.updateChecked);
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory).toMatchObject({
-          status: "behind_latest",
-          currentVersion: "1.4.5",
-          latestVersion: "1.5.18",
-          canUpdate: true,
-        });
-      }),
+      withUpdateChecks(
+        Effect.gen(function* () {
+          // A pre-CLI install: the installer refuses it but keeps its version.
+          const h = yield* makeHarness({
+            installState: { ...outdatedManagedRuntime, phase: "failed", installedVersion: "1.4.5" },
+          });
+          h.controls.failResolution = true;
+          yield* h.instance.snapshot.refresh;
+          yield* Deferred.await(h.updateChecked);
+          expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory).toMatchObject({
+            status: "behind_latest",
+            currentVersion: "1.4.5",
+            latestVersion: "1.5.18",
+            canUpdate: true,
+          });
+        }),
+      ),
   );
 
   for (const finished of [

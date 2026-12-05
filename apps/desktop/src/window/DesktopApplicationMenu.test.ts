@@ -85,6 +85,7 @@ const layerDesktopUpdates = ({ checkResult }: MenuServices) =>
     emitState: Effect.void,
     disabledReason: Effect.succeedNone,
     configure: Effect.void,
+    setAutomaticChecks: () => Effect.die("unexpected setAutomaticChecks"),
     setChannel: () => Effect.die("unexpected setChannel"),
     check: () => (checkResult ? Effect.succeed(checkResult) : Effect.die("unexpected check")),
     download: Effect.die("unexpected download"),

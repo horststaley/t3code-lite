@@ -9895,7 +9895,7 @@
   "474db3fce8eb73f9": "Updates",
   "09f80834666668e9": "Anbieter-Updates prüfen",
   "7baeba88b961ec4c": "Umgebungsweite Einstellung. Wähle „Alle Projekte“, um sie zu ändern.",
-  "bb0e120d2404a5cd": "Installierte Anbieter-CLIs auf neuere Versionen prüfen.",
+  "d9602d90903c1f7d": "Fragt npm und die Websites der Anbieter nach neueren CLI-Versionen. Aus: kein Hinweis auf neue Versionen oder Sicherheitskorrekturen, bis du es einschaltest.",
   "c215cdcdd8d10f69": "Nach Neustart fortsetzen",
   "cc219dda86f357ab": "Unterbrochene Threads nach einem Update oder Neustart fortsetzen.",
   "ed2b58aa84b4ca1c": "Wach halten, während Agenten arbeiten",

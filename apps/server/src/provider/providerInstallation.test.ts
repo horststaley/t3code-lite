@@ -66,6 +66,12 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
 ) {
   const calls: string[] = [];
   const observed = yield* Deferred.make<void>();
+  // A release lookup, which asks npm and GitHub (Codex) or Google (Antigravity).
+  const updateChecked = yield* Deferred.make<void>();
+  let updateChecks = 0;
+  const checkForUpdate = Effect.sync(() => {
+    updateChecks++;
+  }).pipe(Effect.andThen(Deferred.succeed(updateChecked, undefined)), Effect.asVoid);
   let protectedPaths: ReadonlyArray<string> = [];
   const configured = input.instance ?? instance();
   const all = [configured, ...(input.others ?? [])];
@@ -97,7 +103,7 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
         }),
       state: Effect.succeed({ ...state, driver: ProviderDriverKind.make("codex") }),
       changes: Stream.succeed({ ...state, driver: ProviderDriverKind.make("codex") }),
-      checkForUpdate: Effect.void,
+      checkForUpdate,
       remove: (paths) =>
         Effect.sync(() => {
           protectedPaths = paths ?? [];
@@ -106,7 +112,7 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
     }),
     Layer.mock(AntigravityInstallation.AntigravityInstallation)({
       managedDirectory: "/unused-managed-runtime",
-      checkForUpdate: Effect.void,
+      checkForUpdate,
       invalidateUpdateCheck: Effect.void,
       start: Effect.sync(() => {
         calls.push("start");
@@ -139,6 +145,8 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
     observed,
     refreshedInstances,
     protectedPaths: () => protectedPaths,
+    updateChecked,
+    updateChecks: () => updateChecks,
   };
 });
 
@@ -225,6 +233,20 @@ describe("provider installation routing", () => {
       const eachInstall = [work.instanceId, personal.instanceId];
       assert.deepEqual(checked, [...eachInstall, ...eachInstall]);
       assert.deepEqual(harness.refreshedInstances, [...eachInstall, ...eachInstall]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("looks up no release when settings open until provider update checks are on", () =>
+    Effect.gen(function* () {
+      const byDefault = yield* makeHarness();
+      yield* Stream.runCollect(byDefault.router.subscribe({ instanceId }));
+      yield* Effect.yieldNow;
+      assert.strictEqual(byDefault.updateChecks(), 0);
+
+      const turnedOn = yield* makeHarness({ settings: { enableProviderUpdateChecks: true } });
+      yield* Stream.runCollect(turnedOn.router.subscribe({ instanceId }));
+      yield* Deferred.await(turnedOn.updateChecked);
+      assert.strictEqual(turnedOn.updateChecks(), 1);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
